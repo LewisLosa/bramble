@@ -2,12 +2,13 @@ import { useLingui } from "@lingui/react/macro";
 import { ExternalLink } from "lucide-react";
 import type { MouseEvent } from "react";
 import { usePlatform } from "../../context/PlatformContext";
+import { secureUrl } from "../../util/url";
 import { buttonClasses } from "./ui/button";
 import { cn } from "./ui/utils";
 
 /** Opens a login's website in a new tab (the system browser on desktop and mobile). `href` must
  * come from `launchableUrl`, which only lets http(s) through. With `entryId`, the extension also
- * fills that login there. See docs/launch-and-fill.md. */
+ * fills that login there when the address is HTTPS. See docs/launch-and-fill.md. */
 export function OpenWebsiteLink({
 	href,
 	entryId,
@@ -23,7 +24,7 @@ export function OpenWebsiteLink({
 	const onClick = (e: MouseEvent) => {
 		onOpen?.();
 		const plain = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
-		if (!entryId || !plain || !shell?.launchLogin) return;
+		if (!entryId || !plain || !shell?.launchLogin || !secureUrl(href)) return;
 		e.preventDefault();
 		void shell.launchLogin(entryId, href);
 	};

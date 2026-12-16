@@ -91,6 +91,7 @@ export async function launchExtensionContext(
 	reuseProfileDir?: string,
 	extensionPath = EXTENSION_PATH,
 	viewport?: { width: number; height: number },
+	launchCertificatePin?: string,
 ): Promise<{
 	context: BrowserContext;
 	extensionId: string;
@@ -112,6 +113,10 @@ export async function launchExtensionContext(
 			`--disable-extensions-except=${extensionPath}`,
 			`--load-extension=${extensionPath}`,
 			"--no-sandbox",
+			// Per-page HTTPS overrides can miss an extension navigation; trust only this spec's loopback key.
+			...(launchCertificatePin
+				? [`--ignore-certificate-errors-spki-list=${launchCertificatePin}`]
+				: []),
 			// For launch-fill.spec.ts, which needs real navigations to several sites.
 			"--host-resolver-rules=MAP launch.test 127.0.0.1, MAP *.launch.test 127.0.0.1, MAP other-site.test 127.0.0.1",
 		],
@@ -137,10 +142,19 @@ export function launchPeerBrowser(reuseProfileDir?: string, extensionPath?: stri
 }
 
 /** Single-device fixture: `context` + `extensionId` for tests that only need one browser. */
-export const test = base.extend<{ context: BrowserContext; extensionId: string }>({
-	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires the fixtures destructuring param.
-	context: async ({}, use, testInfo) => {
-		const { context, profileDir } = await launchExtensionContext();
+export const test = base.extend<{
+	context: BrowserContext;
+	extensionId: string;
+	launchCertificatePin?: string;
+}>({
+	launchCertificatePin: [undefined, { option: true }],
+	context: async ({ launchCertificatePin }, use, testInfo) => {
+		const { context, profileDir } = await launchExtensionContext(
+			undefined,
+			undefined,
+			undefined,
+			launchCertificatePin,
+		);
 		// Most specs drive the panel policy, which is what "focus" mode means. The quiet default
 		// is a product choice with its own spec (autofill-inline.spec.ts), and that spec sets the
 		// pref back to "icon" explicitly, so neither mode is tested by accident. Rows start at the

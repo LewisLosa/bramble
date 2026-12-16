@@ -8,16 +8,33 @@ import { OpenWebsiteLink } from "./OpenWebsiteLink";
 
 const HREF = "https://example.com/login";
 
-function mount(launchLogin: unknown, entryId: string | undefined = "e1", onOpen = vi.fn()) {
+function mount(
+	launchLogin: unknown,
+	entryId: string | undefined = "e1",
+	onOpen = vi.fn(),
+	href = HREF,
+) {
 	const platform = { target: "chromium", shell: { launchLogin } } as unknown as Platform;
 	render(
 		<I18nProvider i18n={i18n}>
 			<PlatformProvider platform={platform}>
-				<OpenWebsiteLink href={HREF} entryId={entryId} onOpen={onOpen} />
+				<OpenWebsiteLink href={href} entryId={entryId} onOpen={onOpen} />
 			</PlatformProvider>
 		</I18nProvider>,
 	);
 	return screen.getByRole("link", { name: "Open website" });
+}
+
+// Record the click's outcome, then stop happy-dom from following the link.
+function followsLink(link: HTMLElement, modifier?: MouseEventInit) {
+	let follows: boolean | undefined;
+	const intercept = (event: MouseEvent) => {
+		follows = !event.defaultPrevented;
+		event.preventDefault();
+	};
+	document.addEventListener("click", intercept, { once: true });
+	fireEvent.click(link, modifier);
+	return follows;
 }
 
 beforeAll(() => {
@@ -31,12 +48,22 @@ describe("OpenWebsiteLink", () => {
 		const launchLogin = vi.fn(async () => {});
 		const onOpen = vi.fn();
 		const link = mount(launchLogin, "e1", onOpen);
-		// fireEvent returns false when the default was prevented.
-		expect(fireEvent.click(link)).toBe(false);
+		expect(followsLink(link)).toBe(false);
 		expect(launchLogin).toHaveBeenCalledWith("e1", HREF);
 		expect(onOpen).toHaveBeenCalledTimes(1);
 	});
 
+	it.each(["http://router.test/", "https://user@router.test/"])(
+		"keeps %s a plain link without sending any credential",
+		(href) => {
+			const launch = vi.fn(),
+				used = vi.fn();
+			const link = mount(launch, "e1", used, href);
+			expect(followsLink(link)).toBe(true);
+			expect(used).toHaveBeenCalledOnce();
+			expect(launch).not.toHaveBeenCalled();
+		},
+	);
 	it.each([
 		["ctrl", { ctrlKey: true }],
 		["cmd", { metaKey: true }],
@@ -45,17 +72,17 @@ describe("OpenWebsiteLink", () => {
 	])("leaves a %s click to the browser", (_name, modifier) => {
 		const launchLogin = vi.fn(async () => {});
 		const link = mount(launchLogin);
-		expect(fireEvent.click(link, modifier)).toBe(true);
+		expect(followsLink(link, modifier)).toBe(true);
 		expect(launchLogin).not.toHaveBeenCalled();
 	});
 
 	it("stays a plain link where the platform has no launch", () => {
-		expect(fireEvent.click(mount(undefined))).toBe(true);
+		expect(followsLink(mount(undefined))).toBe(true);
 	});
 
 	it("stays a plain link when it isn't for a saved login", () => {
 		const launchLogin = vi.fn(async () => {});
-		expect(fireEvent.click(mount(launchLogin, ""))).toBe(true);
+		expect(followsLink(mount(launchLogin, ""))).toBe(true);
 		expect(launchLogin).not.toHaveBeenCalled();
 	});
 });

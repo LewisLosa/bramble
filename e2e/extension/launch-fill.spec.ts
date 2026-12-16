@@ -1,4 +1,5 @@
-import { createServer, type Server } from "node:http";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -9,6 +10,7 @@ import {
 	openPopup,
 	seedExampleLogin,
 } from "./helpers";
+import { selfSignedCertificate } from "./self-signed";
 
 // "Open website" fills that login once in the tab it opened. See docs/launch-and-fill.md.
 //
@@ -20,13 +22,27 @@ let server: Server;
 let port: number;
 let pages: Record<string, string> = {};
 
-const site = () => `http://launch.test:${port}`;
-const sameSite = () => `http://login.launch.test:${port}`;
-const other = () => `http://other-site.test:${port}`;
+const site = () => `https://launch.test:${port}`;
+const sameSite = () => `https://login.launch.test:${port}`;
+const other = () => `https://other-site.test:${port}`;
+// The browser attached to a test trusts only this worker's ephemeral key.
+const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+test.use({
+	launchCertificatePin: createHash("sha256")
+		.update(publicKey.export({ type: "spki", format: "der" }))
+		.digest("base64"),
+});
 
 test.beforeAll(async () => {
-	server = createServer((req, res) => {
-		const body = pages[`http://${req.headers.host}${req.url}`];
+	// Neither the key nor the certificate goes to disk.
+	const key = privateKey.export({ format: "pem", type: "pkcs8" });
+	const cert = selfSignedCertificate(publicKey, privateKey, [
+		"launch.test",
+		"login.launch.test",
+		"other-site.test",
+	]);
+	server = createServer({ key, cert }, (req, res) => {
+		const body = pages[`https://${req.headers.host}${req.url}`];
 		res.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html" });
 		res.end(body ?? "");
 	});
@@ -93,6 +109,27 @@ async function grantStillFills(tab: Page): Promise<void> {
 	await tab.goto(`${site()}/again`);
 	await expect(tab.locator("#pass")).toHaveValue(PASSWORD);
 }
+
+test("an HTTP link opens the site normally without requesting a launch grant", async ({
+	context,
+	extensionId,
+}) => {
+	await createVault(await context.newPage(), extensionId);
+	const popup = await context.newPage();
+	await openPopup(popup, extensionId);
+	const url = "http://launch.test/";
+	await context.route(url, (route) => route.fulfill({ contentType: "text/html", body: LOGIN }));
+	await seedExampleLogin(popup, url);
+	await popup.evaluate(() => chrome.storage.local.set({ "pref.autofillTrigger": "icon" }));
+	const launches = await countBackgroundMessages(context, "AUTOFILL_LAUNCH");
+	const [tab] = await Promise.all([
+		context.waitForEvent("page"),
+		popup.getByRole("link", { name: "Open website" }).first().click(),
+	]);
+	await decidedWithoutClaiming(tab.locator("#pass"));
+	await expect(tab.locator("#pass")).toHaveValue("");
+	expect(await launches()).toBe(0);
+});
 
 test("a launch fills the login", async ({ context, extensionId }) => {
 	pages = { [`${site()}/`]: LOGIN };

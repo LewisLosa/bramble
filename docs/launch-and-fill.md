@@ -6,7 +6,8 @@ website from the vault) and answers #156 (autofill on page load) with a narrower
 ## What it does
 
 Clicking "Open website" on a login in the extension, on its vault-list row or in its view, opens
-the site in a new tab and fills that login there once, with no pick from the dropdown.
+the site in a new tab. For HTTPS websites it fills that login there once, with no pick from the
+dropdown. HTTP websites and addresses with an embedded username or password open as plain links.
 
 Nothing else about filling changes. A page opened any other way still waits for a pick (see
 [autofill.md](autofill.md), "The fill model"). The desktop and mobile apps keep plain links: they
@@ -24,7 +25,8 @@ The tab is filled when all of these hold:
 - the page's host matches the login, by `authorizeFill`'s rule (subdomain policy and port
   included). For a frame, that is the frame's own host;
 - the page isn't `http:`, unless the launch itself was. Host matching ignores the scheme, and a
-  password must not go out over a downgrade;
+  password must not go out over a downgrade. The app only asks for HTTPS launches (see above),
+  so the exception is the background's own rule and nothing in the UI reaches it;
 - the grant is under 60 seconds old (`LAUNCH_FILL_TTL_MS`);
 - the session that made it is still the unlocked one, so a lock or a vault switch ends it;
 - the page has a rendered, empty password field on a form that isn't setting a password
@@ -147,9 +149,11 @@ A page slower than that finds the vault locked and shows the locked dropdown, as
 - `clients/extension/src/content/content.dom.test.ts`: when the page claims, when it doesn't, the
   top frame's answer, the user taking over, and a page script moving focus during a claim.
 - `packages/core/src/app/components/OpenWebsiteLink.test.tsx` and
-  `clients/extension/src/shell.test.ts`: the click.
-- `e2e/extension/launch-fill.spec.ts`: a real launch fills; a reload doesn't; another site doesn't;
-  a same-site frame fills; a cross-site frame doesn't; a matching frame under a mismatched top page
-  doesn't; a hidden frame doesn't; a nested frame doesn't; a frame yields to the top page's
-  password field; a password prompt the user clicked through to doesn't; a change-password form
-  doesn't.
+  `clients/extension/src/shell.test.ts`: the click. `OpenWebsiteLink.test.tsx` also keeps HTTP
+  and embedded-credential addresses plain links, and `packages/core/src/util/url.test.ts` covers
+  `secureUrl`.
+- `e2e/extension/launch-fill.spec.ts`: an HTTP link opens without a grant; a real launch fills; a
+  reload doesn't; another site doesn't; a same-site frame fills; a cross-site frame doesn't; a
+  matching frame under a mismatched top page doesn't; a hidden frame doesn't; a nested frame
+  doesn't; a frame yields to the top page's password field; a password prompt the user clicked
+  through to doesn't; a change-password form doesn't.
