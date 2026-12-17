@@ -1,0 +1,237 @@
+# Command-line app
+
+Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
+no GUI. Issues #114 and #390.
+
+Status: being built. Phases at the foot; each lands on main when its checks pass.
+
+## Why
+
+People asked for a Bramble they can use from a terminal and from scripts: read a password or a
+code in a shell, fill a config file, run on a server with no desktop. The earlier idea on #114, a
+thin client that asks the desktop app for every secret, is dropped: the CLI is a full Bramble
+device of its own, so it works where the desktop app isn't installed.
+
+## Goals
+
+- A standalone binary, `bramble`, for macOS, Linux and Windows.
+- Its own device in a sync group: create a vault, or pair with an existing one, and stay in sync.
+- Read and write the vault from the terminal and from scripts: list, search, get a field, a 2FA
+  code, add, edit, delete, generate, import, export. Output for people and `--json` for scripts.
+- Signed on every platform, released on its own schedule, later in Homebrew, apt, dnf and Nix.
+- The same vault format, merge rules and crypto as every other app, from the same code.
+
+## Non-goals (v1)
+
+- Passkeys, autofill, security keys, biometrics, cloud backups, key rotation.
+- Attachments: they move peer to peer over WebRTC, which the CLI doesn't have (see Sync).
+- Opening the desktop app's files. Two programs writing one vault file have no lock between them
+  (`vault/write-lock.ts` is in-process only), so the CLI keeps its own.
+- Syncing while locked. Merging needs the vault key, and the device keys that authenticate to the
+  group are sealed under it.
+
+## Anti-goals
+
+- A second implementation of the vault format or the merge rules. Every device must merge
+  identically (`COMBINE_RULES_VERSION`); a port that drifts can damage vaults.
+- A CLI that is easier to read secrets out of than the other apps.
+
+## Approaches
+
+| | For | Against |
+|---|---|---|
+| Port the core to Rust (#390) | Small native binary | ~16,200 lines of vault, sync and mailbox code and ~32,500 lines of tests to mirror; two copies of the merge rules until every app moves |
+| The TypeScript core in a Node 26 single binary | Most tested engine; least new code | ~140 MB; the single-binary feature is still marked experimental; no Intel Mac; Node needs Apple's JIT exception; any npm code in the bundle has full file and network access |
+| **The TypeScript core inside a Rust binary, run by QuickJS (chosen)** | Likely under 10 MB; Rust owns the process, so JavaScript can only do what the host allows; the vault key stays in Rust; full Apple hardening; a path to move pieces into Rust (#390) one at a time | We write and maintain the web platform layer; QuickJS is far less tested than V8; slower (fine for everyday use) |
+
+Deno was dropped because its runtime is being wound down (deno.com/blog/cloudflare, October
+2026); Bun because one company owns it, the same risk.
+
+Checked before choosing: all 204 tests in 12 core sync files (merge, combine, causal history,
+HLC, settings merge, two-device) pass inside QuickJS-ng 0.18 with no changes. A bare QuickJS
+process uses about 10 MB of memory against Node's 44 MB.
+
+## Layout
+
+Same seams as the desktop app: core's adapter interfaces, implemented in TypeScript, calling Rust
+commands through one `invoke`.
+
+```
+clients/cli/
+  package.json          @vault/platform-cli: the TypeScript half, bundled into one file
+  vite.config.ts        bundles src/main.ts (and core) into dist/bramble-cli.js
+  src/
+    main.ts             entry inside QuickJS: web layer first, then the request handler
+    host.ts             the typed bridge to Rust: invoke() and the primitives below
+    web/                the web platform core expects (TextEncoder, crypto, URL, timers, ...)
+    adapters/           core's seams: storage, crypto, http, ... (as clients/desktop/src/adapters)
+    session/            the headless vault session: open, unlock, lock, commit
+    commands/           one module per command, pure over a session
+    sync/               roster sync and pairing, through the shared sync host
+  src-rust/             the `bramble` binary (crate bramble-cli)
+    src/main.rs         argument parsing, then client or agent
+    src/engine/         rquickjs: runtime, limits, the bundle, the host primitives
+    src/commands/       what invoke() reaches: storage, crypto, sync crypto, net
+    src/agent/          the background process: socket, peer checks, idle lock, hardening
+    src/client/         prompts, talking to the agent, printing
+packages/vault-store/   vault files and meta.json on disk, shared with the desktop app
+```
+
+The desktop's filesystem layer (vault files, `.bak` snapshots, quarantine, `meta.json`, owner-only
+permissions, atomic writes) moved into `packages/vault-store` with its tests; the desktop reads it
+through its old name, `storage::ops`.
+
+## The runtime
+
+- rquickjs (MIT, binds QuickJS-NG) on a single-threaded tokio runtime. One runtime, one context.
+- The TypeScript bundle is compiled into the binary. Core is bundled in, as for every other app.
+- `invoke(command, args, bytes?)` returns a promise; Rust runs the command and resolves it. Bytes
+  travel as `Uint8Array`, never as JSON number arrays.
+- Rust primitives, each small and unit-tested in Rust: UTF-8 encode and decode, random bytes,
+  SHA-256/384/512, HMAC, HKDF, AES-GCM (raw keys only), URL parsing, sleep and cancel, logging.
+- The web layer (`src/web/`) builds the globals core uses from those primitives: `TextEncoder`,
+  `TextDecoder`, `crypto.getRandomValues`, `crypto.randomUUID`, `crypto.subtle` (only `digest`,
+  `importKey("raw")`, `sign`/`verify` for HMAC, `deriveBits` for HKDF, `encrypt`/`decrypt` for
+  AES-GCM; anything else throws `NotSupportedError`), `URL`, `URLSearchParams`, timers,
+  `EventTarget`, `AbortController`, `WebSocket` and `fetch` (phase 3).
+- No `Intl`. Core uses it only for display (dates, sizes, country names); the CLI formats those
+  itself. `localeCompare` falls back to code-point order, which only affects sorting for display;
+  the merge code folds tags without the locale.
+- Limits: a memory cap and a stack cap on the runtime. Later, the bundle is compiled to bytecode
+  at build time so the context can run without the `Eval` built-in.
+
+## Processes
+
+- `bramble` is a client. Commands that need the open vault go to a background agent over a
+  socket; the agent starts on first use (`bramble unlock`, or any command when locked).
+- The agent holds the unlocked vault (key in Rust), runs sync while unlocked, and locks after an
+  idle timeout (default 15 minutes, configurable). `bramble lock` locks at once. A locked agent
+  exits.
+- The socket: a Unix socket in an owner-only directory (`$XDG_RUNTIME_DIR/bramble-cli/` on Linux,
+  the data dir on macOS); a named pipe limited to the user on Windows. The agent checks the
+  caller's user id on every connection and records which program asked (peer pid and executable).
+- Prompts happen in the client, on the terminal: the master password never goes through a
+  command-line argument. `--password-stdin` exists for scripts that already hold it.
+- Hardening in the agent: no core dumps; not dumpable on Linux (so other programs of the same user
+  can't read its memory); no debugger attach on macOS; the vault key is wiped on lock.
+- What this does not stop: a program running as you can still ask the unlocked agent for a
+  secret, or replace the `bramble` command. The idle lock and the record of callers narrow it.
+  Later: an allow-list of programs that may ask.
+
+## Data
+
+- Its own data dir: `~/Library/Application Support/app.bramble.cli` on macOS,
+  `$XDG_DATA_HOME/bramble-cli` on Linux, `%APPDATA%\Bramble CLI` on Windows;
+  `BRAMBLE_CLI_HOME` overrides it (tests use this).
+- The vault files are the same format as every app, through `packages/vault-store`.
+- Sync private keys are sealed under the vault key, as the extension does
+  (`docs/sync-keys-at-rest.md`), so the CLI needs no OS keychain.
+
+## Sync
+
+- Relay transport only: without `RTCPeerConnection`, `sync/transport/mesh.ts` already falls back
+  to forwarding through the relay, as Firefox does. Proven in a test between two processes.
+- The mailbox (store and forward over HTTP) for devices that are rarely online together.
+- Pairing: the CLI joins an existing group with the short code another device shows, or shows one.
+- Before this, the code each app keeps for its sync host moves into core: `useSyncEnrollment`
+  (React only for `useCallback`/`useRef`) becomes a plain factory, and the desktop's
+  `sync/{roster,transport,keys}.ts` (mobile has a copy in `sync-manager.ts`) becomes a shared
+  host that each app wires to its adapters. The CLI would otherwise be the fourth copy.
+- `openEntries` (decrypt, recover, combine versions, set aside what can't be read) moves out of
+  `useVault` into a plain core function that both use.
+
+## Commands (v1)
+
+```
+bramble init                      create a vault on this device
+bramble pair                      join an existing vault with a code from another device
+bramble unlock | lock | status
+bramble list [--type T] [--json]
+bramble search <query> [--json]
+bramble get <entry> [--field F] [--json]
+bramble totp <entry>
+bramble add <type> <name> [--username U] [--url U] [--generate]
+bramble edit <entry> [--field F=value ...]
+bramble rm <entry>
+bramble generate [--length N] [--words N] [--no-symbols]
+bramble import <format> <file>
+bramble export <file> [--format F]
+bramble sync [--now] | devices
+bramble config [key] [value]
+bramble completions <shell>
+```
+
+`<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
+fail; scripts can pass an id.
+
+## Testing
+
+- TypeScript: vitest in Node for the web layer, adapters, session and commands, with a fake host,
+  as the desktop's adapters are tested with a fake `invoke`.
+- Rust: unit tests for every primitive and command; integration tests that run the binary against
+  a temp `BRAMBLE_CLI_HOME`.
+- Conformance: core's sync and merge tests run inside the CLI's own runtime, with the Rust
+  primitives, in CI. This is what keeps QuickJS merging exactly as the other apps do.
+- Sync: two CLI agents through the local relay (`services/nostr-relay/node/relay.mjs`), and a CLI
+  against a core peer in Node.
+- Fuzzing (`cargo-fuzz`) where outside data enters: agent requests, relay messages, imports.
+
+## Release and signing
+
+- Own target, own version (`clients/cli/src-rust/Cargo.toml`), tags `X.Y.Z-cli`, its own workflow
+  `cli-release.yml` on the existing pattern: tested, build jobs without secrets, publish jobs in
+  an environment with a required reviewer. Touches `scripts/release.ts`, `release-paths.ts`,
+  `publish-release-notes.ts`, `cargo-audit.ts`.
+- macOS: one universal binary (`lipo`), signed with the Developer ID certificate, hardened
+  runtime with no entitlements, notarized with `notarytool` from a zip. The keychain import and
+  `codesign` helpers move out of `scripts/build-macos.ts` into a shared module. Its own
+  `cli-release` environment with copies of the Apple and App Store Connect secrets, so the
+  desktop's updater key stays where it is.
+- Windows: x64 and arm64 `.exe`, signed through `windows-sign-round.yml` (Azure Artifact
+  Signing, `installer: false`).
+- Linux: x64 and arm64 tarballs; `.deb` and `.rpm` packages named `bramble-cli`, the RPMs signed
+  with `rpmsign`, both in the existing repos at apt.bramble.sh (signed indexes). `SHA256SUMS`
+  signed with the same key (detached `.asc`). The `publish-apt`/`publish-dnf` scripts learn the
+  `-cli` tag. The CLI package must not ship the desktop's keyring path.
+- Every artifact gets a GitHub build-provenance attestation.
+
+## Distribution (last)
+
+Package name `bramble-cli` everywhere, since `bramble` is the desktop app's package in apt, dnf,
+Homebrew and Nix. The command is `bramble`.
+
+- Homebrew formula `bramble-cli` (in the tap), apt and dnf (above), a Nix package (darwin too),
+  winget, and an AUR package.
+- No self-update; package managers update it. Maybe later: a quiet notice from
+  `updates/cli/latest.json`, never `/releases/latest`.
+- Help articles at bramble.sh/docs.
+
+## Dependencies added
+
+Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url, libc (Unix), and
+the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
+Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
+desktop). TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
+in the lockfile through vitest.
+
+## Phases
+
+1. **Runtime.** `packages/vault-store` (done). The crate, rquickjs with limits, the Rust
+   primitives, the web layer, `invoke` with storage and crypto, the bundle build, and the
+   conformance run of core's sync tests inside it.
+2. **Local vault.** `openEntries` into core; the headless session; the agent (socket, peer checks,
+   idle lock, hardening); `init`, `unlock`, `lock`, `status`, `list`, `search`, `get`, `totp`,
+   `add`, `edit`, `rm`, `generate`, `import`, `export`, `config`, `completions`; `cli` as a flags
+   target.
+3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair`,
+   `sync`, `devices`, the mailbox; two-agent and CLI-to-core sync tests.
+4. **Release and signing.** The release target and workflow; macOS signing and notarization,
+   Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
+   build without `Eval`.
+5. **Distribution.** Homebrew, apt, dnf, Nix, winget, AUR; help articles.
+
+## Left to the builder
+
+- The exact JSON shapes of `--json` output (stable once released).
+- The idle timeout's bounds, and where `config` stores its values (`meta.json`).
+- Whether `get` copies to the clipboard (`--copy`) in v1.
