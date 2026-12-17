@@ -30,6 +30,8 @@ export function nukeArtifacts(root: string): string[] {
 	};
 
 	remove(join(root, "packages/core-rust/target"));
+	remove(join(root, "packages/vault-store/target"));
+	remove(join(root, "clients/cli/src-rust/target"));
 	remove(join(root, "clients/mobile/ios/DerivedData"));
 
 	const target = join(root, "clients/desktop/src-tauri/target");

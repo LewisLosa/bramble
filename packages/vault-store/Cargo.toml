@@ -1,0 +1,16 @@
+[package]
+name = "vault-store"
+version = "0.0.0"
+authors = ["Webvana Inc."]
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+description = "Vault files and metadata on the native filesystem, shared by the desktop app and the CLI"
+
+[dependencies]
+serde_json = "1.0"
+
+[dev-dependencies]
+# Each test gets its own data dir, so they run in parallel and clean up after themselves. The suite
+# writes real files: the code under test is the filesystem behaviour.
+tempfile = "3"

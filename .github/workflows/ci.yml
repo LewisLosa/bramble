@@ -333,6 +333,10 @@ jobs:
       - name: Test the shell
         run: cd clients/desktop/src-tauri && cargo test
 
+      # The vault files layer the shell and the CLI share; its tests live with it, not in either app.
+      - name: Test the shared vault files
+        run: cd packages/vault-store && cargo test
+
       # A throwaway updater key. The bundler refuses to produce updater artifacts unsigned, and the
       # real key never leaves the maintainer's machine (docs/release-signing.md), so CI signs with
       # a key generated for this run and thrown away with it. Nothing here is published; the point
@@ -454,6 +458,10 @@ jobs:
           foreach ($exe in $exes) { Copy-Item windows\test-binary.manifest "$exe.manifest" }
           cargo test
           exit $LASTEXITCODE
+
+      - name: Test the shared vault files
+        working-directory: packages/vault-store
+        run: cargo test
 
       - name: Generate a throwaway signing key
         shell: bash

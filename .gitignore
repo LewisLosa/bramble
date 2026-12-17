@@ -26,6 +26,7 @@ bramble*.xpi
 
 # Rust / WASM
 packages/core-rust/target/
+packages/vault-store/target/
 # Cargo.lock IS committed: this crate ships compiled artifacts (jniLibs + wasm) in the
 # released apps, so the dependency graph must be pinned. Without it a rebuild of a tag
 # resolves newer patch releases and no longer matches the published binary.
