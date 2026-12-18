@@ -669,6 +669,26 @@ describe("lock state", () => {
 	});
 });
 
+describe("the last synced stamp", () => {
+	it("stamps each vault when it syncs, however recently another vault did", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A, VAULT_B));
+		h.meta.set("active-vault", VAULT_A);
+		enrol(VAULT_A);
+		enrol(VAULT_B);
+		const mod = await loadRoster();
+		await startSession(mod);
+		await opts().pushRemotePayload(PAYLOAD);
+		expect(h.meta.get(`sync.lastSyncedAt:${VAULT_A}`)).toBeTypeOf("number");
+
+		await mod.retargetActiveVault(VAULT_B);
+		h.meta.set("active-vault", VAULT_B);
+		h.rosterOpts = null;
+		await mod.maybeStartRosterSync();
+		await opts().pushRemotePayload(PAYLOAD);
+		expect(h.meta.get(`sync.lastSyncedAt:${VAULT_B}`)).toBeTypeOf("number");
+	});
+});
+
 describe("what the mailbox shares with P2P", () => {
 	const KEY = `${"A".repeat(43)}=`;
 	const stamped = {

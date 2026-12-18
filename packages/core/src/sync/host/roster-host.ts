@@ -207,8 +207,8 @@ export function createRosterHost(deps: RosterHostDeps) {
 	 * sync stops, so a refusal that came of a transient state can't outlive the unlock it happened
 	 * in. */
 	const refusedByVault = new Map<string, Set<string>>();
-	/** Peers rebroadcast every few seconds; stamp "last synced" at most every 30s. */
-	let lastSyncStampAt = 0;
+	/** Peers rebroadcast every few seconds; stamp a vault's "last synced" at most every 30s. */
+	const lastSyncStampAt = new Map<string, number>();
 
 	async function startRoster(): Promise<void> {
 		const vaultId = await activeVaultId();
@@ -293,8 +293,8 @@ export function createRosterHost(deps: RosterHostDeps) {
 					blobSession?.poke();
 					// Every reconcile, changed or not, means "up to date with a peer".
 					const at = Date.now();
-					if (at - lastSyncStampAt >= 30_000) {
-						lastSyncStampAt = at;
+					if (at - (lastSyncStampAt.get(vaultId) ?? 0) >= 30_000) {
+						lastSyncStampAt.set(vaultId, at);
 						await storage.setMeta(syncKeyFor(SYNC_LAST_SYNCED_KEY, vaultId), at);
 						emit({ kind: "synced", at });
 					}

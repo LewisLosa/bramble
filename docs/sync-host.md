@@ -80,7 +80,8 @@ A host is made with what the platform provides:
 4. Desktop: a full stop, a reset or a join leaves the `link-paired` listener running, so a browser
    linking later would still be sent the vault. The wait is the host's now (`InviteLink`), and those
    end it. **Fixed.**
-5. The "last synced" throttle is one value across vaults; the host keeps one per vault.
+5. The "last synced" throttle is one value across vaults, so a vault switched to within 30 seconds
+   of another's sync isn't stamped; the host keeps one per vault. **Fixed.**
 
 ## Order
 
