@@ -7,8 +7,8 @@ use std::io;
 use super::picker::{self, Choice};
 use crate::{cli, header};
 
-/// The menu's rows, in the order `--help` groups them: `vault` as its two, and `init` left out,
-/// being `vault create` too. A row's value is the command's words, space-separated.
+/// The menu's rows, in the order `--help` groups them: `vault` as its two, and `init` and
+/// `completions` left out. A row's value is the command's words, space-separated.
 pub fn choices(command: &clap::Command) -> Vec<Choice> {
     let row = |words: String, sub: &clap::Command, aliases: Vec<String>| Choice {
         label: words.clone(),
@@ -21,7 +21,8 @@ pub fn choices(command: &clap::Command) -> Vec<Choice> {
         let Some(sub) = command.find_subcommand(name) else {
             continue;
         };
-        if *name == "init" {
+        // `init` is `vault create` too; `completions` prints a script, for a file, not a screen.
+        if matches!(*name, "init" | "completions") {
             continue;
         }
         if sub.has_subcommands() {

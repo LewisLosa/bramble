@@ -34,6 +34,7 @@ fn main() -> ExitCode {
     match command {
         Command::Agent => run_agent(),
         Command::Selftest => run_selftest(),
+        Command::Completions { shell } => run_completions(shell),
         command => run_command(
             command,
             cli.json,
@@ -154,6 +155,21 @@ fn run_agent() -> ExitCode {
         false,
         "the agent doesn't run on Windows yet (docs/cli.md, phase 4)",
     )
+}
+
+/// Printed here, with no agent: the script comes from the command line's own definition.
+fn run_completions(shell: Option<clap_complete::Shell>) -> ExitCode {
+    if let Err(e) = cli::completions(shell, &mut std::io::stdout()) {
+        return fail(false, &e);
+    }
+    if std::io::stdout().is_terminal() {
+        eprintln!(
+            "Tip: save this where your shell loads completions, e.g. `bramble completions zsh > \"${{fpath[1]}}/_bramble\"`, \
+             `bramble completions bash > ~/.local/share/bash-completion/completions/bramble` or \
+             `bramble completions fish > ~/.config/fish/completions/bramble.fish`."
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn run_selftest() -> ExitCode {

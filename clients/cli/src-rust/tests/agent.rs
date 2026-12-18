@@ -548,6 +548,19 @@ fn another_managers_export_comes_in_from_the_app_named() {
 }
 
 #[test]
+fn completions_print_without_an_agent() {
+    let h = Home::new();
+    let out = Command::new(env!("CARGO_BIN_EXE_bramble"))
+        .args(["completions", "zsh"])
+        .env("BRAMBLE_CLI_HOME", h.data())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("#compdef bramble"));
+    assert!(!h.data().exists(), "no agent started");
+}
+
+#[test]
 fn config_sets_the_idle_lock_where_the_agent_reads_it() {
     let h = Home::new();
     assert_eq!(h.ok(&["config"])["config"]["idle-lock"], 15);

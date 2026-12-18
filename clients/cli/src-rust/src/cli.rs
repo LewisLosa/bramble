@@ -5,7 +5,7 @@ use std::{ffi::OsString, path::PathBuf};
 
 use clap::{
     builder::styling::{Ansi256Color, Color, RgbColor, Style, Styles},
-    Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum,
+    Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum, ValueHint,
 };
 use serde_json::{json, Value};
 
@@ -63,7 +63,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "vaults", "unlock", "lock", "status", "select", "init", "vault", "import", "export",
         ],
     ),
-    ("Setup", &["config"]),
+    ("Setup", &["config", "completions"]),
 ];
 
 /// Old rose for headings, bold names, as `vp` styles its help; plain where colour is off.
@@ -252,6 +252,13 @@ pub enum Command {
         value: Option<String>,
     },
 
+    /// Print the script that completes `bramble` commands in a shell
+    Completions {
+        /// bash, zsh, fish, powershell or elvish; the one in $SHELL when left out
+        #[arg(value_enum)]
+        shell: Option<clap_complete::Shell>,
+    },
+
     /// Runs in the background, holding the open vault (started by the other commands)
     #[command(hide = true)]
     Agent,
@@ -283,7 +290,7 @@ pub struct CreateArgs {
     #[arg(long)]
     pub name: Option<String>,
     /// Create it from this backup, opened with the master password it was backed up with
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
     pub backup_file: Option<PathBuf>,
 }
 
@@ -317,13 +324,14 @@ pub struct AddArgs {
 #[derive(Args)]
 pub struct ImportArgs {
     /// The export file. Asked for in a terminal when left out
+    #[arg(value_hint = ValueHint::FilePath)]
     pub file: Option<PathBuf>,
     /// The app it came from; told by the file's name where it can be (.1pux, .kdbx, .bramble),
     /// picked from a list in a terminal otherwise
     #[arg(long, value_enum)]
     pub from: Option<ImportFrom>,
     /// A KeePass database's key file
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
     pub key_file: Option<PathBuf>,
     /// The password a KeePass or Bramble file was saved with. Shows in `ps`: prefer being asked,
     /// or BRAMBLE_FILE_PASSWORD
@@ -343,6 +351,7 @@ pub struct ImportArgs {
 #[derive(Args)]
 pub struct ExportArgs {
     /// Where to save it. Asked for in a terminal when left out
+    #[arg(value_hint = ValueHint::FilePath)]
     pub file: Option<PathBuf>,
     /// bramble: a backup, opened with the vault's master password (the default). kdbx: a
     /// KeePass database under a password chosen for it (the default for a .kdbx name)
@@ -597,7 +606,9 @@ pub fn request(command: Command) -> Result<(String, Value, Files), String> {
                 },
             )
         }
-        Command::Agent | Command::Selftest => return Err("not a request".into()),
+        Command::Agent | Command::Selftest | Command::Completions { .. } => {
+            return Err("not a request".into())
+        }
     })
 }
 
@@ -650,6 +661,39 @@ pub fn with_file(
     })
 }
 
+/// `bramble completions`: the script for `shell`, or for the one $SHELL names.
+pub fn completions(
+    shell: Option<clap_complete::Shell>,
+    out: &mut dyn std::io::Write,
+) -> Result<(), String> {
+    let shell = shell
+        .or_else(clap_complete::Shell::from_env)
+        .ok_or("Name a shell: `bramble completions <bash|zsh|fish|powershell|elvish>`.")?;
+    // Into memory first: clap_complete panics on a failed write, as when `| head` stops reading.
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut shown(command()), "bramble", &mut script);
+    match out.write_all(&script).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// The command line without its hidden commands (`agent`, `selftest`), which clap_complete would
+/// otherwise offer beside the rest.
+fn shown(full: clap::Command) -> clap::Command {
+    let subcommands: Vec<clap::Command> = full
+        .get_subcommands()
+        .filter(|c| !c.is_hide_set())
+        .cloned()
+        .collect();
+    let args: Vec<clap::Arg> = full.get_arguments().cloned().collect();
+    clap::Command::new("bramble")
+        .version(env!("CARGO_PKG_VERSION"))
+        .about(header::TAGLINE)
+        .args(args)
+        .subcommands(subcommands)
+}
+
 /// Drops null fields: the TypeScript side's argument schemas read a missing field as absent, and a
 /// null as a wrong type.
 pub fn without_nulls(value: Value) -> Value {
@@ -689,6 +733,32 @@ pub fn to_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completions_cover_the_commands_and_values_but_not_the_hidden_ones() {
+        let script = |shell| {
+            let mut out = Vec::new();
+            completions(Some(shell), &mut out).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let zsh = script(clap_complete::Shell::Zsh);
+        assert!(zsh.starts_with("#compdef bramble"));
+        for word in [
+            "import",
+            "export",
+            "vaults",
+            "1password",
+            "keepass-xml",
+            "idle-lock",
+        ] {
+            assert!(zsh.contains(word), "{word}");
+        }
+        for hidden in ["selftest", "'agent:"] {
+            assert!(!zsh.contains(hidden), "{hidden}");
+        }
+        assert!(script(clap_complete::Shell::Bash).contains("complete -F"));
+        assert!(script(clap_complete::Shell::Fish).contains("complete -c bramble"));
+    }
 
     #[test]
     fn a_typed_path_reads_as_a_shell_would() {

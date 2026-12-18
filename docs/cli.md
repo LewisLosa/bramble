@@ -3,8 +3,8 @@
 Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
 no GUI. Issues #114 and #390.
 
-Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) all but shell
-completions; phases at the foot, each lands on main when its checks pass.
+Status: being built. Phases 1 (the runtime) and 2 (the local vault) are done; phases at the foot,
+each lands on main when its checks pass.
 
 ## Why
 
@@ -393,8 +393,14 @@ bramble import [file] [--from APP]  see Import and export
 bramble export [file] [--format F]
 bramble sync [--now] | devices
 bramble config [key] [value]
-bramble completions <shell>
+bramble completions [shell]        bash, zsh, fish, powershell, elvish; $SHELL's by default
 ```
+
+`completions` prints a script from the command line's own definition, so it never drifts from
+the commands: every command and short form, the values of `--from`, `--format` and `--type`, and
+file names where a file goes. The hidden `agent` and `selftest` are left out, and so is the
+menu's row for it. Printed to a terminal, a line on standard error says where to save it; the
+packages (phase 5) will install it.
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
@@ -521,7 +527,7 @@ Homebrew and Nix. The command is `bramble`.
 ## Dependencies added
 
 Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url, libc (Unix),
-crossterm (the interactive mode), and
+crossterm (the interactive mode), clap_complete (shell completions, from clap's maintainers), and
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
 desktop). TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
@@ -533,14 +539,14 @@ in the lockfile through vitest.
    primitives, the web layer, `invoke` with storage and crypto, the bundle build, `bramble
    selftest`, and the conformance run: core's 204 sync and merge tests and the web layer's 39 pass
    inside the binary's engine, in CI.
-2. **Local vault.** Done: `openEntries`, `readDecodedBlob`, `eraseVaultData` and
+2. **Local vault (done).** `openEntries`, `readDecodedBlob`, `eraseVaultData` and
    `makeVaultScopedStorage` into core; the headless session; the agent (socket, protocol with
    questions, path grants, peer checks, idle lock, exit when locked, hardening); `vault
    create` (with `--backup-file`), `vault remove`, `vaults`, `init`, `select`, `unlock`, `lock`, `status`, `list`,
    `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, with `--json` and the
    non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
-   `vault-store`, core and the desktop); the interactive mode; `import`, `export`, `config`.
-   Left: `completions`.
+   `vault-store`, core and the desktop); the interactive mode; `import`, `export`, `config`,
+   `completions`.
 3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
    the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
    mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync
