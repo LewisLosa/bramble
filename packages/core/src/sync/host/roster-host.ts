@@ -310,8 +310,14 @@ export function createRosterHost(deps: RosterHostDeps) {
 			},
 		);
 		await noteSyncStart(storage, vaultId, relay, true);
-		rosterSessions = [relaySession, ...((await deps.moreSessions?.(common, vaultId)) ?? [])];
-		if (gen !== sessionGen) return; // torn down while the sessions started
+		const started = [relaySession, ...((await deps.moreSessions?.(common, vaultId)) ?? [])];
+		// Torn down while the sessions started (a lock, a vault switch): they belong to a vault
+		// since left. Kept, they would drop every merge, and stand in for the next start.
+		if (gen !== sessionGen) {
+			for (const session of started) session.stop();
+			return;
+		}
+		rosterSessions = started;
 		const { files } = deps;
 		if (!files) return;
 		// Its own failure, reported: entry sync carries on without it.
@@ -332,16 +338,22 @@ export function createRosterHost(deps: RosterHostDeps) {
 	/** A start in progress. `rosterSessions` is only filled at the end of one, so without this two
 	 * callers in quick succession each started a full set, and the first set ran on unowned. */
 	let starting: Promise<void> | null = null;
+	/** The generation that start began in. One from before a teardown makes nothing that lasts, so
+	 * it can't stand in for a start asked for since. */
+	let startingGen = 0;
 
 	/** Start ongoing sync if it is not running and this vault is in a group. */
 	function maybeStartRosterSync(): Promise<void> {
 		if (rosterSessions.length > 0) return Promise.resolve();
-		starting ??= startRoster()
+		if (starting && startingGen === sessionGen) return starting;
+		startingGen = sessionGen;
+		const run: Promise<void> = (starting ? starting.then(() => startRoster()) : startRoster())
 			.catch((e) => report(`sync error: ${(e as Error).message}`))
 			.finally(() => {
-				starting = null;
+				if (starting === run) starting = null;
 			});
-		return starting;
+		starting = run;
+		return run;
 	}
 
 	/**

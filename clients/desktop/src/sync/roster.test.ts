@@ -34,6 +34,10 @@ const h = vi.hoisted(() => ({
 	locked: true,
 	/** Thrown by the next session start, as one refusing its relay address does. */
 	startFails: null as Error | null,
+	/** Holds every session start until it settles: a relay slow to answer. */
+	startGate: null as Promise<void> | null,
+	/** Session starts entered, settled or not. */
+	startsBegun: 0,
 	/** The mark of the vault's unlock methods, as the OS credential store holds it. */
 	slotMark: null as string | null,
 }));
@@ -92,6 +96,8 @@ vi.mock("@core/sync/transport/roster-sync", async (importOriginal) => ({
 		const fails = h.startFails;
 		h.startFails = null;
 		if (fails) throw fails;
+		h.startsBegun++;
+		if (h.startGate) await h.startGate;
 		h.starts.push(opts);
 		// The relay session is started first; its callbacks are the ones these tests drive. Both
 		// sessions share one apply chain, so either would do.
@@ -238,6 +244,8 @@ beforeEach(() => {
 	h.endFails = false;
 	h.locked = true;
 	h.startFails = null;
+	h.startGate = null;
+	h.startsBegun = 0;
 	h.slotMark = null;
 	vi.stubGlobal("crypto", {
 		randomUUID: () => "id",
@@ -569,6 +577,49 @@ describe("lock state", () => {
 		h.rosterOpts = null;
 		h.stateListener?.(false);
 		await vi.waitFor(() => expect(h.rosterOpts).not.toBeNull());
+	});
+
+	/** An unlock whose start is held at the relay until `open`. */
+	async function startHeld() {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		enrol(VAULT_A);
+		let open!: () => void;
+		h.startGate = new Promise((r) => {
+			open = r;
+		});
+		const mod = await loadRoster();
+		mod.initRosterSync();
+		h.stateListener?.(false);
+		await vi.waitFor(() => expect(h.startsBegun).toBe(1));
+		return open;
+	}
+
+	it("stops the sessions a start made when the vault locked while it ran", async () => {
+		const open = await startHeld();
+		h.stateListener?.(true);
+		open();
+		await vi.waitFor(() => expect(h.starts).toHaveLength(2));
+		await new Promise((r) => setTimeout(r, 20));
+
+		// Left running, they would drop every merge as a vault since left, and the next unlock would
+		// start nothing because sessions exist.
+		expect(h.sessionStops).toBe(2);
+		expect(h.blobStarts).toHaveLength(0);
+	});
+
+	it("starts sync for an unlock that came while a torn-down start ran", async () => {
+		const open = await startHeld();
+		h.stateListener?.(true);
+		h.stateListener?.(false);
+		open();
+		await vi.waitFor(() => expect(h.starts).toHaveLength(4));
+		await vi.waitFor(() => expect(h.blobStarts).toHaveLength(1));
+
+		// The torn-down pair stopped, the new pair running: a lock now stops those two.
+		expect(h.sessionStops).toBe(2);
+		h.stateListener?.(true);
+		expect(h.sessionStops).toBe(4);
 	});
 });
 

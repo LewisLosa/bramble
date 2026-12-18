@@ -67,7 +67,8 @@ A host is made with what the platform provides:
 
 1. A stop (lock, vault switch) while a start is still under way leaves the new sessions running: they
    are stored before the generation check, every merge is then dropped, and the next unlock starts
-   nothing because sessions exist. The host stops sessions a torn-down start made.
+   nothing because sessions exist. The host stops sessions a torn-down start made, and an unlock
+   that came during that start starts again once it is done. **Fixed.**
 2. Desktop: when the link session fails to start, the relay session already started is never
    stored, so nothing stops it; and a relay that fails to start costs the link session. The host
    starts each session on its own and keeps those that started.
