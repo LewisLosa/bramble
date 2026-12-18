@@ -168,8 +168,9 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
 ```
 
 - The 16-digit short code is the CPace courier (docs/short-pairing-code.md): it fetches the full
-  code over a channel CPace has checked. The full code is accepted too. Then enrollment runs as in
-  the apps: the pinned inviter key, the master-password exchange, the symbols, Approve.
+  code over a channel CPace has checked. A pasted full code works too, though the CLI doesn't
+  mention it. Then enrollment runs as in the apps: the pinned inviter key, the master-password
+  exchange, the symbols, Approve.
 - The symbols (SAS). In the apps the joining device only shows them (`onSas` in
   `sync/transport/enroll-host.ts`); the device that has the vault shows the same ones and asks
   for Approve (`approve`). The terminal is the joining side, so it prints and waits; nothing is
@@ -179,18 +180,18 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
   Check that your other device shows these, then approve there:
 
     🐶 Dog   🌵 Cactus   🍄 Mushroom   🚀 Rocket   🐙 Octopus   🌷 Flower   🐢 Turtle
-    Older versions show 4821 0937 5562
 
   Waiting for approval...
   ```
 
   Names beside the symbols, as `SasDisplay` has them, so a terminal font without emoji still
   works. (Not yet: the names are translated messages in a React component, so the CLI shows the
-  symbols and the digits until it loads core's English catalog.) The digits are the same bits, for a device on an older version. This works over SSH and
-  with every answer given as a flag, because the comparison and the approval happen on the other
-  device, the one the vault leaves.
-- Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code,
-  and when a device arrives prints the symbols and that device's name and asks
+  symbols alone until it loads core's English catalog.) No digits: every supported version shows
+  the symbols. This works over SSH and with every answer given as a flag, because the comparison
+  and the approval happen on the other device, the one the vault leaves.
+- Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code
+  (the full code only if the relay couldn't open the short code's room; after five wrong tries the
+  invite ends), and when a device arrives prints the symbols and that device's name and asks
   `Do these match the other device? [y/N]`. No flag skips this: the comparison is what stops a
   relay in the middle, so inviting needs a terminal.
 

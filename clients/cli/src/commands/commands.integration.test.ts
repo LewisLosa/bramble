@@ -5,12 +5,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { CryptoAdapter } from "@core/adapters/crypto";
 import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
+import type { SyncEvent } from "@core/adapters/shell";
 import { sealPortableVaultFile } from "@core/export/portable-vault";
+import { createSyncBus } from "@core/sync/host/bus";
 import type { VaultCrypto } from "@core/wasm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Host, setHost } from "../host";
 import { VaultSession, WrongPasswordError } from "../session/session";
 import { SELECTED_VAULT_KEY } from "../session/vaults";
+import type { CliSync } from "../sync/host";
 import { memoryStorage } from "../testing/memory-storage";
 import { scriptedUi } from "../testing/scripted-ui";
 import { NeedsTerminal, type Ui } from "../ui";
@@ -540,6 +543,67 @@ describe("import and export", () => {
 		};
 		expect(call.password).toBe("fp");
 		expect(call.entries[0]?.strings.some((f) => f.value === "secret")).toBe(true);
+	});
+});
+
+describe("pair --invite", () => {
+	/** A sync host whose invite gives a short and a full code, with these events before and after. */
+	function fakeSync(before: SyncEvent[], after: SyncEvent[]): CliSync {
+		const bus = createSyncBus();
+		return {
+			bus,
+			enrollment: { stopEnrollInvite: async () => {}, approveEnrollment: async () => {} },
+			enrollmentFor: () => ({
+				inviteDevice: async () => {
+					for (const e of before) bus.emit(e);
+					setTimeout(() => {
+						for (const e of after) bus.emit(e);
+					});
+					return { code: "THE-FULL-CODE", shortCode: "1234-5678-9012-3456" };
+				},
+			}),
+		} as unknown as CliSync;
+	}
+
+	async function invite(sync: CliSync) {
+		const ui = scriptedUi([PW]);
+		const { run } = setup(ui, { password: PW });
+		await run("vault.create", { name: "Work" });
+		return { said: ui.said, result: run("pair", { invite: true }, { sync }) };
+	}
+
+	it("shows the short code alone", async () => {
+		const { said, result } = await invite(fakeSync([], [{ kind: "enrolled", entryJson: "{}" }]));
+		expect((await result).added).toBe("the device");
+		expect(said.join("\n")).toContain("1234-5678-9012-3456");
+		expect(said.join("\n")).not.toContain("THE-FULL-CODE");
+	});
+
+	it("shows the full code when the relay couldn't open the short code's room", async () => {
+		const { said, result } = await invite(
+			fakeSync([{ kind: "short-code-ended" }], [{ kind: "enrolled", entryJson: "{}" }]),
+		);
+		await result;
+		expect(said.join("\n")).toContain("couldn't take a short code");
+		expect(said.join("\n")).toContain("THE-FULL-CODE");
+		expect(said.join("\n")).not.toContain("1234-5678-9012-3456");
+	});
+
+	it("ends once too many wrong codes were tried", async () => {
+		const { said, result } = await invite(
+			fakeSync(
+				[],
+				[
+					{ kind: "short-code-wrong-try", triesLeft: 1 },
+					{ kind: "short-code-wrong-try", triesLeft: 0 },
+					{ kind: "short-code-withdrawn" },
+				],
+			),
+		);
+		await expect(result).rejects.toThrow(/Too many wrong codes/);
+		expect(said.filter((l) => l.startsWith("A wrong code"))).toEqual([
+			"A wrong code was tried; 1 try left.",
+		]);
 	});
 });
 

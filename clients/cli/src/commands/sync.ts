@@ -55,6 +55,12 @@ function eventsFrom(sync: CliSync) {
 			}
 			return queued.shift() ?? null;
 		},
+		/** Takes out a queued event of this kind, saying whether there was one. */
+		took(kind: SyncEvent["kind"]): boolean {
+			const at = queued.findIndex((e) => e.kind === kind);
+			if (at >= 0) queued.splice(at, 1);
+			return at >= 0;
+		},
 		stop,
 	};
 }
@@ -84,12 +90,9 @@ async function whileThere<T>(ctx: Context, work: Promise<T>, onGone: () => void)
 	}
 }
 
-/** The symbols both screens show, with the digits an older version shows instead. */
-function sasLines(digits: string, emoji: number[]): string[] {
-	return [
-		`  ${emoji.map((i) => SAS_EMOJI[i] ?? "?").join("  ")}`,
-		`  Older versions show ${digits.match(/.{1,4}/g)?.join(" ") ?? digits}`,
-	];
+/** The symbols both screens show. */
+function sasLine(emoji: number[]): string {
+	return `  ${emoji.map((i) => SAS_EMOJI[i] ?? "?").join("  ")}`;
 }
 
 export const pairArgs = z.object({
@@ -122,7 +125,7 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 	);
 	let code = typed;
 	if (short) {
-		await ctx.ui.say("Getting the full code from your other device...");
+		await ctx.ui.say("Connecting to your other device...");
 		code = await whileThere(ctx, sync.enrollment.claimShortCode(short), () => {});
 	}
 	const password = await masterPassword(ctx, "Master password of the vault you're joining:");
@@ -131,13 +134,13 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 	const vault = await ctx.session.summary(id);
 	const enrollment = sync.enrollmentFor(vault, { deviceName: args.deviceName });
 	const shown = sync.bus.onSyncEvent((event) => {
-		if (event.kind !== "sas" || !event.sas || !event.sasEmoji) return;
+		if (event.kind !== "sas" || !event.sasEmoji) return;
 		void ctx.ui
 			.say(
 				[
 					"Check that your other device shows these, then approve there:",
 					"",
-					...sasLines(event.sas, event.sasEmoji),
+					sasLine(event.sasEmoji),
 					"",
 					"Waiting for approval...",
 				].join("\n"),
@@ -182,12 +185,15 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 	const events = eventsFrom(sync);
 	try {
 		const { code, shortCode } = await enrollment.inviteDevice(relay, undefined, password);
+		// Its room opens before the invite returns, so a short code that couldn't is already queued.
+		const short = shortCode && !events.took("short-code-ended") ? shortCode : null;
 		await ctx.ui.say(
 			[
-				"On your other device, choose to join a vault you have, and enter:",
+				shortCode && !short
+					? "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
+					: "On your other device, choose to join a vault you have, and enter:",
 				"",
-				`  ${shortCode ?? code}`,
-				...(shortCode ? ["", "Or the full code:", "", `  ${code}`] : []),
+				`  ${short ?? code}`,
 				"",
 				"Waiting for the device...",
 			].join("\n"),
@@ -195,16 +201,10 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 		let label = "the device";
 		for (;;) {
 			const event = await nextEvent(ctx, events);
-			if (event.kind === "enroll-approval" && event.sas && event.sasEmoji) {
+			if (event.kind === "enroll-approval" && event.sasEmoji) {
 				label = event.label || label;
 				await ctx.ui.say(
-					[
-						"",
-						`${label} is asking to join. It shows:`,
-						"",
-						...sasLines(event.sas, event.sasEmoji),
-						"",
-					].join("\n"),
+					["", `${label} is asking to join. It shows:`, "", sasLine(event.sasEmoji), ""].join("\n"),
 				);
 				const same = await ctx.ui.confirm("Do these match the other device? [y/N]", "");
 				await sync.enrollment.approveEnrollment(same);
@@ -212,8 +212,13 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 				await ctx.ui.say(`Sending ${vault.name}...`);
 			} else if (event.kind === "enrolled") {
 				return { data: { vault, added: label }, text: `Added ${label} to ${vault.name}.` };
-			} else if (event.kind === "short-code-wrong-try") {
-				await ctx.ui.say(`A wrong code was tried; ${event.triesLeft ?? 0} tries left.`);
+			} else if (event.kind === "short-code-wrong-try" && event.triesLeft) {
+				const left = event.triesLeft;
+				await ctx.ui.say(`A wrong code was tried; ${left} ${left === 1 ? "try" : "tries"} left.`);
+			} else if (event.kind === "short-code-withdrawn") {
+				throw new Error(
+					"Too many wrong codes were tried, so this one stopped working. Run `bramble pair --invite` for a new one.",
+				);
 			} else if (event.kind === "enroll-expired") {
 				throw new Error("The code expired before a device used it.");
 			} else if (event.kind === "enroll-failed") {

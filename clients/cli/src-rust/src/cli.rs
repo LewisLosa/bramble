@@ -276,7 +276,7 @@ pub enum Command {
 
     /// Join a vault another device has, by the code it shows; --invite adds a device to this one
     Pair {
-        /// The code your other device shows: 16 digits, or the full code
+        /// The 16-digit code your other device shows
         code: Option<String>,
         /// `@ relay.example.org` after a short code: the relay it was made on
         #[arg(hide = true)]
