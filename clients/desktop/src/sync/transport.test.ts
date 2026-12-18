@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
 	sessions: [] as { role: string; stopped: number }[],
 	/** The vault lock listener the transport registered. */
 	onLockChange: null as ((locked: boolean) => void) | null,
+	/** Holds every enroll session's start until it settles: a relay slow to answer. */
+	enrollGate: null as Promise<void> | null,
 }));
 
 vi.mock("./roster", async (importOriginal) => ({
@@ -58,6 +60,7 @@ vi.mock("@core/sync/transport/enroll-host", () => ({
 		h.enrollOpts = opts;
 		const started = { role, stopped: 0 };
 		h.sessions.push(started);
+		if (h.enrollGate) await h.enrollGate;
 		return {
 			stop: () => {
 				started.stopped++;
@@ -179,6 +182,7 @@ beforeEach(() => {
 	h.syncStarts = [];
 	h.sessions = [];
 	h.onLockChange = null;
+	h.enrollGate = null;
 	h.meta.set("active-vault", VAULT);
 	h.meta.set(`sync.group:${VAULT}`, {
 		groupKey: "k",
@@ -425,6 +429,44 @@ describe("locking with an invite open", () => {
 		});
 		lock();
 		expect(latest()).toEqual({ role: "joiner", stopped: 0 });
+	});
+
+	/** Holds the next enroll session's start until the returned call. */
+	function holdStart(): () => void {
+		let open!: () => void;
+		h.enrollGate = new Promise((r) => {
+			open = r;
+		});
+		return open;
+	}
+
+	it("closes an invite whose handshake was still starting when the vault locked", async () => {
+		const mod = await watching();
+		const open = holdStart();
+		const opening = invite(mod);
+		await vi.waitFor(() => expect(h.sessions).toHaveLength(1));
+		lock();
+		open();
+		await opening;
+		// Stored instead, it would hold the vault key with no lock able to end it.
+		expect(latest()).toEqual({ role: "inviter", stopped: 1 });
+	});
+
+	it("stops a join that was still starting when sync stopped", async () => {
+		const mod = await watching();
+		const open = holdStart();
+		const joining = mod.startEnrollJoin({
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			inviterPub: "inviterPub",
+			ownEntry: JOINER,
+		});
+		await vi.waitFor(() => expect(h.sessions).toHaveLength(1));
+		await mod.stopSync();
+		open();
+		await joining;
+		expect(latest()).toEqual({ role: "joiner", stopped: 1 });
 	});
 
 	it("says nothing about an invite that already expired", async () => {

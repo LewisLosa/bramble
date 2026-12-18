@@ -74,8 +74,9 @@ A host is made with what the platform provides:
    starts each session on its own and keeps those that started; with no relay, files go over the
    link only. **Fixed.**
 3. A lock while an invite's handshake is starting: desktop leaves the new session where a later lock
-   can't close it; mobile marks the invite waiting only after. The host marks it first and closes a
-   session that arrives after a lock.
+   can't close it; mobile marks the invite waiting only after. The host gives each invite and join
+   a ticket that a close, a full stop or the next enrollment moves on, and stops a session that
+   arrives for one since moved on (a join's too). **Fixed.**
 4. Desktop: a full stop or reset leaves the `link-paired` listener running (the app's own code; fixed
    there).
 5. The "last synced" throttle is one value across vaults; the host keeps one per vault.

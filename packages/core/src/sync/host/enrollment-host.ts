@@ -104,6 +104,10 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 	}
 
 	let session: MeshSession | null = null;
+	/** Taken by each invite and join; moved on by a close, a full stop, and the next enrollment. A
+	 * session that arrives for one since moved on is stopped rather than kept: kept, nothing could
+	 * end it, and an invite's holds the vault key. */
+	let enrollGen = 0;
 	/** Stops waiting for the peer a link invite is bound to. */
 	let stopLink: (() => void) | null = null;
 	/** Where this device's invite stands: waiting for a device (or for the user's answer), or
@@ -151,6 +155,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 		// at send time would ship whichever vault they had switched to by then, handing the joiner
 		// something it could never open.
 		const vekB64 = await deps.crypto.exportVek();
+		const mine = ++enrollGen;
 
 		session?.stop();
 		// A new invite supersedes any prompt left over from the last one.
@@ -161,7 +166,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 		 * relay behind the emoji prompt. */
 		const begin = async (peerSource?: PeerSource) => {
 			const overLink = peerSource !== undefined;
-			session = await startEnroll("inviter", {
+			const started = await startEnroll("inviter", {
 				vekB64,
 				admission,
 				judge: admission
@@ -231,6 +236,8 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 				wasm: syncCrypto,
 				report,
 			});
+			if (mine !== enrollGen) return started.stop();
+			session = started;
 		};
 
 		stopLink?.();
@@ -249,10 +256,11 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 
 	async function startEnrollJoin(opts: JoinOptions): Promise<void> {
 		const { privateKey } = await deps.deviceKeypair();
+		const mine = ++enrollGen;
 		session?.stop();
 		invite = null;
 
-		session = await startEnroll("joiner", {
+		const started = await startEnroll("joiner", {
 			relayUrl: opts.relayUrl,
 			iceUrl: opts.iceUrl,
 			groupKeyB64: opts.groupKeyB64,
@@ -269,6 +277,8 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 			onJoined: (r) => emit({ kind: "joined", vaultBlobB64: r.vaultBlobB64, roster: r.roster }),
 			onJoinError: (message) => emit({ kind: "join-error", message }),
 		});
+		if (mine !== enrollGen) return started.stop();
+		session = started;
 	}
 
 	/** Fetch the full pairing code from the device showing this short one. */
@@ -288,6 +298,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 	}
 
 	function closeInvite(line: string): void {
+		enrollGen++;
 		settleApproval(false);
 		session?.stop();
 		session = null;
@@ -315,6 +326,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 
 	/** Full teardown: enrollment and the ongoing roster session both. */
 	async function stopSync(): Promise<void> {
+		enrollGen++;
 		settleApproval(false);
 		session?.stop();
 		session = null;
