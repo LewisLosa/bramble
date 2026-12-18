@@ -14,6 +14,35 @@ type CmdResult<T> = Result<T, String>;
 pub(crate) use vault_store as ops;
 
 // ---- Tauri commands: resolve the data dir, then defer to `ops` ----
+// ---- sharing the data dir with the command-line app (docs/cli.md) ----
+
+/// Written at startup: this app takes the shared write lock, so a command-line app on this machine
+/// may use these vaults too. The CLI keeps to its own folder until it sees this.
+pub(crate) const SHARED_WRITES_KEY: &str = "storage.sharedWrites";
+
+pub(crate) fn announce_shared_writes(root: &std::path::Path) {
+    if let Err(e) = ops::set_meta(root, SHARED_WRITES_KEY.into(), Value::from(1)) {
+        log::warn!("couldn't record that the vaults can be shared: {e}");
+    }
+}
+
+/// Core's withVaultWriteLock, across processes. Async so the wait for another process's write
+/// happens off the main thread.
+#[tauri::command(async)]
+pub fn storage_hold_writes(app: AppHandle) -> CmdResult<u64> {
+    ops::hold_writes(&data_dir(&app)?)
+}
+
+#[tauri::command]
+pub fn storage_release_writes(token: u64) -> CmdResult<()> {
+    ops::release_writes(token)
+}
+
+/// Whether the command-line app has written a vault since this app last read it.
+#[tauri::command]
+pub fn storage_changed_elsewhere(app: AppHandle) -> CmdResult<bool> {
+    ops::changed_elsewhere(&data_dir(&app)?)
+}
 
 pub(crate) fn data_dir(app: &AppHandle) -> CmdResult<PathBuf> {
     let dir = app

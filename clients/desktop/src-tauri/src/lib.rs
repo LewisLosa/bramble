@@ -276,6 +276,7 @@ pub fn run() {
                 // Not fatal. A vault manager with no browser link is still a vault manager,
                 // and refusing to launch over it would be a worse failure than losing fill.
                 Ok(root) => {
+                    storage::announce_shared_writes(&root);
                     socket::attach(app.handle().clone());
                     if let Err(e) = socket::listen(&root) {
                         log::error!("browser socket unavailable: {e}");
@@ -410,6 +411,9 @@ pub fn run() {
             storage::storage_get_meta,
             storage::storage_set_meta,
             storage::storage_remove_meta,
+            storage::storage_hold_writes,
+            storage::storage_release_writes,
+            storage::storage_changed_elsewhere,
             storage::shell_choose_save,
             storage::shell_export_bytes,
             spotlight::spotlight_hide,

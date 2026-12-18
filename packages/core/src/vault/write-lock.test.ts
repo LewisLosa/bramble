@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { vaultWriteLockHeldHere, withVaultWriteLock } from "./write-lock";
+import { setProcessWriteLock, vaultWriteLockHeldHere, withVaultWriteLock } from "./write-lock";
 
 function gate() {
 	let open = () => {};
@@ -81,4 +81,63 @@ it("asks the browser for one lock, bramble:vault-write", async () => {
 	const names = stubLocks();
 	await withVaultWriteLock(async () => {});
 	expect(names).toEqual(["bramble:vault-write"]);
+});
+
+describe("a process lock from the platform", () => {
+	afterEach(() => setProcessWriteLock(undefined));
+
+	it("is held for the whole section, and released after it, even when it throws", async () => {
+		const events: string[] = [];
+		setProcessWriteLock({
+			acquire: async () => {
+				events.push("acquire");
+				return async () => {
+					events.push("release");
+				};
+			},
+		});
+		await withVaultWriteLock(async () => {
+			events.push("read");
+			await Promise.resolve();
+			events.push("write");
+		});
+		await expect(
+			withVaultWriteLock(async () => {
+				events.push("fail");
+				throw new Error("boom");
+			}),
+		).rejects.toThrow("boom");
+		expect(events).toEqual(["acquire", "read", "write", "release", "acquire", "fail", "release"]);
+	});
+
+	it("is not taken while waiting for a writer in this context", async () => {
+		let held = 0;
+		let most = 0;
+		setProcessWriteLock({
+			acquire: async () => {
+				most = Math.max(most, ++held);
+				return async () => {
+					held--;
+				};
+			},
+		});
+		const first = gate();
+		const one = withVaultWriteLock(() => first.opened);
+		const two = withVaultWriteLock(async () => {});
+		first.open();
+		await Promise.all([one, two]);
+		expect(most).toBe(1);
+	});
+
+	it("a failure to take it leaves the section unrun and the lock here free", async () => {
+		setProcessWriteLock({ acquire: () => Promise.reject(new Error("locked out")) });
+		let ran = false;
+		await expect(
+			withVaultWriteLock(async () => {
+				ran = true;
+			}),
+		).rejects.toThrow("locked out");
+		expect(ran).toBe(false);
+		expect(vaultWriteLockHeldHere()).toBe(false);
+	});
 });

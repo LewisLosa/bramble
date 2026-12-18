@@ -8,6 +8,12 @@
 //!   vaults/<vaultId>.vlt   the encrypted vault
 //!   vaults/<vaultId>.bak   the previous good bytes
 //!   meta.json              unencrypted metadata (settings, sync ids, ...)
+//!   vault-write.lock       held by whichever process is writing (see `lock_writes`)
+//!
+//! Two processes can share one data dir: the desktop app and the CLI. Every write here, and every
+//! read-merge-write core makes (`withVaultWriteLock`, through `hold_writes`), takes one file lock
+//! for the whole data dir, so neither can write over a change the other has just made. See
+//! docs/cli.md, "Sharing the desktop app's vaults".
 //!
 //! Every function takes the data dir rather than resolving it, so each app decides where its files
 //! live and the part that can lose a vault is testable against a temp dir.
@@ -15,9 +21,14 @@
 pub type CmdResult<T> = Result<T, String>;
 
 use std::{
-    fs,
+    collections::HashMap,
+    fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Condvar, Mutex, MutexGuard,
+    },
+    time::SystemTime,
 };
 
 use serde_json::{Map, Value};
@@ -66,10 +77,196 @@ pub fn vault_paths(root: &Path, vault_id: Option<&str>) -> CmdResult<(PathBuf, P
 /// that should not be world-readable (the sync group key is in it), and the default 022 umask
 /// would leave both at 0644. See `restrict` below.
 fn write_atomic(path: &Path, bytes: &[u8]) -> CmdResult<()> {
-    let tmp = path.with_extension("tmp");
+    // Unique to this process and call: two writers never share a temp file, so neither can rename
+    // the other's half-written bytes into place. The write lock already keeps them apart; this holds
+    // even against a process that doesn't take it (a desktop app from before the lock).
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("{}.{n}.tmp", std::process::id()));
     io(fs::write(&tmp, bytes), "write temp")?;
     restrict_file(&tmp)?;
     io(fs::rename(&tmp, path), "rename temp")
+}
+
+// ---- one writer at a time, across processes ----
+
+const WRITE_LOCK: &str = "vault-write.lock";
+
+/// Per data dir, in this process: someone is taking the lock, or holds it (the open lock file and
+/// how many holders here share it).
+enum Slot {
+    Acquiring,
+    Held { _file: File, count: usize },
+}
+
+type Slots = Option<HashMap<PathBuf, Slot>>;
+
+static HELD: Mutex<Slots> = Mutex::new(None);
+static SETTLED: Condvar = Condvar::new();
+
+fn slots() -> CmdResult<MutexGuard<'static, Slots>> {
+    HELD.lock()
+        .map_err(|_| "write lock state poisoned".to_string())
+}
+
+/// The data dir's write lock, held until dropped.
+pub struct WriteGuard {
+    root: PathBuf,
+}
+
+impl Drop for WriteGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = slots() {
+            let map = map.get_or_insert_with(HashMap::new);
+            if let Some(Slot::Held { count, .. }) = map.get_mut(&self.root) {
+                *count -= 1;
+                if *count == 0 {
+                    // Closing the file releases the operating system's lock.
+                    map.remove(&self.root);
+                }
+            }
+        }
+    }
+}
+
+fn open_and_lock(root: &Path) -> CmdResult<File> {
+    io(fs::create_dir_all(root), "create data dir")?;
+    let path = root.join(WRITE_LOCK);
+    let file = io(
+        OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path),
+        "open write lock",
+    )?;
+    restrict_file(&path)?;
+    io(file.lock(), "take write lock")?;
+    Ok(file)
+}
+
+/// Waits for the data dir's write lock, held until the guard drops.
+///
+/// Shared by every thread of this process: one takes it from the operating system, and the rest
+/// join that hold rather than queueing behind it. A thread queueing behind its own process could
+/// wait forever: the desktop app runs commands on its main thread, and a section core holds (through
+/// `hold_writes`) needs that thread for its next write. So this keeps other processes out, not
+/// other threads here. Another process waits; the operating system drops the lock if its holder
+/// dies, so none is left stuck.
+pub fn lock_writes(root: &Path) -> CmdResult<WriteGuard> {
+    let key = root.to_path_buf();
+    let mut map = slots()?;
+    loop {
+        match map.get_or_insert_with(HashMap::new).get_mut(&key) {
+            Some(Slot::Held { count, .. }) => {
+                *count += 1;
+                return Ok(WriteGuard { root: key });
+            }
+            Some(Slot::Acquiring) => {
+                map = SETTLED
+                    .wait(map)
+                    .map_err(|_| "write lock state poisoned".to_string())?;
+            }
+            None => break,
+        }
+    }
+    map.get_or_insert_with(HashMap::new)
+        .insert(key.clone(), Slot::Acquiring);
+    drop(map);
+    // Outside the mutex: waiting on another process mustn't stall other data dirs here.
+    let taken = open_and_lock(root);
+    let mut map = slots()?;
+    let slots = map.get_or_insert_with(HashMap::new);
+    let result = match taken {
+        Ok(file) => {
+            slots.insert(
+                key.clone(),
+                Slot::Held {
+                    _file: file,
+                    count: 1,
+                },
+            );
+            Ok(WriteGuard { root: key })
+        }
+        Err(e) => {
+            slots.remove(&key);
+            Err(e)
+        }
+    };
+    SETTLED.notify_all();
+    result
+}
+
+/// Holds for core's read-merge-write sections, which span several calls: `hold_writes` returns a
+/// token, `release_writes` gives it back.
+static TOKENS: Mutex<Option<HashMap<u64, WriteGuard>>> = Mutex::new(None);
+
+pub fn hold_writes(root: &Path) -> CmdResult<u64> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let guard = lock_writes(root)?;
+    let token = NEXT.fetch_add(1, Ordering::Relaxed);
+    TOKENS
+        .lock()
+        .map_err(|_| "write lock state poisoned".to_string())?
+        .get_or_insert_with(HashMap::new)
+        .insert(token, guard);
+    Ok(token)
+}
+
+/// Releasing a token that isn't held is not an error: the section is over either way.
+pub fn release_writes(token: u64) -> CmdResult<()> {
+    let guard = TOKENS
+        .lock()
+        .map_err(|_| "write lock state poisoned".to_string())?
+        .get_or_insert_with(HashMap::new)
+        .remove(&token);
+    drop(guard);
+    Ok(())
+}
+
+// ---- noticing another process's writes ----
+
+/// What changes when a vault file is replaced: an atomic write is a new file, so its inode moves.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Stamp {
+    len: u64,
+    modified: Option<SystemTime>,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = fs::metadata(path).ok()?;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Some(Stamp {
+        len: meta.len(),
+        modified: meta.modified().ok(),
+        #[cfg(unix)]
+        ino: meta.ino(),
+    })
+}
+
+/// Each vault file as this process last read or wrote it.
+static SEEN: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
+
+fn saw(path: &Path) {
+    if let Ok(mut seen) = SEEN.lock() {
+        seen.get_or_insert_with(HashMap::new)
+            .insert(path.to_path_buf(), stamp(path));
+    }
+}
+
+/// Whether another process has written a vault this one has read, since it last read or wrote it.
+/// The desktop app asks when its window comes forward, the CLI before each command, and each reloads
+/// the open vault when it is true.
+pub fn changed_elsewhere(root: &Path) -> CmdResult<bool> {
+    let seen = SEEN
+        .lock()
+        .map_err(|_| "change tracking poisoned".to_string())?;
+    Ok(seen
+        .as_ref()
+        .is_some_and(|m| m.iter().any(|(p, s)| p.starts_with(root) && stamp(p) != *s)))
 }
 
 /// Owner-only (0600). The vault blob is encrypted, but leaving it readable hands any local
@@ -121,18 +318,23 @@ pub fn has_vault(root: &Path, vault_id: Option<&str>) -> CmdResult<bool> {
 
 pub fn read_vault(root: &Path, vault_id: Option<&str>) -> CmdResult<Vec<u8>> {
     let (blob, _) = vault_paths(root, vault_id)?;
-    io(fs::read(&blob), "read vault")
+    let bytes = io(fs::read(&blob), "read vault")?;
+    saw(&blob);
+    Ok(bytes)
 }
 
 pub fn write_vault(root: &Path, blob: &[u8], vault_id: Option<&str>) -> CmdResult<()> {
     let (path, backup) = vault_paths(root, vault_id)?;
+    let _writing = lock_writes(root)?;
     // Snapshot the previous good bytes first; the contract is that a crash mid-write
     // still leaves something recoverable.
     if path.exists() {
         let previous = io(fs::read(&path), "read vault for snapshot")?;
         write_atomic(&backup, &previous)?;
     }
-    write_atomic(&path, blob)
+    write_atomic(&path, blob)?;
+    saw(&path);
+    Ok(())
 }
 
 pub fn read_vault_backup(root: &Path, vault_id: Option<&str>) -> CmdResult<Option<Vec<u8>>> {
@@ -159,11 +361,13 @@ pub fn read_quarantine(root: &Path, vault_id: Option<&str>) -> CmdResult<Option<
 }
 
 pub fn write_quarantine(root: &Path, json: &str, vault_id: Option<&str>) -> CmdResult<()> {
+    let _writing = lock_writes(root)?;
     write_atomic(&quarantine_path(root, vault_id)?, json.as_bytes())
 }
 
 pub fn restore_vault_backup(root: &Path, vault_id: Option<&str>) -> CmdResult<bool> {
     let (path, backup) = vault_paths(root, vault_id)?;
+    let _writing = lock_writes(root)?;
     if !backup.exists() {
         return Ok(false);
     }
@@ -171,17 +375,20 @@ pub fn restore_vault_backup(root: &Path, vault_id: Option<&str>) -> CmdResult<bo
     // Deliberately no fresh snapshot: the caller is recovering, and overwriting the
     // backup with the bad live bytes would destroy the only good copy.
     write_atomic(&path, &bytes)?;
+    saw(&path);
     Ok(true)
 }
 
 pub fn delete_vault(root: &Path, vault_id: &str) -> CmdResult<()> {
+    let _writing = lock_writes(root)?;
     let (path, backup) = vault_paths(root, Some(vault_id))?;
     let quarantine = quarantine_path(root, Some(vault_id))?;
-    for p in [path, backup, quarantine] {
+    for p in [&path, &backup, &quarantine] {
         if p.exists() {
-            io(fs::remove_file(&p), "delete vault file")?;
+            io(fs::remove_file(p), "delete vault file")?;
         }
     }
+    saw(&path);
     Ok(())
 }
 
@@ -218,6 +425,7 @@ pub fn set_meta(root: &Path, key: String, value: Value) -> CmdResult<()> {
     let _guard = META_LOCK
         .lock()
         .map_err(|_| "meta lock poisoned".to_string())?;
+    let _writing = lock_writes(root)?;
     let mut meta = read_meta(root)?;
     meta.insert(key, value);
     write_meta(root, meta)
@@ -227,6 +435,7 @@ pub fn remove_meta(root: &Path, key: &str) -> CmdResult<()> {
     let _guard = META_LOCK
         .lock()
         .map_err(|_| "meta lock poisoned".to_string())?;
+    let _writing = lock_writes(root)?;
     let mut meta = read_meta(root)?;
     meta.remove(key);
     write_meta(root, meta)
@@ -577,5 +786,92 @@ mod tests {
         let out = d.path().join("export.bramble");
         ops::export_bytes(&out, b"encrypted").unwrap();
         assert_eq!(fs::read(&out).unwrap(), b"encrypted");
+    }
+
+    #[test]
+    fn a_held_write_lock_keeps_another_process_out_until_released() {
+        // Another process opens the lock file afresh, as a second open here does: the lock is per
+        // open file, so this is exactly what the desktop app or the CLI sees from outside.
+        let d = root();
+        let token = ops::hold_writes(d.path()).unwrap();
+        let other = fs::OpenOptions::new()
+            .write(true)
+            .open(d.path().join("vault-write.lock"))
+            .unwrap();
+        assert!(
+            other.try_lock().is_err(),
+            "another process got the lock while it was held"
+        );
+        // Re-entrant here: a write inside the held section doesn't wait on itself.
+        ops::write_vault(d.path(), b"inside", None).unwrap();
+        ops::set_meta(d.path(), "k".into(), json!(1)).unwrap();
+        assert!(
+            other.try_lock().is_err(),
+            "the inner write let the lock go early"
+        );
+        ops::release_writes(token).unwrap();
+        other.try_lock().expect("free once released");
+        // Releasing twice is harmless.
+        ops::release_writes(token).unwrap();
+    }
+
+    #[test]
+    fn writes_wait_while_another_process_holds_the_lock() {
+        let d = root();
+        ops::write_vault(d.path(), b"v1", None).unwrap();
+        let other = fs::OpenOptions::new()
+            .write(true)
+            .open(d.path().join("vault-write.lock"))
+            .unwrap();
+        other.lock().unwrap();
+        let dir = d.path().to_path_buf();
+        let writer = std::thread::spawn(move || ops::write_vault(&dir, b"v2", None));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(
+            ops::read_vault(d.path(), None).unwrap(),
+            b"v1",
+            "wrote while locked out"
+        );
+        other.unlock().unwrap();
+        writer.join().unwrap().unwrap();
+        assert_eq!(ops::read_vault(d.path(), None).unwrap(), b"v2");
+    }
+
+    #[test]
+    fn a_write_by_another_process_is_noticed_and_reading_catches_up() {
+        let d = root();
+        ops::write_vault(d.path(), b"mine", Some("v")).unwrap();
+        assert!(!ops::changed_elsewhere(d.path()).unwrap(), "its own write");
+        // Another process replaces the file the way write_atomic does.
+        let file = vlt(d.path(), "v");
+        let tmp = file.with_extension("other.tmp");
+        fs::write(&tmp, b"theirs").unwrap();
+        fs::rename(&tmp, &file).unwrap();
+        assert!(ops::changed_elsewhere(d.path()).unwrap());
+        assert_eq!(ops::read_vault(d.path(), Some("v")).unwrap(), b"theirs");
+        assert!(!ops::changed_elsewhere(d.path()).unwrap(), "read since");
+        ops::delete_vault(d.path(), "v").unwrap();
+        assert!(!ops::changed_elsewhere(d.path()).unwrap(), "its own delete");
+    }
+
+    #[test]
+    fn threads_of_one_process_share_the_hold_instead_of_waiting_on_it() {
+        // The desktop's main thread writing while its own core section holds the lock: it must go
+        // on, or the section (which needs that thread) never ends.
+        let d = root();
+        let token = ops::hold_writes(d.path()).unwrap();
+        let dir = d.path().to_path_buf();
+        let other_thread =
+            std::thread::spawn(move || ops::write_vault(&dir, b"from another thread", None));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !other_thread.is_finished() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "a thread here waited on its own process"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        other_thread.join().unwrap().unwrap();
+        ops::release_writes(token).unwrap();
     }
 }

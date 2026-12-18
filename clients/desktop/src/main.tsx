@@ -31,6 +31,7 @@ import { forgetEmptyVaults } from "./empty-vaults";
 import { forwardConsoleToLog } from "./log-forward";
 import { installNativeWebRtc } from "./native-webrtc";
 import { openLinksInBrowser } from "./open-links";
+import { reloadOnOtherWrites, shareVaultWrites } from "./shared-writes";
 import { initMailbox } from "./sync/mailbox";
 import { initRosterSync } from "./sync/roster";
 import { endInviteOnLock } from "./sync/transport";
@@ -45,6 +46,8 @@ if (import.meta.env.DEV && import.meta.env.VITE_E2E_BRIDGE === "1") void import(
 // so none outlives the session it was opened in. See ./adapters/files.ts.
 startOpenedCopySweeps();
 openLinksInBrowser();
+// Before anything can write: the command-line app may share these vault files. See ./shared-writes.
+shareVaultWrites();
 
 const platform: Platform = {
 	target: "desktop",
@@ -87,6 +90,9 @@ function Root() {
 
 	// The auto-lock clock runs in the shell; this window reports input and follows its lock.
 	useEffect(() => startAutoLock(), []);
+
+	// Changes the command-line app made while this window was in the background.
+	useEffect(() => reloadOnOtherWrites(), []);
 
 	// The one nudge about a new version. Nothing else tells anyone: this app is distributed as a
 	// GitHub release, so without it a fix reaches only the people who open Settings and look.

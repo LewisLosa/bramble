@@ -18,12 +18,36 @@ export function namedLock(name: string): <T>(run: () => Promise<T>) => Promise<T
 const vaultWrite = namedLock("bramble:vault-write");
 let heldHere = 0;
 
-/** One vault writer at a time. */
+/**
+ * Where another process writes the same files (the desktop app and the command-line app share a
+ * data dir), the platform's lock across processes. `acquire` waits for it and resolves with its
+ * release. See docs/cli.md, "Sharing the desktop app's vaults".
+ */
+export interface ProcessWriteLock {
+	acquire(): Promise<() => Promise<void>>;
+}
+
+let processLock: ProcessWriteLock | undefined;
+
+/** Set once at startup by a platform whose files another process may write. */
+export function setProcessWriteLock(lock: ProcessWriteLock | undefined): void {
+	processLock = lock;
+}
+
+/**
+ * One vault writer at a time: in this context, and, where the platform has set one, across
+ * processes too, for the whole read-merge-write rather than only the final write.
+ */
 export function withVaultWriteLock<T>(run: () => Promise<T>): Promise<T> {
 	return vaultWrite(async () => {
 		heldHere++;
 		try {
-			return await run();
+			const release = await processLock?.acquire();
+			try {
+				return await run();
+			} finally {
+				await release?.();
+			}
 		} finally {
 			heldHere--;
 		}
