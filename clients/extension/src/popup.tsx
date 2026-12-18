@@ -9,6 +9,7 @@ import { extensionFiles } from "./files";
 import { followNormalWindowFocus } from "./normal-window";
 import { api } from "./platform-api";
 import { watchPopoutBounds } from "./popout-bounds";
+import { extensionHttp } from "./redirect-target";
 import { extensionShell } from "./shell";
 import { extensionStorage } from "./storage";
 import { extensionTarget } from "./target";
@@ -28,6 +29,7 @@ const platform: Platform = {
 	clipboard: extensionClipboard,
 	desktopLink: extensionDesktopLink,
 	files: extensionFiles,
+	http: extensionHttp,
 };
 
 async function boot() {

@@ -29,7 +29,15 @@
 		"scripts": ["background.js"],
 		"type": "module"
 	},
-	"permissions": ["storage", "unlimitedStorage", "alarms", "idle", "clipboardWrite", "identity"],
+	"permissions": [
+		"storage",
+		"unlimitedStorage",
+		"alarms",
+		"idle",
+		"clipboardWrite",
+		"identity",
+		"webRequest"
+	],
 	"optional_permissions": ["nativeMessaging", "privacy"],
 	"host_permissions": ["<all_urls>"],
 	"content_scripts": [

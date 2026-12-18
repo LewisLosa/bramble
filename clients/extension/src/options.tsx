@@ -6,6 +6,7 @@ import { extensionClipboard } from "./clipboard";
 import { extensionCrypto } from "./crypto";
 import { extensionDesktopLink, lendPipeToWorker } from "./desktop-link";
 import { extensionFiles } from "./files";
+import { extensionHttp } from "./redirect-target";
 import { extensionShell } from "./shell";
 import { extensionStorage } from "./storage";
 import { extensionTarget } from "./target";
@@ -25,6 +26,7 @@ const platform: Platform = {
 	clipboard: extensionClipboard,
 	desktopLink: extensionDesktopLink,
 	files: extensionFiles,
+	http: extensionHttp,
 };
 
 const root = document.getElementById("root");

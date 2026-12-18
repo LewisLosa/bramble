@@ -74,6 +74,31 @@ describe("mobileHttp on a device", () => {
 		expect(args.headers).toEqual({});
 	});
 
+	// A site's icon: the caps go to the native side, and a refused redirect says where it points,
+	// for the caller to check and follow itself.
+	it("passes a request's size and time caps, and returns the reply's headers", async () => {
+		native.send.mockResolvedValue({
+			status: 301,
+			body: "",
+			headers: { location: "https://www.shop.example/" },
+		});
+		const res = await mobileHttp.send({
+			method: "GET",
+			url: "https://shop.example/",
+			maxBytes: 512 * 1024,
+			timeoutMs: 8000,
+		});
+		expect(native.send).toHaveBeenCalledWith({
+			method: "GET",
+			url: "https://shop.example/",
+			headers: {},
+			maxBytes: 512 * 1024,
+			timeoutMs: 8000,
+		});
+		expect(res.status).toBe(301);
+		expect(res.headers?.location).toBe("https://www.shop.example/");
+	});
+
 	it("decodes the reply back to bytes", async () => {
 		native.send.mockResolvedValue({ status: 200, body: b64('{"email":"a@b.c"}') });
 		const res = await mobileHttp.send({ method: "GET", url: "https://p.example/x" });

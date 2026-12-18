@@ -131,9 +131,9 @@ describe("fetchSiteIcon", () => {
 		]);
 	});
 
-	it("doesn't follow a redirect, but asks under www. itself once", async () => {
+	it("follows a redirect to www., reading the page's links from where it landed", async () => {
 		const s = site({
-			"https://shop.example/": { status: 301, headers: { location: "http://10.0.0.1/" } },
+			"https://shop.example/": { status: 301, headers: { location: "https://www.shop.example/" } },
 			"https://www.shop.example/": page(`<link rel="icon" href="i.png">`),
 			"https://www.shop.example/i.png": png,
 		});
@@ -143,25 +143,78 @@ describe("fetchSiteIcon", () => {
 			"https://www.shop.example/",
 			"https://www.shop.example/i.png",
 		]);
+		expect(s.asked.every((r) => r.redirectTarget)).toBe(true);
 	});
 
-	it("takes the browser's opaque redirect as one", async () => {
+	it("takes the browser's opaque redirect as one, and a relative location", async () => {
 		const s = site({
-			"https://shop.example/": { status: 0 },
-			"https://www.shop.example/": page(""),
-			"https://www.shop.example/favicon.ico": png,
+			"https://shop.example/": { status: 0, headers: { location: "/en/" } },
+			"https://shop.example/en/": page(""),
+			"https://shop.example/favicon.ico": png,
 		});
 		expect(await fetchSiteIcon("shop.example", s)).toEqual(ICON);
-		expect(s.urls()).toContain("https://www.shop.example/");
+		expect(s.urls()).toEqual([
+			"https://shop.example/",
+			"https://shop.example/en/",
+			"https://shop.example/favicon.ico",
+		]);
 	});
 
-	it("doesn't try www. twice, and falls back to /favicon.ico", async () => {
+	it("follows two redirects, not a third", async () => {
+		const hop = (to: string) => ({ status: 302, headers: { location: to } });
 		const s = site({
-			"https://www.shop.example/": { status: 302 },
-			"https://www.shop.example/favicon.ico": png,
+			"https://shop.example/": hop("https://www.shop.example/"),
+			"https://www.shop.example/": hop("https://www.shop.example/en/"),
+			"https://www.shop.example/en/": hop("https://www.shop.example/en/home"),
+			"https://www.shop.example/en/home": page(`<link rel="icon" href="i.png">`),
 		});
-		expect(await fetchSiteIcon("www.shop.example", s)).toEqual(ICON);
-		expect(s.urls()).toEqual(["https://www.shop.example/", "https://www.shop.example/favicon.ico"]);
+		expect(await fetchSiteIcon("shop.example", s)).toBeNull();
+		expect(s.urls()).toEqual([
+			"https://shop.example/",
+			"https://www.shop.example/",
+			"https://www.shop.example/en/",
+			"https://shop.example/favicon.ico",
+		]);
+	});
+
+	it("doesn't follow a redirect to plain http or a local address", async () => {
+		for (const to of [
+			"http://www.shop.example/",
+			"https://192.168.1.1/",
+			"https://router.local/",
+			"https://localhost:8443/",
+			"//10.0.0.1/",
+		]) {
+			const s = site({
+				"https://shop.example/": { status: 301, headers: { location: to } },
+				"https://shop.example/favicon.ico": png,
+			});
+			expect(await fetchSiteIcon("shop.example", s), to).toEqual(ICON);
+			expect(s.urls(), to).toEqual(["https://shop.example/", "https://shop.example/favicon.ico"]);
+		}
+	});
+
+	it("doesn't follow a redirect that doesn't say where, or a status that isn't one", async () => {
+		const s = site({
+			"https://shop.example/": { status: 0 },
+			"https://shop.example/a.png": { status: 304, headers: { location: "/b.png" } },
+			"https://shop.example/favicon.ico": png,
+		});
+		expect(await fetchSiteIcon("shop.example", s)).toEqual(ICON);
+		expect(s.urls()).toEqual(["https://shop.example/", "https://shop.example/favicon.ico"]);
+	});
+
+	it("follows an icon's redirect to another site's https", async () => {
+		const s = site({
+			"https://shop.example/": page(`<link rel="icon" href="/i.png">`),
+			"https://shop.example/i.png": {
+				status: 302,
+				headers: { location: "https://cdn.example/i.png" },
+			},
+			"https://cdn.example/i.png": png,
+		});
+		expect(await fetchSiteIcon("shop.example", s)).toEqual(ICON);
+		expect(s.urls().at(-1)).toBe("https://cdn.example/i.png");
 	});
 
 	it("never asks a local address, even when the page names one", async () => {
@@ -178,10 +231,10 @@ describe("fetchSiteIcon", () => {
 		expect(s.urls()).toHaveLength(2);
 	});
 
-	it("makes five requests at most", async () => {
+	it("makes five requests at most, redirects included", async () => {
 		const links = Array.from({ length: 6 }, (_, i) => `<link rel="icon" href="/${i}.png">`);
 		const s = site({
-			"https://shop.example/": { status: 301 },
+			"https://shop.example/": { status: 301, headers: { location: "https://www.shop.example/" } },
 			"https://www.shop.example/": page(links.join("")),
 		});
 		expect(await fetchSiteIcon("shop.example", s)).toBeNull();

@@ -9,8 +9,9 @@ lookup in `packages/core/src/entry-icons/builtin.ts`, card networks, and icons i
 the entry screen, the overview's recently used list, the extension's autofill menu and the
 desktop quick-access panel. Step 2 is built too: the `icon` field (`entry-icons/saved.ts`), its
 combine rule (rules version 2), and picking an icon from the tile beside the name (`entry-modes/icon.tsx`,
-`entry-icons/encode.ts`). Step 3 is dropped (see below). Step 4 is built in core and the
-extension; the desktop and mobile apps get it once their transports cap a reply's size and time.
+`entry-icons/encode.ts`). Step 3 is dropped (see below). Step 4 is built in core, the
+extension and the desktop app (2026-12-18: redirects followed once checked); the mobile apps get it
+once their native transports' caps are checked on a device.
 From 2026-12-14 to 2026-12-17 all of it waited behind an `entryIcons` flag, built off; the flag is
 gone and icons show in every app. A device on an older release keeps drawing the coloured letter,
 and an icon saved elsewhere still syncs to it and survives an edit there.
@@ -160,25 +161,26 @@ never touched.
 
 The fetch needs a request that isn't bound by CORS: the extension's own pages (which hold access
 to all sites), the desktop app's native side and the mobile apps' native HTTP, all through
-`HttpTransport`, which already sends no cookies and follows no redirect. The size and time caps
-are `maxBytes` and `timeoutMs` on its requests; only the extension's transport honours them so
-far, which is why `CAPABILITIES.iconFetch` is on for the extension alone. Every platform follows
-the same rules, so icons come the same way everywhere. They answer what went wrong in other icon fetchers,
-which could be made to request addresses on the user's own network through redirects and through
-icon links in the page:
+`HttpTransport`, which sends no cookies and never follows a redirect by itself. The size and time
+caps are `maxBytes` and `timeoutMs` on its requests, and `CAPABILITIES.iconFetch` is on where the
+transport honours them. Every platform follows the same rules, so icons come the same way
+everywhere. They answer what went wrong in other icon fetchers, which could be made to request
+addresses on the user's own network through redirects and through icon links in the page:
 
-- **https only, no cookies,** a short timeout, and at most five requests for one site. The page is
-  read up to 512 KB and an image up to 256 KB, counted while reading.
+- **https only, no cookies,** a short timeout, and at most five requests for one site, redirects
+  included. The page is read up to 512 KB and an image up to 256 KB, counted while reading.
 - **Only fixed places:** the site's home page, then the icons its `<link rel="icon">` and
   `apple-touch-icon` name, then `/favicon.ico`. A link can point at another site, such as a CDN,
   but only over https. Any page the user opens can already make the browser fetch an https
   address, with cookies; this sends none.
-- **Never follow a redirect.** An extension can't see where a redirect points before following
-  it: asking to handle redirects itself gets a response without the `Location` (checked in
-  Chromium). So a redirect fails the request, on desktop and mobile too. When the home page
-  redirects, the fetch asks under `www.` itself, once: of the pack's 770 sites, 572 home pages
-  redirect, 563 of them only to `www.`. A home page that redirects anywhere else, often to a language page, still
-  leaves `/favicon.ico`.
+- **A redirect is followed only once it's checked, and at most twice.** The transport hands the
+  redirect back with its `Location`, and the fetch asks the new address itself only if it passes
+  the same checks as any other: https, and a public host. The browser never follows one: the
+  extension's fetch uses `redirect: "manual"`, which hides the `Location`, so the extension reads
+  it from its own `webRequest` (`clients/extension/src/redirect-target.ts`; checked in Chromium
+  and Firefox that the extension sees its own requests and that the redirect isn't sent; Firefox
+  can report it a few ms after the reply). Of the pack's 770 sites, 572 home pages redirect, 563
+  of them only to `www.`; the rest mostly to a language page.
 - **https keeps it off the local network.** The extension can't see what address a name resolves
   to, so a site's DNS could point at the user's router. A router or printer can't show a valid
   certificate for that name, so the request fails before it is sent. A host that is an IP
@@ -257,6 +259,6 @@ Every image that isn't from the pack is untrusted: fetched icons and uploads ali
    This works on its own, with no setting and no network.
 2. The `icon` field, its combine rule, and picking an icon yourself.
 3. ~~Grabbing the tab's icon in the extension.~~ Dropped, see "Not doing: the open tab's icon".
-4. The fetch setting, on each platform. Built for the extension; desktop and mobile next.
+4. The fetch setting, on each platform. Built for the extension and desktop; mobile next.
 
 Each step updates the help center and the translations.

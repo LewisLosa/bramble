@@ -188,6 +188,15 @@ pub fn http_stream_open(
     Ok(crate::stream::open_http(method, url, headers.into_iter().collect(), size))
 }
 
+/// The size and time limits for one `http_send`: the caller's, where it set them (a site's icon,
+/// from a host that isn't one of the user's services), never looser than an API call's.
+fn limits(max_bytes: Option<u64>, timeout_ms: Option<u64>) -> (u64, Duration) {
+    (
+        max_bytes.map_or(REPLY_LIMIT, |m| m.min(REPLY_LIMIT)),
+        timeout_ms.map_or(API_TIMEOUT, |t| Duration::from_millis(t).min(API_TIMEOUT)),
+    )
+}
+
 /// One request for the webview, with the caller's own credentials in `headers`.
 ///
 /// Unlike `backup::backup_send` this reads no stored secret and pins no origin: the credential is
@@ -201,6 +210,8 @@ pub async fn http_send(
     url: String,
     headers: HashMap<String, String>,
     body: Option<Vec<u8>>,
+    max_bytes: Option<u64>,
+    timeout_ms: Option<u64>,
 ) -> Res<tauri::ipc::Response> {
     // A crate command is not gated by `capabilities/*.json` (those cover plugin permissions), so
     // without this check the always-on-top spotlight panel could reach any host on the internet,
@@ -209,13 +220,14 @@ pub async fn http_send(
         return Err("outbound requests run from the main window only".into());
     }
     let url = reqwest::Url::parse(&url).map_err(|e| format!("http url: {e}"))?;
+    let (limit, timeout) = limits(max_bytes, timeout_ms);
     send(
         &method,
         url,
         headers.into_iter().collect(),
         body.unwrap_or_default(),
-        API_TIMEOUT,
-        REPLY_LIMIT,
+        timeout,
+        limit,
     )
     .await
     .map(into_raw)
@@ -288,6 +300,45 @@ mod tests {
         let fits = "HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n";
         let reply = get(answer_once(fits.to_string(), vec![b'y'; 1024]), 1024).unwrap();
         assert_eq!(reply.body, vec![b'y'; 1024]);
+    }
+
+    #[test]
+    fn a_caller_can_tighten_the_limits_but_not_loosen_them() {
+        assert_eq!(limits(None, None), (REPLY_LIMIT, API_TIMEOUT));
+        assert_eq!(
+            limits(Some(512 * 1024), Some(8000)),
+            (512 * 1024, Duration::from_secs(8))
+        );
+        assert_eq!(
+            limits(Some(u64::MAX), Some(u64::MAX)),
+            (REPLY_LIMIT, API_TIMEOUT)
+        );
+    }
+
+    #[test]
+    fn a_reply_slower_than_the_timeout_fails() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).unwrap();
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab");
+            std::thread::sleep(Duration::from_secs(2));
+            let _ = s.write_all(b"cd");
+        });
+        let started = std::time::Instant::now();
+        let failed = tauri::async_runtime::block_on(send(
+            "GET",
+            reqwest::Url::parse(&url).unwrap(),
+            vec![],
+            vec![],
+            Duration::from_millis(300),
+            REPLY_LIMIT,
+        ));
+        assert!(failed.is_err());
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

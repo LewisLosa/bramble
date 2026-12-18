@@ -1,7 +1,7 @@
 // Fetching a site's icon from the site itself, for a user who turned it on. See docs/entry-icons.md,
 // "Fetching icons from the site". The rules are what keep a site from steering the request: https
-// only, no cookies and no redirects (both the transport's), fixed places, a few requests, and
-// caps on time and size.
+// only, no cookies (the transport's), fixed places, a redirect followed only once it is checked
+// and only twice, a few requests, and caps on time and size.
 
 import type { HttpResponse, HttpTransport } from "../adapters/http";
 import { base64ToBytes } from "../util/bytes";
@@ -11,9 +11,13 @@ import type { EntryIconType } from "./saved";
 export const PAGE_MAX_BYTES = 512 * 1024;
 export const IMAGE_MAX_BYTES = 256 * 1024;
 const TIMEOUT_MS = 8000;
-/** A site's page, perhaps its page under `www.`, two of the icons it names, and `/favicon.ico`. */
+/** Every request for one site, redirects included: its page, two of the icons it names, and
+ *  `/favicon.ico`, with room for the page's redirect to `www.`. */
 const MAX_REQUESTS = 5;
 const MAX_LINKS = 2;
+/** The most redirects followed from one address. */
+export const MAX_REDIRECTS = 2;
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 export interface FetchedIcon {
 	type: EntryIconType;
@@ -93,8 +97,6 @@ function linkSize(link: Element, url: URL, touch: boolean): number {
 	return type.includes("svg") || url.pathname.endsWith(".svg") ? 1024 : 0;
 }
 
-type Reply = { ok: HttpResponse } | "redirect" | "failed";
-
 /** The site's icon, encoded as a saved icon, or null when none could be had. */
 export async function fetchSiteIcon(
 	host: string,
@@ -104,23 +106,39 @@ export async function fetchSiteIcon(
 	if (!site) return null;
 	let left = MAX_REQUESTS;
 
-	async function get(url: URL, maxBytes: number): Promise<Reply> {
-		if (left <= 0 || url.protocol !== "https:" || fetchableHost(url.hostname) !== url.hostname) {
-			return "failed";
-		}
-		left--;
-		try {
-			const res = await deps.http.send({
-				method: "GET",
-				url: url.href,
-				maxBytes,
-				timeoutMs: TIMEOUT_MS,
-			});
-			if (res.ok) return { ok: res };
-			// A redirect is never followed. The browser's fetch shows one as an opaque 0.
-			return res.status === 0 || (res.status >= 300 && res.status < 400) ? "redirect" : "failed";
-		} catch {
-			return "failed";
+	/** The reply from `url`, or from where it redirects when each step passes the same checks;
+	 *  `url` is where the reply came from. */
+	async function get(
+		start: URL,
+		maxBytes: number,
+	): Promise<{ res: HttpResponse; url: URL } | null> {
+		let url = start;
+		for (let redirects = 0; ; redirects++) {
+			if (left <= 0 || url.protocol !== "https:" || fetchableHost(url.hostname) !== url.hostname) {
+				return null;
+			}
+			left--;
+			let res: HttpResponse;
+			try {
+				res = await deps.http.send({
+					method: "GET",
+					url: url.href,
+					maxBytes,
+					timeoutMs: TIMEOUT_MS,
+					redirectTarget: true,
+				});
+			} catch {
+				return null;
+			}
+			if (res.ok) return { res, url };
+			// The browser's fetch shows a redirect as an opaque 0; the extension adds where it points.
+			const location = res.status === 0 || REDIRECTS.has(res.status) ? res.headers?.location : "";
+			if (!location || redirects >= MAX_REDIRECTS) return null;
+			try {
+				url = new URL(location, url);
+			} catch {
+				return null;
+			}
 		}
 	}
 
@@ -130,7 +148,7 @@ export async function fetchSiteIcon(
 			blob = fromDataUrl(url.href);
 		} else {
 			const reply = await get(url, IMAGE_MAX_BYTES);
-			blob = typeof reply === "object" ? asImage(reply.ok) : null;
+			blob = reply ? asImage(reply.res) : null;
 		}
 		if (!blob) return null;
 		try {
@@ -140,22 +158,15 @@ export async function fetchSiteIcon(
 		}
 	}
 
-	let page = new URL(`https://${site}/`);
-	let reply = await get(page, PAGE_MAX_BYTES);
-	// Most sites send a bare domain to `www.`; asking there is a request of our own, not the site's.
-	if (reply === "redirect" && !site.startsWith("www.")) {
-		const www = new URL(`https://www.${site}/`);
-		const again = await get(www, PAGE_MAX_BYTES);
-		if (typeof again === "object") [page, reply] = [www, again];
-	}
-	if (typeof reply === "object") {
-		const html = new TextDecoder().decode(reply.ok.body);
-		for (const link of iconLinks(html, page).slice(0, MAX_LINKS)) {
+	const home = await get(new URL(`https://${site}/`), PAGE_MAX_BYTES);
+	if (home) {
+		const html = new TextDecoder().decode(home.res.body);
+		for (const link of iconLinks(html, home.url).slice(0, MAX_LINKS)) {
 			const icon = await image(link);
 			if (icon) return icon;
 		}
 	}
-	return image(new URL("/favicon.ico", page));
+	return image(new URL("/favicon.ico", home?.url ?? `https://${site}/`));
 }
 
 /** A reply's bytes as an image the decoder can take. An SVG needs its type to draw at all. */

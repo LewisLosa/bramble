@@ -57,8 +57,11 @@ export async function serve(routes) {
 /** A page whose only content is one of the add-on's web-accessible frames. */
 export const OPENER_PAGE = `<!doctype html><title>opener</title><body><iframe src="${EXT_ORIGIN}/autofill-ui.html?parentOrigin=http%3A%2F%2Flocalhost"></iframe></body>`;
 
-/** Start Firefox on a throwaway profile with the add-on installed. HEADED=1 shows the window. */
-export async function launch() {
+/**
+ * Start Firefox on a throwaway profile with the add-on installed. HEADED=1 shows the window.
+ * `prefs` adds to the profile's; `capabilities` go to the BiDi session (`acceptInsecureCerts`).
+ */
+export async function launch({ prefs: extraPrefs = {}, capabilities = {} } = {}) {
 	const firefox = process.env.FIREFOX_BINARY;
 	if (!firefox) throw new Error("FIREFOX_BINARY must name the Firefox to test");
 	if (!existsSync(path.join(EXTENSION, "manifest.json"))) {
@@ -78,6 +81,7 @@ export async function launch() {
 		"app.update.auto": false,
 		// The browser's own password manager would offer to save the same logins.
 		"signon.rememberSignons": false,
+		...extraPrefs,
 	};
 	writeFileSync(
 		path.join(profile, "user.js"),
@@ -127,7 +131,7 @@ export async function launch() {
 			pending.set(id, { resolve, reject, method });
 			ws.send(JSON.stringify({ id, method, params }));
 		});
-	await send("session.new", { capabilities: {} });
+	await send("session.new", { capabilities: { alwaysMatch: capabilities } });
 	await send("webExtension.install", { extensionData: { type: "path", path: EXTENSION } });
 
 	const contexts = async () => (await send("browsingContext.getTree", {})).contexts;

@@ -12,24 +12,28 @@ import { dropSpooled, spoolToCache } from "./spool";
 // and `https://localhost` on Android, which an API that sends no CORS headers grants nothing, so
 // those requests leave from the native side. The two rules (no ambient cookies, no redirect
 // following) are kept over there, because that is where the request actually happens, and because
-// on both platforms the stock HTTP client breaks them. See NativeHttp.swift / NativeHttpPlugin.kt
-// and @core/adapters/http.
+// on both platforms the stock HTTP client breaks them. A refused redirect comes back with its
+// `location`, for a caller that checks and follows it itself. See NativeHttp.swift /
+// NativeHttpPlugin.kt and @core/adapters/http.
 
 interface NativeHttpPlugin {
-	/** Bodies cross as base64 both ways: the bridge is JSON, which has no byte arrays. */
+	/** Bodies cross as base64 both ways: the bridge is JSON, which has no byte arrays. Header names
+	 * come back lower-cased. */
 	send(options: {
 		method: string;
 		url: string;
 		headers: Record<string, string>;
 		body?: string;
-	}): Promise<{ status: number; body: string }>;
+		maxBytes?: number;
+		timeoutMs?: number;
+	}): Promise<NativeReply>;
 	/** `send` with the body streamed from a file, for one too large to cross the bridge. */
 	sendFile(options: {
 		method: string;
 		url: string;
 		headers: Record<string, string>;
 		path: string;
-	}): Promise<{ status: number; body: string }>;
+	}): Promise<NativeReply>;
 	/** The response body streamed into the file at `path`, whatever the status, with the SHA-256
 	 * (hex) of what was written, so a large download never crosses the bridge. */
 	download(options: {
@@ -39,6 +43,8 @@ interface NativeHttpPlugin {
 		path: string;
 	}): Promise<{ status: number; sha256: string }>;
 }
+
+type NativeReply = { status: number; body: string; headers?: Record<string, string> };
 
 const Native = registerPlugin<NativeHttpPlugin>("NativeHttp");
 
@@ -67,9 +73,9 @@ function onTheWire(url: string): string {
 }
 
 const nativeTransport: HttpTransport = {
-	async send({ method, url: raw, headers, body }): Promise<HttpResponse> {
+	async send({ method, url: raw, headers, body, maxBytes, timeoutMs }): Promise<HttpResponse> {
 		const url = onTheWire(raw);
-		let res: { status: number; body: string };
+		let res: NativeReply;
 		// A body already in a file on this device (a stored attachment) is sent from that file.
 		const file = body && !(body instanceof Uint8Array) ? body.path : undefined;
 		// A body too large for one bridge call (a large WebDAV backup) is spooled to a file a chunk
@@ -92,6 +98,8 @@ const nativeTransport: HttpTransport = {
 					// Omitted rather than sent empty, so the native side can tell "no body" from "a body
 					// that happens to be zero bytes" and pick the right thing for the method.
 					...(body instanceof Uint8Array ? { body: bytesToBase64(body) } : {}),
+					...(maxBytes === undefined ? {} : { maxBytes }),
+					...(timeoutMs === undefined ? {} : { timeoutMs }),
 				});
 			}
 		} catch (e) {
@@ -103,6 +111,7 @@ const nativeTransport: HttpTransport = {
 			status: res.status,
 			ok: res.status >= 200 && res.status < 300,
 			body: res.body ? base64ToBytes(res.body) : new Uint8Array(),
+			headers: res.headers ?? {},
 		};
 	},
 };

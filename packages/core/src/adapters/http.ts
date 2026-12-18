@@ -1,8 +1,9 @@
 /**
  * How an outbound request actually reaches the network on this platform.
  *
- * Absent from a `Platform` means the webview can simply `fetch`, which is the extension (a
- * background worker holding `<all_urls>` bypasses CORS) and the dev browser. The desktop and
+ * Absent from a `Platform` means the webview can simply `fetch`, which is the dev browser. The
+ * extension's pages hold `<all_urls>`, which bypasses CORS, so theirs is `fetch` too, plus where a
+ * redirect points when asked (clients/extension/src/redirect-target.ts). The desktop and
  * mobile provide one, because their webviews cannot reach an arbitrary provider at all: no S3
  * endpoint, WebDAV server, or CORS-less API grants anything to `tauri://localhost` or
  * `capacitor://localhost`.
@@ -15,7 +16,8 @@
  *   an open Nextcloud tab made correct WebDAV credentials surface as a 401).
  * - **No redirect following.** A redirect out of an API call means the session was rejected and
  *   the destination is an HTML login page with no CORS, so chasing it turns a clean "bad key"
- *   into an opaque failure. A 3xx comes back as itself.
+ *   into an opaque failure. A 3xx comes back as itself, with its `location`, and a caller that
+ *   does want to follow one checks where it points first (a site's icon, entry-icons/fetch.ts).
  *
  * See docs/email-aliases.md and docs/cloud-storage-backups.md.
  */
@@ -56,6 +58,10 @@ export interface HttpRequest {
 	maxBytes?: number;
 	/** Give up after this many milliseconds. Honoured where `maxBytes` is. */
 	timeoutMs?: number;
+	/** The caller follows a redirect itself, so a reply to one must say where it points, as the
+	 *  `location` header. Native transports always do; the extension looks it up only when asked,
+	 *  since the browser's fetch hides it. */
+	redirectTarget?: boolean;
 }
 
 /** What a transport throws when a reply runs past `maxBytes`. */

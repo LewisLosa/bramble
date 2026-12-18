@@ -1,7 +1,8 @@
 // Outbound HTTP for hosts the webview cannot reach. `tauri://localhost` is granted CORS by
 // nothing, so a request to a third party is sent from the Rust side, where there is no origin to
 // refuse and no browser to enforce one. The two rules (no ambient cookies, no redirect following)
-// are kept over there, in `net.rs`, because that is where the request actually happens.
+// are kept over there, in `net.rs`, because that is where the request actually happens. A refused
+// redirect comes back with its `location`, for a caller that checks and follows it itself.
 // See @core/adapters/http and docs/email-aliases.md.
 
 import type { HttpResponse, HttpTransport } from "@core/adapters/http";
@@ -29,10 +30,11 @@ const toResponse = (res: Reply): HttpResponse => ({
 	status: res.status,
 	ok: res.status >= 200 && res.status < 300,
 	body: res.body instanceof Uint8Array ? res.body : Uint8Array.from(res.body),
+	headers: res.headers ?? {},
 });
 
 export const desktopHttp: HttpTransport = {
-	async send({ method, url, headers, body }): Promise<HttpResponse> {
+	async send({ method, url, headers, body, maxBytes, timeoutMs }): Promise<HttpResponse> {
 		// Too large to cross whole (a mailbox attachment): the shell opens the request and the body
 		// follows in raw chunks, never as the JSON number arrays below.
 		if (body && !(body instanceof Uint8Array)) {
@@ -50,6 +52,8 @@ export const desktopHttp: HttpTransport = {
 			url,
 			headers: headers ?? {},
 			body: body ? Array.from(body) : null,
+			maxBytes: maxBytes ?? null,
+			timeoutMs: timeoutMs ?? null,
 		});
 		return toResponse(fromRaw(raw));
 	},

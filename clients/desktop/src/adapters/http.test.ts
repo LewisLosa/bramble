@@ -16,7 +16,7 @@ function toRaw(status: number, body: number[], headers: Record<string, string> =
 
 const h = vi.hoisted(() => ({
 	calls: [] as { cmd: string; args: Record<string, unknown>; options?: unknown }[],
-	reply: { status: 200, body: [] as number[] },
+	reply: { status: 200, body: [] as number[], headers: {} as Record<string, string> },
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -25,7 +25,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 		if (cmd === "http_stream_open") return 7;
 		if (cmd === "stream_write") return undefined;
 		if (cmd === "stream_finish") return h.reply;
-		return toRaw(h.reply.status, h.reply.body);
+		return toRaw(h.reply.status, h.reply.body, h.reply.headers);
 	},
 }));
 
@@ -33,7 +33,7 @@ const { desktopHttp, fromRaw } = await import("./http");
 
 beforeEach(() => {
 	h.calls = [];
-	h.reply = { status: 200, body: [] };
+	h.reply = { status: 200, body: [], headers: {} };
 });
 
 const only = () => {
@@ -66,7 +66,11 @@ describe("desktopHttp", () => {
 	});
 
 	it("returns the reply as bytes", async () => {
-		h.reply = { status: 200, body: [...new TextEncoder().encode('{"email":"a@b.c"}')] };
+		h.reply = {
+			status: 200,
+			body: [...new TextEncoder().encode('{"email":"a@b.c"}')],
+			headers: {},
+		};
 		const res = await desktopHttp.send({ method: "GET", url: "https://p.example/x" });
 		expect(res.body).toBeInstanceOf(Uint8Array);
 		expect(new TextDecoder().decode(res.body)).toBe('{"email":"a@b.c"}');
@@ -95,17 +99,41 @@ describe("desktopHttp", () => {
 		[401, false],
 		[500, false],
 	])("derives ok=%s from status %i", async (status, ok) => {
-		h.reply = { status, body: [] };
+		h.reply = { status, body: [], headers: {} };
 		const res = await desktopHttp.send({ method: "GET", url: "https://p.example/x" });
 		expect(res.status).toBe(status);
 		expect(res.ok).toBe(ok);
+	});
+
+	// A site's icon: the caller follows a redirect itself once it has checked where it points.
+	it("returns a redirect's location", async () => {
+		h.reply = { status: 301, body: [], headers: { location: "https://www.shop.example/" } };
+		const res = await desktopHttp.send({ method: "GET", url: "https://shop.example/" });
+		expect(res.headers?.location).toBe("https://www.shop.example/");
+	});
+
+	it("passes a request's size and time limits to the shell, null when it has none", async () => {
+		await desktopHttp.send({
+			method: "GET",
+			url: "https://shop.example/",
+			maxBytes: 512 * 1024,
+			timeoutMs: 8000,
+		});
+		expect(only().args).toMatchObject({ maxBytes: 512 * 1024, timeoutMs: 8000 });
+		h.calls = [];
+		await desktopHttp.send({ method: "GET", url: "https://p.example/x" });
+		expect(only().args).toMatchObject({ maxBytes: null, timeoutMs: null });
 	});
 });
 
 describe("desktopHttp with a body too large to cross whole", () => {
 	it("streams it through the shell a chunk at a time, never through http_send", async () => {
 		const bytes = new Uint8Array(5 * 1024 * 1024).map((_, i) => i % 251);
-		h.reply = { status: 200, body: [...new TextEncoder().encode('{"stored":true}')] };
+		h.reply = {
+			status: 200,
+			body: [...new TextEncoder().encode('{"stored":true}')],
+			headers: {},
+		};
 		const res = await desktopHttp.send({
 			method: "PUT",
 			url: "https://mailbox.example/v1/b",
