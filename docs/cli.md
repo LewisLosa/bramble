@@ -180,14 +180,15 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
   Check that your other device shows these, then approve there:
 
     🐶 Dog   🌵 Cactus   🍄 Mushroom   🚀 Rocket   🐙 Octopus   🌷 Flower   🐢 Turtle
+    Or the digits: 4821 0937 5562
 
   Waiting for approval...
   ```
 
   Names beside the symbols, as `SasDisplay` has them, so a terminal font without emoji still
   works. (Not yet: the names are translated messages in a React component, so the CLI shows the
-  symbols alone until it loads core's English catalog.) No digits: every supported version shows
-  the symbols. This works over SSH and with every answer given as a flag, because the comparison
+  symbols and the digits until it loads core's English catalog.) The digits are the same bits, for
+  a terminal that can't draw the symbols and a device on an older version. This works over SSH and with every answer given as a flag, because the comparison
   and the approval happen on the other device, the one the vault leaves.
 - Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code
   (the full code only if the relay couldn't open the short code's room; after five wrong tries the

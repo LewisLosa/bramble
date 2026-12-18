@@ -566,17 +566,33 @@ describe("pair --invite", () => {
 	}
 
 	async function invite(sync: CliSync) {
-		const ui = scriptedUi([PW]);
+		const ui = scriptedUi(["y"]);
 		const { run } = setup(ui, { password: PW });
 		await run("vault.create", { name: "Work" });
 		return { said: ui.said, result: run("pair", { invite: true }, { sync }) };
 	}
 
-	it("shows the short code alone", async () => {
-		const { said, result } = await invite(fakeSync([], [{ kind: "enrolled", entryJson: "{}" }]));
-		expect((await result).added).toBe("the device");
+	it("shows the short code alone, then the symbols and their digits to compare", async () => {
+		const { said, result } = await invite(
+			fakeSync(
+				[],
+				[
+					{
+						kind: "enroll-approval",
+						sas: "4821 0937 5562",
+						sasEmoji: [0, 1, 2, 3, 4, 5, 6],
+						label: "Phone",
+					},
+					{ kind: "enrolled", entryJson: "{}" },
+				],
+			),
+		);
+		expect((await result).added).toBe("Phone");
 		expect(said.join("\n")).toContain("1234-5678-9012-3456");
 		expect(said.join("\n")).not.toContain("THE-FULL-CODE");
+		expect(said.join("\n")).toContain(
+			"🐶  🐱  🦁  🐎  🦄  🐷  🐘\n  Or the digits: 4821 0937 5562",
+		);
 	});
 
 	it("shows the full code when the relay couldn't open the short code's room", async () => {

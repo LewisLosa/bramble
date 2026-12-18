@@ -90,9 +90,9 @@ async function whileThere<T>(ctx: Context, work: Promise<T>, onGone: () => void)
 	}
 }
 
-/** The symbols both screens show. */
-function sasLine(emoji: number[]): string {
-	return `  ${emoji.map((i) => SAS_EMOJI[i] ?? "?").join("  ")}`;
+/** The symbols both screens show, and the same bits as digits for a screen without the symbols. */
+function sasLines(digits: string, emoji: number[]): string[] {
+	return [`  ${emoji.map((i) => SAS_EMOJI[i] ?? "?").join("  ")}`, `  Or the digits: ${digits}`];
 }
 
 export const pairArgs = z.object({
@@ -134,13 +134,13 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 	const vault = await ctx.session.summary(id);
 	const enrollment = sync.enrollmentFor(vault, { deviceName: args.deviceName });
 	const shown = sync.bus.onSyncEvent((event) => {
-		if (event.kind !== "sas" || !event.sasEmoji) return;
+		if (event.kind !== "sas" || !event.sas || !event.sasEmoji) return;
 		void ctx.ui
 			.say(
 				[
 					"Check that your other device shows these, then approve there:",
 					"",
-					sasLine(event.sasEmoji),
+					...sasLines(event.sas, event.sasEmoji),
 					"",
 					"Waiting for approval...",
 				].join("\n"),
@@ -201,10 +201,16 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 		let label = "the device";
 		for (;;) {
 			const event = await nextEvent(ctx, events);
-			if (event.kind === "enroll-approval" && event.sasEmoji) {
+			if (event.kind === "enroll-approval" && event.sas && event.sasEmoji) {
 				label = event.label || label;
 				await ctx.ui.say(
-					["", `${label} is asking to join. It shows:`, "", sasLine(event.sasEmoji), ""].join("\n"),
+					[
+						"",
+						`${label} is asking to join. It shows:`,
+						"",
+						...sasLines(event.sas, event.sasEmoji),
+						"",
+					].join("\n"),
 				);
 				const same = await ctx.ui.confirm("Do these match the other device? [y/N]", "");
 				await sync.enrollment.approveEnrollment(same);
