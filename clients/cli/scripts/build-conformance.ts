@@ -33,8 +33,10 @@ export const CORE_SYNC_TESTS = [
 const web = resolve(here, "src/web");
 const files = [
 	...CORE_SYNC_TESTS.map((name) => resolve(core, "sync", `${name}.test.ts`)),
+	// websocket.test.ts needs a relay that Node starts; tests/network.rs runs the WebSocket inside
+	// the engine against one instead.
 	...readdirSync(web)
-		.filter((f) => f.endsWith(".test.ts"))
+		.filter((f) => f.endsWith(".test.ts") && f !== "websocket.test.ts")
 		.map((f) => resolve(web, f)),
 ];
 
