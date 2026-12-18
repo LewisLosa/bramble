@@ -1,6 +1,7 @@
 // pair, sync, devices: this device in a vault's sync group. See docs/cli.md, "Pairing" and "Sync".
 
 import type { SyncEvent } from "@core/adapters/shell";
+import { SAS_EMOJI_NAMES } from "@core/app/components/sas-emoji-names";
 import { SYNC_LAST_SYNCED_KEY } from "@core/sync";
 import { givenDeviceName } from "@core/sync/device-names";
 import { activeDevices } from "@core/sync/roster";
@@ -9,6 +10,10 @@ import { parseShortCode } from "@core/sync/short-code";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import { isRelayUrl, relayOrDefault } from "@core/sync/transport/relay-url";
 import { z } from "@core/zod";
+import type { I18n, MessageDescriptor } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
+import { columns, padEnd } from "../columns";
+import { CliError } from "../i18n";
 import { WrongPasswordError } from "../session/session";
 import { addVaultRecord } from "../session/vaults";
 import type { CliSync } from "../sync/host";
@@ -19,15 +24,15 @@ import { askFor } from "./pick";
 const HEARTBEAT_MS = 2_000;
 
 function syncOf(ctx: Context): CliSync {
-	if (!ctx.sync) throw new Error("Sync isn't available here.");
+	if (!ctx.sync) throw new CliError(msg`Sync isn't available here.`);
 	return ctx.sync;
 }
 
 /** In the desktop app's folder the app syncs, with keys in the OS credential store. */
 async function notInDesktopFolder(ctx: Context): Promise<void> {
 	if ((await ctx.where?.())?.sharedWithDesktop) {
-		throw new Error(
-			"These are the desktop app's vaults, and the app does their syncing: pair and sync this device there.",
+		throw new CliError(
+			msg`These are the desktop app's vaults, and the app does their syncing: pair and sync this device there.`,
 		);
 	}
 }
@@ -70,7 +75,7 @@ async function nextEvent(ctx: Context, events: ReturnType<typeof eventsFrom>): P
 	for (;;) {
 		const event = await events.next(HEARTBEAT_MS);
 		if (event) return event;
-		if (!(await ctx.ui.alive())) throw new Error("Stopped: the terminal closed.");
+		if (!(await ctx.ui.alive())) throw new CliError(msg`Stopped: the terminal closed.`);
 	}
 }
 
@@ -90,9 +95,17 @@ async function whileThere<T>(ctx: Context, work: Promise<T>, onGone: () => void)
 	}
 }
 
-/** The symbols both screens show, and the same bits as digits for a screen without the symbols. */
-function sasLines(digits: string, emoji: number[]): string[] {
-	return [`  ${emoji.map((i) => SAS_EMOJI[i] ?? "?").join("  ")}`, `  Or the digits: ${digits}`];
+/**
+ * The symbols both screens show, with the names the other device gives them, and the same bits as
+ * digits for a screen without the symbols.
+ */
+function sasLines(i18n: I18n, digits: string, emoji: number[]): string[] {
+	const symbols = emoji.map((i) => {
+		const char = SAS_EMOJI[i] ?? "?";
+		const name = SAS_EMOJI_NAMES[char];
+		return name ? `${char} ${i18n._(name)}` : char;
+	});
+	return [`  ${symbols.join("   ")}`, `  ${i18n._(msg`Or the digits: ${digits}`)}`];
 }
 
 export const pairArgs = z.object({
@@ -110,7 +123,8 @@ export async function pair(ctx: Context, args: z.infer<typeof pairArgs>): Promis
 
 function relayFrom(given: string): string {
 	const relay = given.includes("://") ? given : `wss://${given}`;
-	if (!isRelayUrl(relay)) throw new Error(`"${given}" isn't a relay address.`);
+	const address = given;
+	if (!isRelayUrl(relay)) throw new CliError(msg`"${address}" isn't a relay address.`);
 	return relay;
 }
 
@@ -119,16 +133,23 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 	const sync = syncOf(ctx);
 	const typed =
 		args.code?.trim() ||
-		(await askFor(ctx, "Code from your other device:", "Name the code: `bramble pair <code>`."));
+		(await askFor(
+			ctx,
+			msg`Code from your other device:`,
+			msg`Name the code: \`bramble pair <code>\`.`,
+		));
 	const short = parseShortCode(
 		args.relay && !typed.includes("@") ? `${typed} @ ${args.relay}` : typed,
 	);
 	let code = typed;
 	if (short) {
-		await ctx.ui.say("Connecting to your other device...");
+		await ctx.ui.say(ctx.i18n._(msg`Connecting to your other device...`));
 		code = await whileThere(ctx, sync.enrollment.claimShortCode(short), () => {});
 	}
-	const password = await masterPassword(ctx, "Master password of the vault you're joining:");
+	const password = await masterPassword(
+		ctx,
+		ctx.i18n._(msg`Master password of the vault you're joining:`),
+	);
 
 	const id = await addVaultRecord(ctx.storage, args.name?.trim() ?? "");
 	const vault = await ctx.session.summary(id);
@@ -138,18 +159,27 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 		void ctx.ui
 			.say(
 				[
-					"Check that your other device shows these, then approve there:",
+					ctx.i18n._(
+						msg({
+							message: "Check that your other device shows these, then approve there:",
+							comment:
+								"Followed by a line of symbols (emoji with their names) and the same as digits, which the user compares with the other device's screen",
+						}),
+					),
 					"",
-					...sasLines(event.sas, event.sasEmoji),
+					...sasLines(ctx.i18n, event.sas, event.sasEmoji),
 					"",
-					"Waiting for approval...",
+					ctx.i18n._(msg`Waiting for approval...`),
 				].join("\n"),
 			)
 			.catch(() => {});
 	});
 	try {
 		await whileThere(ctx, enrollment.joinGroup(code, { kind: "password", password }), () =>
-			sync.bus.emit({ kind: "join-error", message: "Stopped: the terminal closed." }),
+			sync.bus.emit({
+				kind: "join-error",
+				message: ctx.i18n._(msg`Stopped: the terminal closed.`),
+			}),
 		);
 	} catch (e) {
 		// The vault made to join into holds nothing yet.
@@ -159,9 +189,12 @@ async function join(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Resul
 		shown();
 	}
 	const joined = await ctx.session.summary(id);
+	const vaultName = joined.name;
 	return {
 		data: { vault: joined },
-		text: `Paired. ${joined.name} is on this device, unlocked, and syncing while it stays unlocked.`,
+		text: ctx.i18n._(
+			msg`Paired. ${vaultName} is on this device, unlocked, and syncing while it stays unlocked.`,
+		),
 	};
 }
 
@@ -170,12 +203,17 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 	const sync = syncOf(ctx);
 	// No flag skips the comparison: it is what stops a relay in the middle.
 	if (!ctx.ui.interactive) {
-		throw new Error(
-			"Adding a device needs a terminal, to compare the symbols both devices show. Run `bramble pair --invite` in one.",
+		throw new CliError(
+			msg`Adding a device needs a terminal, to compare the symbols both devices show. Run \`bramble pair --invite\` in one.`,
 		);
 	}
+	const t = (m: MessageDescriptor) => ctx.i18n._(m);
 	const vault = await openVault(ctx);
-	const password = await masterPassword(ctx, `Master password for ${vault.name}, to add a device:`);
+	const vaultName = vault.name;
+	const password = await masterPassword(
+		ctx,
+		t(msg`Master password for ${vaultName}, to add a device:`),
+	);
 	if (!(await ctx.session.checkPassword(password))) throw new WrongPasswordError();
 	const relay = args.relay
 		? relayFrom(args.relay)
@@ -190,45 +228,75 @@ async function invite(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Res
 		await ctx.ui.say(
 			[
 				shortCode && !short
-					? "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
-					: "On your other device, choose to join a vault you have, and enter:",
+					? t(
+							msg`The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:`,
+						)
+					: t(msg`On your other device, choose to join a vault you have, and enter:`),
 				"",
 				`  ${short ?? code}`,
 				"",
-				"Waiting for the device...",
+				t(msg`Waiting for the device...`),
 			].join("\n"),
 		);
-		let label = "the device";
+		let deviceName = t(
+			msg({ message: "the device", comment: "A device asking to join, which gave no name" }),
+		);
 		for (;;) {
 			const event = await nextEvent(ctx, events);
 			if (event.kind === "enroll-approval" && event.sas && event.sasEmoji) {
-				label = event.label || label;
+				deviceName = event.label || deviceName;
 				await ctx.ui.say(
 					[
 						"",
-						`${label} is asking to join. It shows:`,
+						t(
+							msg({
+								message: `${deviceName} is asking to join. It shows:`,
+								comment:
+									"Followed by a line of symbols (emoji with their names) and the same as digits, which the user compares with the other device's screen",
+							}),
+						),
 						"",
-						...sasLines(event.sas, event.sasEmoji),
+						...sasLines(ctx.i18n, event.sas, event.sasEmoji),
 						"",
 					].join("\n"),
 				);
-				const same = await ctx.ui.confirm("Do these match the other device? [y/N]", "");
+				const same = await ctx.ui.confirm(
+					t(
+						msg({
+							message: "Do these match the other device?",
+							comment: "Asks whether the symbols shown just above match the other device's",
+						}),
+					),
+					"",
+				);
 				await sync.enrollment.approveEnrollment(same);
-				if (!same) throw new Error(`Not added: ${label} showed different symbols.`);
-				await ctx.ui.say(`Sending ${vault.name}...`);
+				if (!same) throw new CliError(msg`Not added: ${deviceName} showed different symbols.`);
+				await ctx.ui.say(t(msg`Sending ${vaultName}...`));
 			} else if (event.kind === "enrolled") {
-				return { data: { vault, added: label }, text: `Added ${label} to ${vault.name}.` };
+				return {
+					data: { vault, added: deviceName },
+					text: t(msg`Added ${deviceName} to ${vaultName}.`),
+				};
 			} else if (event.kind === "short-code-wrong-try" && event.triesLeft) {
 				const left = event.triesLeft;
-				await ctx.ui.say(`A wrong code was tried; ${left} ${left === 1 ? "try" : "tries"} left.`);
+				await ctx.ui.say(
+					t(
+						msg`${plural(left, {
+							one: "A wrong code was tried; # try left.",
+							other: "A wrong code was tried; # tries left.",
+						})}`,
+					),
+				);
 			} else if (event.kind === "short-code-withdrawn") {
-				throw new Error(
-					"Too many wrong codes were tried, so this one stopped working. Run `bramble pair --invite` for a new one.",
+				throw new CliError(
+					msg`Too many wrong codes were tried, so this one stopped working. Run \`bramble pair --invite\` for a new one.`,
 				);
 			} else if (event.kind === "enroll-expired") {
-				throw new Error("The code expired before a device used it.");
+				throw new CliError(msg`The code expired before a device used it.`);
 			} else if (event.kind === "enroll-failed") {
-				throw new Error(event.message || "Adding the device failed.");
+				// Core's own words, in English as the apps show them.
+				if (event.message) throw new Error(event.message);
+				throw new CliError(msg`Adding the device failed.`);
 			}
 		}
 	} finally {
@@ -244,11 +312,12 @@ export async function syncNow(ctx: Context, args: z.infer<typeof syncArgs>): Pro
 	await notInDesktopFolder(ctx);
 	const sync = syncOf(ctx);
 	const vault = await openVault(ctx);
+	const vaultName = vault.name;
 	const group = await sync.roster.storedGroup(vault.id);
 	if (!group) {
 		return {
 			data: { vault, inGroup: false },
-			text: `${vault.name} doesn't sync with any device yet. Add one with \`bramble pair --invite\`.`,
+			text: ctx.i18n._(notSyncing(vaultName)),
 		};
 	}
 	const mine = await sync.keys.publicKey("device", vault.id);
@@ -268,17 +337,25 @@ export async function syncNow(ctx: Context, args: z.infer<typeof syncArgs>): Pro
 		}
 	}
 	const at = await ctx.storage.getMeta<number>(syncKeyFor(SYNC_LAST_SYNCED_KEY, vault.id));
-	const devices = `${others} other device${others === 1 ? "" : "s"}`;
-	const last = at ? ` Last synced ${new Date(at).toLocaleString()}.` : "";
+	const when = at ? new Date(at).toLocaleString() : "";
 	const lead = args.now
 		? synced
-			? `${vault.name} is up to date with your devices.`
-			: `Looking for your devices; ${vault.name} keeps syncing while it's unlocked.`
-		: `${vault.name} syncs with ${devices} while it's unlocked.`;
+			? msg`${vaultName} is up to date with your devices.`
+			: msg`Looking for your devices; ${vaultName} keeps syncing while it's unlocked.`
+		: msg`${plural(others, {
+				one: `${vaultName} syncs with # other device while it's unlocked.`,
+				other: `${vaultName} syncs with # other devices while it's unlocked.`,
+			})}`;
+	const lines = [ctx.i18n._(lead), ...(at ? [ctx.i18n._(msg`Last synced ${when}.`)] : [])];
 	return {
 		data: { vault, inGroup: true, devices: others, lastSyncedAt: at ?? null, synced },
-		text: `${lead}${last}`,
+		text: lines.join(" "),
 	};
+}
+
+/** What `sync` and `devices` say for a vault in no group. */
+function notSyncing(vaultName: string): MessageDescriptor {
+	return msg`${vaultName} doesn't sync with any device yet. Add one with \`bramble pair --invite\`.`;
 }
 
 /** The devices in the open vault's group. */
@@ -288,31 +365,38 @@ export async function devices(ctx: Context): Promise<Result> {
 	const vault = await openVault(ctx);
 	const group = await sync.roster.storedGroup(vault.id);
 	if (!group) {
-		return {
-			data: { vault, devices: [] },
-			text: `${vault.name} doesn't sync with any device yet. Add one with \`bramble pair --invite\`.`,
-		};
+		return { data: { vault, devices: [] }, text: ctx.i18n._(notSyncing(vault.name)) };
 	}
 	const mine = await sync.keys.publicKey("device", vault.id);
 	const settings = ctx.session.settings();
 	const rows = activeDevices(group.roster)
 		.map((d) => ({
 			id: d.id,
-			name: givenDeviceName(settings, d.id) || d.label || "A device",
+			name: givenDeviceName(settings, d.id) || d.label || ctx.i18n._(msg`A device`),
 			thisDevice: d.publicKey === mine,
 			addedAt: d.addedAt,
 			signed: Boolean(d.sigKey),
 		}))
 		.sort((a, b) => Number(b.thisDevice) - Number(a.thisDevice) || b.addedAt - a.addedAt);
-	const width = Math.max(...rows.map((r) => r.name.length));
-	const lines = rows.map((r) =>
-		[
-			r.thisDevice ? "* " : "  ",
-			r.name.padEnd(width),
-			`  added ${new Date(r.addedAt).toISOString().slice(0, 10)}`,
-			r.thisDevice ? "  this device" : "",
-			r.signed ? "" : "  unsigned",
-		].join(""),
+	const width = Math.max(...rows.map((r) => columns(r.name)));
+	const thisDevice = ctx.i18n._(
+		msg({ message: "this device", comment: "Marks the device you're on in the device list" }),
 	);
+	const unsigned = ctx.i18n._(
+		msg({
+			message: "unsigned",
+			comment: "A device in the list whose entry carries no signature (an older version's)",
+		}),
+	);
+	const lines = rows.map((r) => {
+		const date = new Date(r.addedAt).toISOString().slice(0, 10);
+		return [
+			r.thisDevice ? "* " : "  ",
+			padEnd(r.name, width),
+			`  ${ctx.i18n._(msg`added ${date}`)}`,
+			r.thisDevice ? `  ${thisDevice}` : "",
+			r.signed ? "" : `  ${unsigned}`,
+		].join("");
+	});
 	return { data: { vault, devices: rows }, text: lines.join("\n") };
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // CI / release gate: fail if any locale catalog has missing entries. Pure and
 // model-free. Covers every surface: Lingui .po, Android strings.xml, iOS
-// .xcstrings, the Chrome extension _locales, the desktop app's native menus,
+// .xcstrings, the Chrome extension _locales, the desktop app's native menus, the command-line app's
+// Rust strings,
 // fastlane store metadata (presence + App Store length caps), the App Store
 // subscriptions' text, and the What's new card's release notes.
 //
@@ -20,9 +21,10 @@ import {
 	ANDROID_RES,
 	APP_STORE_MIRRORS,
 	CHROME_LOCALES_DIR,
+	CLI_LOCALES_DIR,
 	FASTLANE_DIR,
 	LOCALES,
-	PO_CATALOG,
+	PO_CATALOGS,
 	RELEASE_NOTES_DIR,
 	SUBSCRIPTIONS_DIR,
 	subscriptionLimit,
@@ -50,27 +52,30 @@ const decode = (raw) =>
 				.map((m) => m[0].slice(1, -1))
 				.join("")
 		: "";
-for (const { code } of LOCALES) {
-	const path = PO_CATALOG(code);
-	if (!existsSync(path)) {
-		note(`po[${code}]: catalog missing (run pnpm i18n:extract)`);
-		continue;
+for (const { name: catalog, path: pathFor } of PO_CATALOGS) {
+	for (const { code } of LOCALES) {
+		const path = pathFor(code);
+		const where = catalog === "core" ? code : `${catalog} ${code}`;
+		if (!existsSync(path)) {
+			note(`po[${where}]: catalog missing (run pnpm i18n:extract)`);
+			continue;
+		}
+		const blocks = readFileSync(path, "utf8")
+			.split(/\n\n+/)
+			.map((b) => ({
+				id: decode(b.match(field("msgid"))?.[1]),
+				str: decode(b.match(field("msgstr"))?.[1]),
+			}));
+		const missing = blocks.filter((b) => b.id && !b.str).length;
+		if (missing) note(`po[${where}]: ${missing} untranslated string(s)`);
+		// A msgstr ending in a backslash was cut mid-escape: the translator emitted a quote it did not
+		// escape and the parser stopped there. The result is non-empty, so the emptiness check above is
+		// happy while the locale ships a sentence that stops mid-word. Seen for real, in five locales
+		// at once, from one source string that contained escaped double quotes. Natural-language copy
+		// never ends in a backslash, so this costs no false positives.
+		const truncated = blocks.filter((b) => b.id && /\\$/.test(b.str)).length;
+		if (truncated) note(`po[${where}]: ${truncated} string(s) cut mid-escape (avoid quotes in source copy)`);
 	}
-	const blocks = readFileSync(path, "utf8")
-		.split(/\n\n+/)
-		.map((b) => ({
-			id: decode(b.match(field("msgid"))?.[1]),
-			str: decode(b.match(field("msgstr"))?.[1]),
-		}));
-	const missing = blocks.filter((b) => b.id && !b.str).length;
-	if (missing) note(`po[${code}]: ${missing} untranslated string(s)`);
-	// A msgstr ending in a backslash was cut mid-escape: the translator emitted a quote it did not
-	// escape and the parser stopped there. The result is non-empty, so the emptiness check above is
-	// happy while the locale ships a sentence that stops mid-word. Seen for real, in five locales
-	// at once, from one source string that contained escaped double quotes. Natural-language copy
-	// never ends in a backslash, so this costs no false positives.
-	const truncated = blocks.filter((b) => b.id && /\\$/.test(b.str)).length;
-	if (truncated) note(`po[${code}]: ${truncated} string(s) cut mid-escape (avoid quotes in source copy)`);
 }
 
 // --- Android: every translatable source string present in each values-<locale> ---
@@ -152,6 +157,31 @@ if (existsSync(tauriSrc)) {
 	}
 }
 
+// --- The command-line app's Rust strings: every en key per locale, every {placeholder} kept ---
+// Like the desktop's menus, the binary falls back to English key by key, so only this catches a
+// gap. The placeholders are filled in Rust by name; one lost prints a sentence with a hole in it.
+const cliSrc = join(CLI_LOCALES_DIR, "en.json");
+if (existsSync(cliSrc)) {
+	const src = JSON.parse(readFileSync(cliSrc, "utf8"));
+	const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join(",");
+	for (const { code } of LOCALES) {
+		const path = join(CLI_LOCALES_DIR, `${code}.json`);
+		if (!existsSync(path)) {
+			note(`cli-locales[${code}]: ${code}.json missing (run pnpm i18n:native)`);
+			continue;
+		}
+		const have = JSON.parse(readFileSync(path, "utf8"));
+		const miss = Object.keys(src).filter((k) => !have[k]);
+		if (miss.length) {
+			note(`cli-locales[${code}]: ${miss.length} missing (${miss.slice(0, 3).join(", ")}…)`);
+		}
+		const dropped = Object.keys(src).filter((k) => have[k] && holes(src[k]) !== holes(have[k]));
+		if (dropped.length) {
+			note(`cli-locales[${code}]: placeholders changed in ${dropped.slice(0, 3).join(", ")}`);
+		}
+	}
+}
+
 // --- fastlane: each store-locale dir has the source files, all within caps ---
 const LIMITS = { "keywords.txt": 100, "subtitle.txt": 30, "promotional_text.txt": 170, "name.txt": 30 };
 const srcDir = join(FASTLANE_DIR, "en-US");
@@ -229,5 +259,5 @@ if (problems.length) {
 	process.exit(1);
 }
 console.log(
-	"✓ i18n check passed: all locales complete across po, android, xcstrings, chrome _locales, tauri menus, fastlane (iOS + Android), App Store subscriptions, release notes",
+	"✓ i18n check passed: all locales complete across po, android, xcstrings, chrome _locales, tauri menus, the command-line app, fastlane (iOS + Android), App Store subscriptions, release notes",
 );

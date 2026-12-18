@@ -12,6 +12,16 @@ export default defineConfig({
 			path: "<rootDir>/packages/core/src/locales/{locale}/messages",
 			include: ["<rootDir>/packages/core/src"],
 		},
+		// The command-line app's own (docs/cli.md, "Localization"), with the symbols' names it shares
+		// with the apps: scripts/i18n/po.mjs fills those from core's translations first.
+		{
+			path: "<rootDir>/clients/cli/src/locales/{locale}/messages",
+			include: [
+				"<rootDir>/clients/cli/src",
+				"<rootDir>/packages/core/src/app/components/sas-emoji-names.tsx",
+			],
+			exclude: ["**/*.test.ts", "**/testing/**"],
+		},
 	],
 	format: formatter({ lineNumbers: false }),
 });

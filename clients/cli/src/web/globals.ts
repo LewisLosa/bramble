@@ -6,6 +6,7 @@ import { cliConsole } from "./console";
 import { cliCrypto } from "./crypto";
 import { CliTextDecoder, CliTextEncoder } from "./encoding";
 import { CliAbortController, CliAbortSignal, CliEvent, CliEventTarget } from "./events";
+import { cliIntl } from "./intl";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "./timers";
 import { CliURL, CliURLSearchParams } from "./url";
 import { CliCloseEvent, CliMessageEvent, CliWebSocket } from "./websocket";
@@ -33,6 +34,7 @@ const web: Record<string, unknown> = {
 	},
 	btoa,
 	atob,
+	Intl: cliIntl,
 };
 
 const g = globalThis as Record<string, unknown>;

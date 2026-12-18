@@ -7,8 +7,7 @@
 import { readdirSync, rmSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { build } from "vite";
-import { linguiMacroPlugin } from "../../../scripts/vite-lingui.mjs";
-import { noImages } from "../vite.config.ts";
+import { lingui, noImages } from "../vite.config.ts";
 
 const here = resolve(import.meta.dirname, "..");
 const core = resolve(here, "../../packages/core/src");
@@ -46,7 +45,7 @@ for (const file of files) {
 	await build({
 		configFile: false,
 		logLevel: "warn",
-		plugins: [linguiMacroPlugin(), noImages()],
+		plugins: [lingui, noImages()],
 		resolve: {
 			alias: [
 				{ find: "@core", replacement: core },

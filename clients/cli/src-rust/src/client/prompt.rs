@@ -8,9 +8,18 @@ use crossterm::{
     terminal,
 };
 
+use crate::i18n::tr_with;
+
+fn reading_failed(e: &io::Error) -> String {
+    tr_with(
+        "reading the terminal: {error}",
+        &[("error", &e.to_string())],
+    )
+}
+
 pub fn ask(kind: &str, prompt: &str) -> Result<String, String> {
     if kind == "secret" {
-        return secret(prompt).map_err(|e| format!("reading the terminal: {e}"));
+        return secret(prompt).map_err(|e| reading_failed(&e));
     }
     eprint!("{prompt} ");
     let _ = std::io::stderr().flush();
@@ -18,7 +27,7 @@ pub fn ask(kind: &str, prompt: &str) -> Result<String, String> {
     std::io::stdin()
         .lock()
         .read_line(&mut line)
-        .map_err(|e| format!("reading the terminal: {e}"))?;
+        .map_err(|e| reading_failed(&e))?;
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
@@ -92,10 +101,12 @@ fn secret(prompt: &str) -> io::Result<String> {
 /// `--master-password-stdin`: the first line of standard input.
 pub fn password_from_stdin() -> Result<String, String> {
     let mut line = String::new();
-    std::io::stdin()
-        .lock()
-        .read_line(&mut line)
-        .map_err(|e| format!("reading standard input: {e}"))?;
+    std::io::stdin().lock().read_line(&mut line).map_err(|e| {
+        tr_with(
+            "reading standard input: {error}",
+            &[("error", &e.to_string())],
+        )
+    })?;
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 

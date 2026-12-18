@@ -8,13 +8,19 @@ import { LOCALES } from "./locales.mjs";
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
 const API_BASE = process.env.I18N_API_BASE ?? "https://api.deepseek.com";
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
+// For a local model that thinks before answering: "false", or a level it takes ("low", "high").
+// Unset leaves the model's own default.
+const THINK = process.env.I18N_THINK;
+const think = THINK === undefined ? {} : { think: THINK === "false" ? false : THINK };
 const MODEL = process.env.I18N_MODEL ?? (DEEPSEEK_KEY ? "deepseek-v4-pro" : "gemma4:e4b-mlx");
 // Small models drop/add an item on long arrays; smaller chunks validate far more
 // reliably (a mismatch forces a slow per-string fallback for the whole chunk).
 // DeepSeek handles bigger batches fine, so widen the chunk there.
 const CHUNK = Number(process.env.I18N_CHUNK ?? (DEEPSEEK_KEY ? 40 : 10));
 
-export const modelInfo = DEEPSEEK_KEY ? `${MODEL} @ deepseek` : `${MODEL} @ ${OLLAMA_HOST}`;
+export const modelInfo = DEEPSEEK_KEY
+	? `${MODEL} @ deepseek`
+	: `${MODEL} @ ${OLLAMA_HOST}${THINK === undefined ? "" : `, thinking ${THINK}`}`;
 
 // Every language at once on DeepSeek. A local Ollama answers one request at a time, so there they
 // would only queue, long enough to hit fetch's timeout; it keeps going one language after another.
@@ -63,7 +69,13 @@ export async function chat(system, user) {
 		const res = await fetch(`${OLLAMA_HOST}/api/chat`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ model: MODEL, stream: false, options: { temperature: 0 }, messages }),
+			body: JSON.stringify({
+				model: MODEL,
+				stream: false,
+				options: { temperature: 0 },
+				messages,
+				...think,
+			}),
 		});
 		if (!res.ok) throw new Error(`Ollama ${res.status}: ${await res.text()}`);
 		content = (await res.json()).message?.content ?? "";

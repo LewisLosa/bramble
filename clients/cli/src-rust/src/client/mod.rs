@@ -14,9 +14,16 @@ use tokio::{
 };
 
 use crate::{
-    header, paths,
+    header,
+    i18n::{tr, tr_with},
+    paths,
     protocol::{Request, ToAgent, ToClient},
 };
+
+/// `english` with the error that caused it in its `{error}`.
+fn failed(english: &str, error: impl std::fmt::Display) -> String {
+    tr_with(english, &[("error", &error.to_string())])
+}
 
 /// How long a freshly started agent gets to open its socket.
 const START_WAIT: Duration = Duration::from_secs(10);
@@ -79,7 +86,7 @@ async fn exchange(request: &Request) -> Result<Outcome, String> {
             None => break,
         }
     }
-    Err("the agent didn't take the request; see agent.log in the data dir".into())
+    Err(tr("the agent didn't take the request; see agent.log in the data dir").into())
 }
 
 /// None when the agent closed the connection before accepting the request, which is safe to retry.
@@ -103,10 +110,14 @@ async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcom
         let line = match lines.next_line().await {
             Ok(Some(line)) => line,
             _ if !accepted => return Ok(None),
-            _ => return Err("the agent stopped mid-command; see agent.log in the data dir".into()),
+            _ => {
+                return Err(
+                    tr("the agent stopped mid-command; see agent.log in the data dir").into(),
+                )
+            }
         };
         match serde_json::from_str::<ToClient>(&line)
-            .map_err(|e| format!("bad message from the agent: {e}"))?
+            .map_err(|e| failed(crate::en!("bad message from the agent: {error}"), e))?
         {
             ToClient::Accepted => accepted = true,
             ToClient::Say { line } => eprintln!("{line}"),
@@ -125,7 +136,7 @@ async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcom
                 write
                     .write_all(send(&ToAgent::Answer { answer }).as_bytes())
                     .await
-                    .map_err(|e| format!("the agent went away: {e}"))?;
+                    .map_err(|e| failed(crate::en!("the agent went away: {error}"), e))?;
             }
             ToClient::Done { data, text } => return Ok(Some(Outcome::Done { data, text })),
             ToClient::Error { message } => return Ok(Some(Outcome::Failed(message))),
@@ -145,7 +156,10 @@ fn pick(prompt: &str, choices: Vec<picker::Choice>) -> String {
         Ok(Some(choice)) => choice.value,
         Ok(None) => std::process::exit(130),
         Err(e) => {
-            eprintln!("bramble: the picker failed: {e}");
+            eprintln!(
+                "bramble: {}",
+                failed(crate::en!("the picker failed: {error}"), e)
+            );
             std::process::exit(1);
         }
     }
@@ -162,7 +176,7 @@ async fn connect_or_start(socket: &Path) -> Result<UnixStream, String> {
             return Ok(stream);
         }
         if tokio::time::Instant::now() > deadline {
-            return Err("the agent didn't start; see agent.log in the data dir".into());
+            return Err(tr("the agent didn't start; see agent.log in the data dir").into());
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -172,7 +186,8 @@ async fn connect_or_start(socket: &Path) -> Result<UnixStream, String> {
 fn start_agent() -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
-    let exe = std::env::current_exe().map_err(|e| format!("finding this program: {e}"))?;
+    let exe = std::env::current_exe()
+        .map_err(|e| failed(crate::en!("finding this program: {error}"), e))?;
     let mut command = Command::new(exe);
     command
         .arg("agent")
@@ -204,6 +219,6 @@ fn start_agent() -> Result<(), String> {
     }
     command
         .spawn()
-        .map_err(|e| format!("starting the agent: {e}"))?;
+        .map_err(|e| failed(crate::en!("starting the agent: {error}"), e))?;
     Ok(())
 }

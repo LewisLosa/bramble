@@ -243,6 +243,9 @@ importers:
 
   clients/cli:
     dependencies:
+      '@lingui/core':
+        specifier: ^6.6.0
+        version: 6.6.0(@babel/core@7.29.7(supports-color@10.2.2))(@babel/types@8.0.4)
       '@vault/core':
         specifier: workspace:*
         version: link:../../packages/core

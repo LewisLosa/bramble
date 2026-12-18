@@ -10,6 +10,10 @@ import {
 import type { CustomField, Entry, EntryData } from "@core/hooks/useVault";
 import { parseTotp, totpAt } from "@core/util/totp";
 import { tagKey } from "@core/vault/tags";
+import type { I18n, MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { columns, padEnd } from "./columns";
+import { CliError } from "./i18n";
 import { shellWord } from "./shell";
 
 /** An entry by id; else by name, ignoring case; else by the start of a name. Every match. */
@@ -25,9 +29,9 @@ export function matchEntries(entries: Entry[], query: string): Entry[] {
 export function findEntry(entries: Entry[], query: string): Entry {
 	const matches = matchEntries(entries, query);
 	if (matches.length === 1) return matches[0] as Entry;
-	if (matches.length === 0) throw new Error(`No entry called "${query}".`);
+	if (matches.length === 0) throw new CliError(msg`No entry called "${query}".`);
 	const list = matches.map((e) => `  ${e.name} (${e.id})`).join("\n");
-	throw new Error(`More than one entry matches "${query}"; name it by id:\n${list}`);
+	throw new CliError(msg`More than one entry matches "${query}"; name it by id:\n${list}`);
 }
 
 /** The fields each type shows, by the name `--field` and `--set` use, in display order. */
@@ -122,13 +126,13 @@ export function entryFields(entry: Entry): { field: string; value: string }[] {
 	return out;
 }
 
-/** The fields `get` has a flag of its own for, by field name: the flag, and the field in words. */
-const GET_FLAGS: Record<string, { flag: string; word: string }> = {
-	password: { flag: "--password", word: "password" },
-	username: { flag: "--username", word: "username" },
-	urls: { flag: "--website", word: "website" },
-	totp: { flag: "--totp", word: "2FA code" },
-	notes: { flag: "--notes", word: "notes" },
+/** The fields `get` has a flag of its own for, by field name: the flag, and the error without one. */
+const GET_FLAGS: Record<string, { flag: string; missing(entryName: string): MessageDescriptor }> = {
+	password: { flag: "--password", missing: (entryName) => msg`${entryName} has no password.` },
+	username: { flag: "--username", missing: (entryName) => msg`${entryName} has no username.` },
+	urls: { flag: "--website", missing: (entryName) => msg`${entryName} has no website.` },
+	totp: { flag: "--totp", missing: (entryName) => msg`${entryName} has no 2FA code.` },
+	notes: { flag: "--notes", missing: (entryName) => msg`${entryName} has no notes.` },
 };
 
 /** How to ask `get` for just this field. */
@@ -137,29 +141,28 @@ export function fieldFlag(field: string): string {
 }
 
 /** The error for an entry without the field asked for. */
-export function noSuchField(entry: Entry, field: string): Error {
-	const word = GET_FLAGS[field.toLowerCase()]?.word;
-	return new Error(
-		word ? `${entry.name} has no ${word}.` : `${entry.name} has no field "${field}".`,
-	);
+export function noSuchField(entry: Entry, field: string): CliError {
+	const entryName = entry.name;
+	const missing = GET_FLAGS[field.toLowerCase()]?.missing;
+	return new CliError(missing ? missing(entryName) : msg`${entryName} has no field "${field}".`);
 }
 
-const LABELS: Record<string, string> = {
-	username: "Username",
-	password: "Password",
-	cardholder: "Cardholder",
-	number: "Number",
-	expiry: "Expiry",
-	cvv: "CVV",
-	brand: "Brand",
-	email: "Email",
-	phone: "Phone",
-	company: "Company",
-	birthday: "Birthday",
-	"public-key": "Public key",
-	"private-key": "Private key",
-	passphrase: "Passphrase",
-	hosts: "Hosts",
+const LABELS: Record<string, MessageDescriptor> = {
+	username: msg`Username`,
+	password: msg`Password`,
+	cardholder: msg`Cardholder`,
+	number: msg({ message: "Number", comment: "A payment card's number" }),
+	expiry: msg`Expiry`,
+	cvv: msg`CVV`,
+	brand: msg({ message: "Brand", comment: "A payment card's brand, such as Visa" }),
+	email: msg`Email`,
+	phone: msg`Phone`,
+	company: msg`Company`,
+	birthday: msg`Birthday`,
+	"public-key": msg`Public key`,
+	"private-key": msg`Private key`,
+	passphrase: msg`Passphrase`,
+	hosts: msg({ message: "Hosts", comment: "The servers an SSH key is for" }),
 };
 
 const MASK = "••••••••";
@@ -168,37 +171,43 @@ const MASK = "••••••••";
  * What `get` shows with no field named: each field with a value under its label, a secret masked
  * beside the flag that prints it, and a login's 2FA code rather than its key.
  */
-export function entryView(entry: Entry, now = Date.now()): string {
+export function entryView(entry: Entry, i18n: I18n, now = Date.now()): string {
 	const rows: [string, string][] = [];
 	const masked = (field: string) => `${MASK}  (${fieldFlag(field)})`;
 	for (const field of FIELDS[entry.type] ?? []) {
 		if (field === "url" && entry.type === "login") {
-			if (entry.urls.length)
-				rows.push([entry.urls.length > 1 ? "Websites" : "Website", entry.urls.join("\n")]);
+			if (entry.urls.length) {
+				const label = entry.urls.length > 1 ? msg`Websites` : msg`Website`;
+				rows.push([i18n._(label), entry.urls.join("\n")]);
+			}
 			continue;
 		}
 		if (field === "totp") {
-			const code = totpCode(entry, now);
-			if (code) rows.push(["2FA code", `${code.code}  (${code.secondsLeft} s left)`]);
+			const current = totpCode(entry, now);
+			if (current) {
+				const { code, secondsLeft } = current;
+				rows.push([i18n._(msg`2FA code`), i18n._(msg`${code}  (${secondsLeft} s left)`)]);
+			}
 			continue;
 		}
 		const value = fieldValue(entry, field);
 		if (!value) continue;
-		const label = LABELS[field] ?? field;
+		const known = LABELS[field];
+		const label = known ? i18n._(known) : field;
 		if (field === "number") rows.push([label, `•••• ${value.slice(-4)}  (${fieldFlag(field)})`]);
 		else rows.push([label, SECRET_FIELDS.has(field) ? masked(field) : value]);
 	}
 	for (const f of entry.customFields ?? []) {
 		if (f.value) rows.push([f.key, f.hidden || f.type === "codes" ? masked(f.key) : f.value]);
 	}
-	if (entry.notes) rows.push(["Notes", entry.notes]);
-	if (entry.tags?.length) rows.push(["Tags", entry.tags.join(", ")]);
+	if (entry.notes) rows.push([i18n._(msg`Notes`), entry.notes]);
+	if (entry.tags?.length) rows.push([i18n._(msg`Tags`), entry.tags.join(", ")]);
 
-	const width = Math.max(0, ...rows.map(([label]) => label.length));
+	const width = Math.max(0, ...rows.map(([label]) => columns(label)));
 	const lines = [entry.name];
 	for (const [label, value] of rows) {
 		const [first, ...more] = value.split("\n");
-		lines.push(`  ${label.padEnd(width)}  ${first}`);
+		lines.push(`  ${padEnd(label, width)}  ${first}`);
 		for (const line of more) lines.push(`  ${" ".repeat(width)}  ${line}`);
 	}
 	return lines.join("\n");

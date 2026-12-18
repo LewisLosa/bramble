@@ -11,6 +11,7 @@ import { createSyncBus } from "@core/sync/host/bus";
 import type { VaultCrypto } from "@core/wasm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Host, setHost } from "../host";
+import { i18nFor } from "../i18n";
 import { VaultSession, WrongPasswordError } from "../session/session";
 import { SELECTED_VAULT_KEY } from "../session/vaults";
 import type { CliSync } from "../sync/host";
@@ -42,6 +43,7 @@ function setup(ui: Ui = scriptedUi(), extra: Partial<Context> = {}) {
 		session,
 		storage,
 		ui,
+		i18n: i18nFor("en"),
 		...extra,
 		...more,
 	});
@@ -591,7 +593,7 @@ describe("pair --invite", () => {
 		expect(said.join("\n")).toContain("1234-5678-9012-3456");
 		expect(said.join("\n")).not.toContain("THE-FULL-CODE");
 		expect(said.join("\n")).toContain(
-			"🐶  🐱  🦁  🐎  🦄  🐷  🐘\n  Or the digits: 4821 0937 5562",
+			"🐶 Dog   🐱 Cat   🦁 Lion   🐎 Horse   🦄 Unicorn   🐷 Pig   🐘 Elephant\n  Or the digits: 4821 0937 5562",
 		);
 	});
 

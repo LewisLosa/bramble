@@ -1,0 +1,1094 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-18 16:36-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: bn\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#: clients/cli/src/commands/entries.ts
+msgid "--password or --generate"
+msgstr "--password অথবা --generate"
+
+#: clients/cli/src/commands/sync.ts
+msgid "\"{address}\" isn't a relay address."
+msgstr "\"{address}\" একটি রিলে ঠিকানা নয়।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "\"{typed}\" isn't field=value."
+msgstr "\"{typed}\" ফিল্ড=মান নয়।"
+
+#: clients/cli/src/commands/config.ts
+msgid "{about} ({min} to {max})"
+msgstr "{about} ({min} থেকে {max})"
+
+#: clients/cli/src/commands/import.ts
+msgid "{added, plural, one {Imported # entry into {vaultName} ({kinds}), tagged {importTag}.} other {Imported # entries into {vaultName} ({kinds}), tagged {importTag}.}}"
+msgstr "{added, plural, one {{vaultName}-এ #টি এন্ট্রি ইমপোর্ট করা হয়েছে ({kinds}), {importTag} ট্যাগ দেওয়া হয়েছে।} other {{vaultName}-এ #টি এন্ট্রি ইমপোর্ট করা হয়েছে ({kinds}), {importTag} ট্যাগ দেওয়া হয়েছে।}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{already, plural, one {# was already there.} other {# were already there.}}"
+msgstr "{already, plural, one {# আগেই ছিল।} other {# আগেই ছিল।}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{attachments, plural, one {# attachment wasn't kept: the command-line app doesn't store attachments yet. Import the file in the desktop app to keep it.} other {# attachments weren't kept: the command-line app doesn't store attachments yet. Import the file in the desktop app to keep them.}}"
+msgstr "{attachments, plural, one {# সংযুক্তি সংরক্ষণ করা যায়নি: কমান্ড-লাইন অ্যাপ এখনো সংযুক্তি রাখে না। এটি সংরক্ষণ করতে ডেস্কটপ অ্যাপে ফাইলটি আমদানি করুন।} other {# সংযুক্তি সংরক্ষণ করা যায়নি: কমান্ড-লাইন অ্যাপ এখনো সংযুক্তি রাখে না। এগুলো সংরক্ষণ করতে ডেস্কটপ অ্যাপে ফাইলগুলো আমদানি করুন।}}"
+
+#: clients/cli/src/entries.ts
+msgid "{code}  ({secondsLeft} s left)"
+msgstr "{code}  ({secondsLeft} সেকেন্ড বাকি)"
+
+#: clients/cli/src/commands/export.ts
+msgid "{count, plural, one {Exported # entry from {vaultName} to {file}. Anyone with the file and its password can read it: keep it safe, and delete it once you're done.} other {Exported # entries from {vaultName} to {file}. Anyone with the file and its password can read all of them: keep it safe, and delete it once you're done.}}"
+msgstr "{count, plural, one {{vaultName} থেকে # এন্ট্রি {file}-এ রপ্তানি করা হয়েছে। ফাইলটি ও তার পাসওয়ার্ড যার কাছে আছে, সে এটি পড়তে পারে: ফাইলটি নিরাপদে রাখুন এবং কাজ শেষ হলেই মুছে ফেলুন।} other {{vaultName} থেকে # এন্ট্রি {file}-এ রপ্তানি করা হয়েছে। ফাইলটি ও তার পাসওয়ার্ড যার কাছে আছে, সে এগুলো সবই পড়তে পারে: ফাইলটি নিরাপদে রাখুন এবং কাজ শেষ হলেই মুছে ফেলুন।}}"
+
+#. Followed by a line of symbols (emoji with their names) and the same as digits, which the user compares with the other device's screen
+#: clients/cli/src/commands/sync.ts
+msgid "{deviceName} is asking to join. It shows:"
+msgstr "{deviceName} যোগদানের অনুরোধ করছে। এতে দেখানো আছে:"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no 2FA code."
+msgstr "{entryName}-এ কোনো 2FA কোড নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no field \"{field}\"."
+msgstr "{entryName}-এ \"{field}\" ফিল্ড নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no notes."
+msgstr "{entryName}-এ কোনো নোট নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no password."
+msgstr "{entryName}-এ কোনো পাসওয়ার্ড নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no username."
+msgstr "{entryName}-এ কোনো ইউজারনেম নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "{entryName} has no website."
+msgstr "{entryName}-এ কোনো ওয়েবসাইট নেই।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "{field} (hidden)"
+msgstr "{field} (লুকানো)"
+
+#: clients/cli/src/commands/export.ts
+msgid "{file} already exists. Replace it?"
+msgstr "{file} আগে থেকেই আছে। এটি প্রতিস্থাপন করবেন?"
+
+#: clients/cli/src/commands/sync.ts
+msgid "{left, plural, one {A wrong code was tried; # try left.} other {A wrong code was tried; # tries left.}}"
+msgstr "{left, plural, one {একটি ভুল কোড দিয়ে চেষ্টা করা হয়েছে; # চেষ্টা বাকি।} other {একটি ভুল কোড দিয়ে চেষ্টা করা হয়েছে; # চেষ্টা বাকি।}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{leftSimilar, plural, one {# entry looks like one already there and was left out; `--include-similar` adds it.} other {# entries look like ones already there and were left out; `--include-similar` adds them.}}"
+msgstr "{leftSimilar, plural, one {# এন্ট্রি ইতিমধ্যে থাকা কোনো এন্ট্রির মতো মনে হয়েছে এবং বাদ দেওয়া হয়েছে; `--include-similar` সেটি যোগ করবে।} other {# এন্ট্রি ইতিমধ্যে থাকা কোনো এন্ট্রির মতো মনে হয়েছে এবং বাদ দেওয়া হয়েছে; `--include-similar` সেগুলো যোগ করবে।}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{lookAlike, plural, one {# entry looks like one already in {vaultName}, in another app's shape. Add it too?} other {# entries look like ones already in {vaultName}, in another app's shape. Add them too?}}"
+msgstr "{lookAlike, plural, one {{vaultName}-এ ইতিমধ্যে থাকা একটি এন্ট্রির মতো # টি এন্ট্রি দেখা যাচ্ছে, অন্য একটি অ্যাপের আকারে। এটিও যোগ করবেন?} other {{vaultName}-এ ইতিমধ্যে থাকা এন্ট্রির মতো # টি এন্ট্রি দেখা যাচ্ছে, অন্য একটি অ্যাপের আকারে। এগুলোও যোগ করবেন?}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{n, plural, one {# card} other {# cards}}"
+msgstr "{n, plural, one {# টি কার্ড} other {# টি কার্ড}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{n, plural, one {# identity} other {# identities}}"
+msgstr "{n, plural, one {# টি আইডেন্টিটি} other {# টি আইডেন্টিটি}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{n, plural, one {# login} other {# logins}}"
+msgstr "{n, plural, one {# টি লগইন} other {# টি লগইন}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{n, plural, one {# note} other {# notes}}"
+msgstr "{n, plural, one {# টি নোট} other {# টি নোট}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{n, plural, one {# SSH key} other {# SSH keys}}"
+msgstr "{n, plural, one {# টি SSH কি} other {# টি SSH কি}}"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "{notKept, plural, one {# attachment in the backup wasn't kept: the command-line app doesn't store attachments.} other {# attachments in the backup weren't kept: the command-line app doesn't store attachments.}}"
+msgstr "{notKept, plural, one {ব্যাকআপের # টি সংযুক্তি রাখা যায়নি: কমান্ড-লাইন অ্যাপ সংযুক্তি রাখে না।} other {ব্যাকআপের # টি সংযুক্তি রাখা যায়নি: কমান্ড-লাইন অ্যাপ সংযুক্তি রাখে না।}}"
+
+#: clients/cli/src/commands/sync.ts
+msgid "{others, plural, one {{vaultName} syncs with # other device while it's unlocked.} other {{vaultName} syncs with # other devices while it's unlocked.}}"
+msgstr "{others, plural, one {{vaultName} আনলক করা অবস্থায় # টি অন্য ডিভাইসের সাথে সিঙ্ক করে।} other {{vaultName} আনলক করা অবস্থায় # টি অন্য ডিভাইসের সাথে সিঙ্ক করে।}}"
+
+#: clients/cli/src/ui.ts
+msgid "{question} needs a terminal to ask. Pass {flag} instead."
+msgstr "{question} জানতে টার্মিনাল প্রয়োজন। বদলে {flag} দিন।"
+
+#: clients/cli/src/commands/config.ts
+msgid "{settingName} is {amount}."
+msgstr "{settingName} হলো {amount}।"
+
+#: clients/cli/src/commands/import.ts
+msgid "{skipped, plural, one {This file held # item, but it didn't match a supported format.} other {This file held # items, but none matched a supported format.}}"
+msgstr "{skipped, plural, one {এই ফাইলে # টি আইটেম ছিল, কিন্তু এটি কোনো সমর্থিত ফরম্যাটের সাথে মেলেনি।} other {এই ফাইলে # টি আইটেম ছিল, কিন্তু কোনোটিই সমর্থিত ফরম্যাটের সাথে মেলেনি।}}"
+
+#: clients/cli/src/commands/import.ts
+msgid "{unreadable, plural, one {# item in the file couldn't be opened.} other {# items in the file couldn't be opened.}}"
+msgstr "{unreadable, plural, one {ফাইলের # টি আইটেম খোলা যায়নি।} other {ফাইলের # টি আইটেম খোলা যায়নি।}}"
+
+#: clients/cli/src/commands/config.ts
+msgid "{value, plural, one {# minute} other {# minutes}}"
+msgstr "{value, plural, one {# মিনিট} other {# মিনিট}}"
+
+#: clients/cli/src/commands/sync.ts
+msgid "{vaultName} doesn't sync with any device yet. Add one with `bramble pair --invite`."
+msgstr "{vaultName} এখনো কোনো ডিভাইসের সাথে সিঙ্ক করে না। `bramble pair --invite` দিয়ে একটি যোগ করুন।"
+
+#: clients/cli/src/commands/export.ts
+msgid "{vaultName} has attachments ({attachmentCount}), which the command-line app can't read yet, so an export from here would be missing them. Export it from the desktop app."
+msgstr "{vaultName}-এ সংযুক্তি ({attachmentCount}) আছে, যেগুলো কমান্ড-লাইন অ্যাপ এখনো পড়তে পারে না, তাই এখান থেকে রপ্তানি করলে সেগুলো বাদ পড়বে। ডেস্কটপ অ্যাপ থেকে রপ্তানি করুন।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "{vaultName} is already unlocked."
+msgstr "{vaultName} ইতিমধ্যে আনলক করা আছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "{vaultName} is locked."
+msgstr "{vaultName} লক করা আছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "{vaultName} is selected."
+msgstr "{vaultName} নির্বাচিত করা হয়েছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "{vaultName} is unlocked."
+msgstr "{vaultName} আনলক করা হয়েছে।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "{vaultName} is up to date with your devices."
+msgstr "{vaultName} আপনার ডিভাইসের সাথে হালনাগাদ আছে।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "{vaultName}: {count, plural, one {# entry} other {# entries}}"
+msgstr "{vaultName}: {count, plural, one {# এন্ট্রি} other {# এন্ট্রি}}"
+
+#: clients/cli/src/commands/entries.ts
+msgid "{vaultName}: {count, plural, one {# match} other {# matches}}"
+msgstr "{vaultName}: {count, plural, one {# মিল} other {# মিল}}"
+
+#: clients/cli/src/entries.ts
+msgid "2FA code"
+msgstr "2FA কোড"
+
+#: clients/cli/src/commands/sync.ts
+msgid "A device"
+msgstr "একটি ডিভাইস"
+
+#: clients/cli/src/commands/export.ts
+msgid "A passkey on \"{entryName}\" is damaged and can't be written to a KeePass file. Nothing was exported."
+msgstr "\"{entryName}\"-এ একটি পাসকি ক্ষতিগ্রস্ত এবং সেটি KeePass ফাইলে লেখা যাচ্ছে না। কিছুই রপ্তানি করা হয়নি।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "a username and password"
+msgstr "একটি ইউজারনেম ও পাসওয়ার্ড"
+
+#: clients/cli/src/commands/pick.ts
+msgid "a vault's name"
+msgstr "একটি ভল্টের নাম"
+
+#: clients/cli/src/commands/sync.ts
+msgid "added {date}"
+msgstr "{date} যোগ করা হয়েছে"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Added {deviceName} to {vaultName}."
+msgstr "{vaultName}-এ {deviceName} যোগ করা হয়েছে।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Added {entryName}."
+msgstr "{entryName} যোগ করা হয়েছে।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Added {entryName}. Its password was generated."
+msgstr "{entryName} যোগ করা হয়েছে। এর পাসওয়ার্ড তৈরি করা হয়েছে।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Adding a device needs a terminal, to compare the symbols both devices show. Run `bramble pair --invite` in one."
+msgstr "ডিভাইস যোগ করতে একটি টার্মিনাল প্রয়োজন, যেখানে দুটি ডিভাইসে দেখানো প্রতীক মিলিয়ে দেখা যায়। যেকোনো একটিতে `bramble pair --invite` চালান।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Adding the device failed."
+msgstr "ডিভাইস যোগ করা ব্যর্থ হয়েছে।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Aeroplane"
+msgstr "বিমান"
+
+#: clients/cli/src/commands/pick.ts
+msgid "an entry's name"
+msgstr "এন্ট্রির একটি নাম"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Anchor"
+msgstr "নোঙর"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Apple"
+msgstr "আপেল"
+
+#: clients/cli/src/commands/index.ts
+msgid "Bad arguments for {commandName}: {issues}"
+msgstr "{commandName}-এর জন্য ভুল আর্গুমেন্ট: {issues}"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Ball"
+msgstr "বল"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Banana"
+msgstr "কলা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Bell"
+msgstr "ঘণ্টা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Bicycle"
+msgstr "সাইকেল"
+
+#: clients/cli/src/entries.ts
+msgid "Birthday"
+msgstr "জন্মদিন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Book"
+msgstr "বই"
+
+#. A payment card's brand, such as Visa
+#: clients/cli/src/entries.ts
+msgid "Brand"
+msgstr "ব্র্যান্ড"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Butterfly"
+msgstr "প্রজাপতি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Cactus"
+msgstr "ক্যাকটাস"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Cake"
+msgstr "কেক"
+
+#: clients/cli/src/entries.ts
+msgid "Cardholder"
+msgstr "কার্ডধারী"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Cat"
+msgstr "বিড়াল"
+
+#: clients/cli/src/adapters/crypto.ts
+msgid "Changing the vault key isn't available in the command-line app."
+msgstr "কমান্ড-লাইন অ্যাপে ভল্ট কী পরিবর্তন করা সম্ভব নয়।"
+
+#. Followed by a line of symbols (emoji with their names) and the same as digits, which the user compares with the other device's screen
+#: clients/cli/src/commands/sync.ts
+msgid "Check that your other device shows these, then approve there:"
+msgstr "নিশ্চিত করুন যে আপনার অন্য ডিভাইসেও এই প্রতীকগুলো দেখাচ্ছে, তারপর সেখানে অনুমোদন করুন:"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Clock"
+msgstr "ঘড়ি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Cloud"
+msgstr "মেঘ"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Code from your other device:"
+msgstr "আপনার অন্য ডিভাইস থেকে কোড:"
+
+#: clients/cli/src/entries.ts
+msgid "Company"
+msgstr "কোম্পানি"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Connecting to your other device..."
+msgstr "আপনার অন্য ডিভাইসের সাথে সংযোগ করা হচ্ছে..."
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Corn"
+msgstr "ভুট্টা"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Created {vaultName} from the backup. It's selected and unlocked."
+msgstr "ব্যাকআপ থেকে {vaultName} তৈরি করা হয়েছে। এটি নির্বাচিত এবং আনলক করা হয়েছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Created {vaultName}. It's selected and unlocked."
+msgstr "{vaultName} তৈরি করা হয়েছে। এটি নির্বাচিত এবং আনলক করা হয়েছে।"
+
+#: clients/cli/src/entries.ts
+msgid "CVV"
+msgstr "CVV"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Delete {entryName}?"
+msgstr "{entryName} মুছে ফেলবেন?"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Deleted {entryName}."
+msgstr "{entryName} মুছে ফেলা হয়েছে।"
+
+#. Asks whether the symbols shown just above match the other device's
+#: clients/cli/src/commands/sync.ts
+msgid "Do these match the other device?"
+msgstr "এই প্রতীকগুলো কি অন্য ডিভাইসের সাথে মিলছে?"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Dog"
+msgstr "কুকুর"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Elephant"
+msgstr "হাতি"
+
+#: clients/cli/src/entries.ts
+msgid "Email"
+msgstr "ইমেইল"
+
+#: clients/cli/src/entries.ts
+msgid "Expiry"
+msgstr "মেয়াদ"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Field name:"
+msgstr "ফিল্ডের নাম:"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Fire"
+msgstr "আগুন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Fish"
+msgstr "মাছ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Flag"
+msgstr "পতাকা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Flower"
+msgstr "ফুল"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Folder"
+msgstr "ফোল্ডার"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Gift"
+msgstr "উপহার"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Glasses"
+msgstr "চশমা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Globe"
+msgstr "গ্লোব"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Guitar"
+msgstr "গিটার"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Hammer"
+msgstr "হাতুড়ি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Hat"
+msgstr "টুপি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Headphones"
+msgstr "হেডফোন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Heart"
+msgstr "হৃদয়"
+
+#. Shown in place of a secret field's value
+#: clients/cli/src/commands/entries.ts
+msgid "hidden"
+msgstr "লুকানো"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Horse"
+msgstr "ঘোড়া"
+
+#. The servers an SSH key is for
+#: clients/cli/src/entries.ts
+msgid "Hosts"
+msgstr "হোস্ট"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Hourglass"
+msgstr "বালুঘড়ি"
+
+#: clients/cli/src/commands/config.ts
+msgid "How long an unlocked vault stays open with nothing asked of it"
+msgstr "কিছু চাওয়া না হলে আনলক করা ভল্ট কতক্ষণ খোলা থাকবে"
+
+#: clients/cli/src/commands/config.ts
+msgid "idle-lock takes whole minutes from {min} to {max}."
+msgstr "idle-lock {min} থেকে {max} পর্যন্ত পূর্ণ মিনিট নেয়।"
+
+#: clients/cli/src/session/session.ts
+msgid "Incorrect master password"
+msgstr "ভুল মাস্টার পাসওয়ার্ড"
+
+#: clients/cli/src/commands/context.ts
+msgid "Incorrect master password. Try again."
+msgstr "ভুল মাস্টার পাসওয়ার্ড। আবার চেষ্টা করুন।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Key"
+msgstr "চাবি"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Last synced {when}."
+msgstr "সর্বশেষ সিঙ্ক {when}।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Light bulb"
+msgstr "বাল্ব"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Lion"
+msgstr "সিংহ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Lock"
+msgstr "লক"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Locked."
+msgstr "লক করা হয়েছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Locked. Selected: {vaultName}."
+msgstr "লক করা হয়েছে। নির্বাচিত: {vaultName}।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Login"
+msgstr "লগইন"
+
+#: clients/cli/src/commands/entries.ts
+msgid "login or note"
+msgstr "লগইন বা নোট"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Looking for your devices; {vaultName} keeps syncing while it's unlocked."
+msgstr "আপনার ডিভাইস খোঁজা হচ্ছে; {vaultName} আনলক করা থাকা অবস্থায় সিঙ্ক চালু থাকবে।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Master password for {vaultName}, to add a device:"
+msgstr "{vaultName}-এর মাস্টার পাসওয়ার্ড, একটি ডিভাইস যোগ করতে:"
+
+#: clients/cli/src/commands/export.ts
+msgid "Master password for {vaultName}, to export it:"
+msgstr "{vaultName}-এর মাস্টার পাসওয়ার্ড, এক্সপোর্ট করতে:"
+
+#: clients/cli/src/commands/context.ts
+#: clients/cli/src/commands/vaults.ts
+msgid "Master password for {vaultName}:"
+msgstr "{vaultName}-এর মাস্টার পাসওয়ার্ড:"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Master password of the vault you're joining:"
+msgstr "আপনি যে ভল্টে যোগ দিচ্ছেন তার মাস্টার পাসওয়ার্ড:"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Master password the backup was made with:"
+msgstr "ব্যাকআপটি যে মাস্টার পাসওয়ার্ড দিয়ে তৈরি হয়েছিল:"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Moon"
+msgstr "চাঁদ"
+
+#: clients/cli/src/entries.ts
+msgid "More than one entry matches \"{query}\"; name it by id:\n"
+"{list}"
+msgstr "\"{query}\"-এর সাথে মিলে যায় এমন একাধিক এন্ট্রি আছে; id দিয়ে উল্লেখ করুন:\n"
+"{list}"
+
+#: clients/cli/src/session/vaults.ts
+msgid "More than one vault matches \"{query}\"; name it by number:\n"
+"{list}"
+msgstr "\"{query}\"-এর সাথে মিলে যায় এমন একাধিক ভল্ট আছে; নম্বর দিয়ে উল্লেখ করুন:\n"
+"{list}"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Mushroom"
+msgstr "মাশরুম"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Name a change: `bramble edit <entry> --set field=value`."
+msgstr "কোন পরিবর্তন করবেন: `bramble edit <entry> --set field=value`।"
+
+#: clients/cli/src/commands/pick.ts
+msgid "Name a vault, by number or name: `{commandLine}` (`bramble vaults` shows them)."
+msgstr "ভল্টের নম্বর বা নাম দিন: `{commandLine}` (`bramble vaults` সবগুলো দেখায়)।"
+
+#: clients/cli/src/commands/pick.ts
+msgid "Name an entry: `{commandLine}`."
+msgstr "এন্ট্রির নাম দিন: `{commandLine}`।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Name the code: `bramble pair <code>`."
+msgstr "কোডের নাম দিন: `bramble pair <code>`।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Name the entry: `bramble add <login|note> <name>`."
+msgstr "এন্ট্রির নাম দিন: `bramble add <login|note> <name>`।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Name what to search for: `bramble search <text>`."
+msgstr "কী খুঁজতে হবে তা দিন: `bramble search <text>`।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Name:"
+msgstr "নাম:"
+
+#: clients/cli/src/commands/entries.ts
+msgid "New {field}:"
+msgstr "নতুন {field}:"
+
+#: clients/cli/src/commands/entries.ts
+msgid "New custom field"
+msgstr "নতুন কাস্টম ফিল্ড"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "New master password:"
+msgstr "নতুন মাস্টার পাসওয়ার্ড:"
+
+#: clients/cli/src/commands/entries.ts
+msgid "New password (leave empty to generate one):"
+msgstr "নতুন পাসওয়ার্ড (তৈরি করতে খালি রাখুন):"
+
+#: clients/cli/src/commands/entries.ts
+msgid "No entries in {vaultName}."
+msgstr "{vaultName}-এ কোনো এন্ট্রি নেই।"
+
+#: clients/cli/src/commands/pick.ts
+msgid "No entries."
+msgstr "কোনো এন্ট্রি নেই।"
+
+#: clients/cli/src/commands/pick.ts
+#: clients/cli/src/entries.ts
+msgid "No entry called \"{query}\"."
+msgstr "\"{query}\" নামের কোনো এন্ট্রি নেই।"
+
+#: clients/cli/src/commands/import.ts
+msgid "No importable items were found in this file."
+msgstr "এই ফাইলে ইমপোর্ট করার মতো কোনো আইটেম পাওয়া যায়নি।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "No matches in {vaultName}."
+msgstr "{vaultName}-এ কোনো মিল নেই।"
+
+#: clients/cli/src/session/vaults.ts
+msgid "No vault called \"{query}\" on this device."
+msgstr "এই ডিভাইসে \"{query}\" নামের কোনো ভল্ট নেই।"
+
+#: clients/cli/src/sync/host.ts
+msgid "No vault to pair."
+msgstr "পেয়ার করার মতো কোনো ভল্ট নেই।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "No vaults on this device. Create one with `bramble vault create`."
+msgstr "এই ডিভাইসে কোনো ভল্ট নেই। `bramble vault create` দিয়ে একটি তৈরি করুন।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Not added: {deviceName} showed different symbols."
+msgstr "যোগ করা যায়নি: {deviceName} ভিন্ন প্রতীক দেখিয়েছে।"
+
+#. Asks for the text of a new secure note
+#: clients/cli/src/commands/entries.ts
+msgid "Note:"
+msgstr "নোট:"
+
+#: clients/cli/src/entries.ts
+msgid "Notes"
+msgstr "নোট"
+
+#: clients/cli/src/commands/import.ts
+msgid "Nothing new: everything in this file is already in {vaultName}."
+msgstr "কিছুই নতুন নয়: এই ফাইলের সবকিছুই ইতিমধ্যে {vaultName}-এ আছে।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Nothing was deleted."
+msgstr "কিছুই মুছে যায়নি।"
+
+#: clients/cli/src/commands/export.ts
+msgid "Nothing was exported."
+msgstr "কিছুই রপ্তানি করা হয়নি।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Nothing was unlocked."
+msgstr "কিছুই আনলক করা হয়নি।"
+
+#. A payment card's number
+#: clients/cli/src/entries.ts
+msgid "Number"
+msgstr "নম্বর"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Octopus"
+msgstr "অক্টোপাস"
+
+#: clients/cli/src/commands/sync.ts
+msgid "On your other device, choose to join a vault you have, and enter:"
+msgstr "আপনার অন্য ডিভাইসে, আপনার একটি ভল্টে যোগ দিন অপশনটি বেছে নিন, এবং লিখুন:"
+
+#: clients/cli/src/adapters/crypto.ts
+msgid "Opening a KeePass file this way isn't available in the command-line app."
+msgstr "এইভাবে KeePass ফাইল খোলা কমান্ড-লাইন অ্যাপে সম্ভব নয়।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Or the digits: {digits}"
+msgstr "অথবা সংখ্যাগুলো: {digits}"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Paired. {vaultName} is on this device, unlocked, and syncing while it stays unlocked."
+msgstr "পেয়ার হয়েছে। {vaultName} এই ডিভাইসে আছে, আনলক করা, এবং আনলক থাকা অবস্থায় সিঙ্ক হচ্ছে।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Panda"
+msgstr "পান্ডা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Paperclip"
+msgstr "পেপারক্লিপ"
+
+#: clients/cli/src/adapters/crypto.ts
+msgid "Passkeys aren't available in the command-line app."
+msgstr "পাসকি কমান্ড-লাইন অ্যাপে নেই।"
+
+#: clients/cli/src/entries.ts
+msgid "Passphrase"
+msgstr "পাসফ্রেজ"
+
+#: clients/cli/src/entries.ts
+msgid "Password"
+msgstr "পাসওয়ার্ড"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Password (leave empty to generate one):"
+msgstr "পাসওয়ার্ড (তৈরি করতে খালি রাখুন):"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Password for {entryName}:"
+msgstr "{entryName}-এর পাসওয়ার্ড:"
+
+#: clients/cli/src/commands/import.ts
+msgid "Password for the .bramble file:"
+msgstr ".bramble ফাইলের পাসওয়ার্ড:"
+
+#: clients/cli/src/commands/export.ts
+#: clients/cli/src/commands/import.ts
+msgid "Password for the KeePass file:"
+msgstr "KeePass ফাইলের পাসওয়ার্ড:"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Pencil"
+msgstr "পেন্সিল"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Penguin"
+msgstr "পেঙ্গুইন"
+
+#: clients/cli/src/entries.ts
+msgid "Phone"
+msgstr "ফোন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Pig"
+msgstr "শূকর"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Pin"
+msgstr "পিন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Pizza"
+msgstr "পিৎজা"
+
+#: clients/cli/src/entries.ts
+msgid "Private key"
+msgstr "প্রাইভেট কি"
+
+#: clients/cli/src/entries.ts
+msgid "Public key"
+msgstr "পাবলিক কি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Rabbit"
+msgstr "খরগোশ"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Removed {vaultName} from this device."
+msgstr "{vaultName} এই ডিভাইস থেকে সরানো হয়েছে।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Robot"
+msgstr "রোবট"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Rocket"
+msgstr "রকেট"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Rooster"
+msgstr "মোরগ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Santa"
+msgstr "সান্তা"
+
+#: clients/cli/src/commands/export.ts
+msgid "Saved a backup of {vaultName} to {file}. It opens with the master password of {vaultName}, in any Bramble app or with `bramble vault create --backup-file`."
+msgstr "{vaultName}-এর একটি ব্যাকআপ {file}-এ সংরক্ষণ করা হয়েছে। এটি {vaultName}-এর মাস্টার পাসওয়ার্ড দিয়ে খোলে, যেকোনো Bramble অ্যাপে অথবা `bramble vault create --backup-file` দিয়ে।"
+
+#: clients/cli/src/commands/import.ts
+msgid "Say which app the file is from: `bramble import <file> --from <app>` ({names})."
+msgstr "ফাইলটি কোন অ্যাপের থেকে, তা বলুন: `bramble import <file> --from <app>` ({names})।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Scissors"
+msgstr "কাঁচি"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Search for:"
+msgstr "অনুসন্ধান করুন:"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Secure note"
+msgstr "সুরক্ষিত নোট"
+
+#: clients/cli/src/adapters/crypto.ts
+msgid "Security keys aren't available in the command-line app."
+msgstr "কমান্ড-লাইন অ্যাপে সিকিউরিটি কি পাওয়া যায় না।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Select a field"
+msgstr "একটি ফিল্ড বেছে নিন"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Select a type"
+msgstr "একটি ধরন বেছে নিন"
+
+#: clients/cli/src/commands/pick.ts
+msgid "Select a vault"
+msgstr "একটি ভল্ট বেছে নিন"
+
+#: clients/cli/src/commands/pick.ts
+msgid "Select an entry"
+msgstr "এন্ট্রি নির্বাচন করুন"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Sending {vaultName}..."
+msgstr "{vaultName} পাঠানো হচ্ছে..."
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Smiley"
+msgstr "হাসিমুখ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Spanner"
+msgstr "স্প্যানার"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Stopped: the terminal closed."
+msgstr "থামে গেছে: টার্মিনাল বন্ধ হয়ে গেছে।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Strawberry"
+msgstr "স্ট্রবেরি"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Sync isn't available here."
+msgstr "এখানে সিঙ্ক উপলব্ধ নয়।"
+
+#: clients/cli/src/entries.ts
+msgid "Tags"
+msgstr "ট্যাগ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Telephone"
+msgstr "টেলিফোন"
+
+#. What a note entry holds
+#: clients/cli/src/commands/entries.ts
+msgid "text"
+msgstr "টেক্সট"
+
+#: clients/cli/src/session/session.ts
+msgid "That backup file is damaged and can't be read."
+msgstr "ওই ব্যাকআপ ফাইলটি ক্ষতিগ্রস্ত এবং পড়া যাচ্ছে না।"
+
+#: clients/cli/src/session/session.ts
+msgid "That backup has no master password to open it with."
+msgstr "ওই ব্যাকআপে খুলতে মাস্টার পাসওয়ার্ড নেই।"
+
+#: clients/cli/src/commands/import.ts
+msgid "That doesn't look like a Bramble export (.bramble) file."
+msgstr "এটি Bramble এক্সপোর্ট (.bramble) ফাইল বলে মনে হচ্ছে না।"
+
+#: clients/cli/src/session/session.ts
+msgid "That file isn't a Bramble backup."
+msgstr "ওই ফাইলটি Bramble ব্যাকআপ নয়।"
+
+#: clients/cli/src/commands/import.ts
+msgid "That password didn't open the file."
+msgstr "ওই পাসওয়ার্ড দিয়ে ফাইলটি খোলা যায়নি।"
+
+#: clients/cli/src/session/session.ts
+msgid "That vault is no longer on this device."
+msgstr "ওই ভল্টটি আর এই ডিভাইসে নেই।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "The code expired before a device used it."
+msgstr "কোনো ডিভাইস ব্যবহারের আগেই কোডটির মেয়াদ শেষ হয়েছে।"
+
+#. A device asking to join, which gave no name
+#: clients/cli/src/commands/sync.ts
+msgid "the device"
+msgstr "ডিভাইসটি"
+
+#: clients/cli/src/session/session.ts
+msgid "The entry wasn't saved."
+msgstr "এন্ট্রিটি সংরক্ষণ করা হয়নি।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "The field needs a name. Nothing was changed."
+msgstr "ক্ষেত্রটিকে একটি নাম দিতে হবে। কিছুই পরিবর্তন করা হয়নি।"
+
+#: clients/cli/src/commands/export.ts
+msgid "The KeePass file needs a password. Nothing was exported."
+msgstr "KeePass ফাইলের একটি পাসওয়ার্ড প্রয়োজন। কিছুই রপ্তানি করা হয়নি।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "The master password can't be empty."
+msgstr "মাস্টার পাসওয়ার্ড খালি রাখা যাবে না।"
+
+#: clients/cli/src/commands/entries.ts
+msgid "The name can't be empty. Nothing was added."
+msgstr "নাম খালি রাখা যাবে না। কিছুই যোগ করা হয়নি।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "The name didn't match. Nothing was removed."
+msgstr "নাম মেলেনি। কিছুই মুছে ফেলা হয়নি।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "The passwords didn't match. Nothing was created."
+msgstr "পাসওয়ার্ড মেলেনি। কিছুই তৈরি করা হয়নি।"
+
+#: clients/cli/src/commands/export.ts
+msgid "The passwords didn't match. Nothing was exported."
+msgstr "পাসওয়ার্ড মেলেনি। কিছুই রপ্তানি করা হয়নি।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
+msgstr "রিলে একটি শর্ট কোড গ্রহণ করতে পারেনি। আপনার অন্য ডিভাইসে, আপনার যে ভল্টে যোগ দিতে চান সেটি বেছে নিন, এবং লিখুন:"
+
+#: clients/cli/src/session/session.ts
+msgid "The vault didn't open."
+msgstr "ভল্ট খোলে না।"
+
+#: clients/cli/src/session/session.ts
+#: clients/cli/src/sync/keys.ts
+msgid "The vault is locked."
+msgstr "ভল্ট লক করা আছে।"
+
+#: clients/cli/src/commands/config.ts
+msgid "There's no setting called \"{settingName}\". Settings: {settingNames}."
+msgstr "\"{settingName}\" নামে কোনো সেটিং নেই। সেটিং: {settingNames}।"
+
+#: clients/cli/src/commands/pick.ts
+#: clients/cli/src/session/vaults.ts
+msgid "There's no vault on this device yet. Create one with `bramble init`."
+msgstr "এই ডিভাইসে এখনো কোনো ভল্ট নেই। `bramble init` দিয়ে একটি তৈরি করুন।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
+msgstr "এগুলো ডেস্কটপ অ্যাপের ভল্ট, এবং অ্যাপই সেগুলোর সিঙ্ক করে: এই ডিভাইসটিকে সেখানে পেয়ার করুন এবং সিঙ্ক করুন।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "These are the desktop app's vaults: remove one in the app, which also clears what it keeps for the vault outside this folder (its Touch ID key, saved backup credentials, browser link). Nothing was removed."
+msgstr "এগুলো ডেস্কটপ অ্যাপের ভল্ট: অ্যাপে গিয়ে একটি সরান, তা ভল্টের জন্য অ্যাপ এই ফোল্ডারের বাইরে যেসব জিনিস রাখে (এর Touch ID কি, সংরক্ষিত ব্যাকআপ ক্রেডেনশিয়াল, ব্রাউজার লিঙ্ক) সেগুলোও মুছে দেবে। কিছুই সরানো হয়নি।"
+
+#: clients/cli/src/commands/import.ts
+msgid "This backup has no master password, so it can't be opened."
+msgstr "এই ব্যাকআপে কোনো মাস্টার পাসওয়ার্ড নেই, তাই এটি খোলা যাচ্ছে না।"
+
+#. Marks the device you're on in the device list
+#: clients/cli/src/commands/sync.ts
+msgid "this device"
+msgstr "এই ডিভাইস"
+
+#: clients/cli/src/session/vaults.ts
+msgid "This device has more than one vault. Pick one with --vault, or `bramble select`:\n"
+"{list}"
+msgstr "এই ডিভাইসে একাধিক ভল্ট আছে। --vault দিয়ে একটি বেছে নিন, অথবা `bramble select`:\n"
+"{list}"
+
+#: clients/cli/src/sync/keys.ts
+msgid "this device's signing key can't be read"
+msgstr "এই ডিভাইসের সাইনিং কি পড়া যাচ্ছে না"
+
+#: clients/cli/src/sync/keys.ts
+msgid "this device's sync key can't be read"
+msgstr "এই ডিভাইসের সিঙ্ক কি পড়া যাচ্ছে না"
+
+#: clients/cli/src/commands/import.ts
+msgid "This file can't be read. It may be damaged, or not a Bramble file."
+msgstr "এই ফাইলটি পড়া যাচ্ছে না। এটি ক্ষতিগ্রস্ত হতে পারে, অথবা এটি Bramble ফাইল নয়।"
+
+#: clients/cli/src/commands/import.ts
+msgid "This file is too large to import (over {MAX_FILE_MB} MB)."
+msgstr "এই ফাইলটি ইমপোর্ট করার জন্য খুব বড় ({MAX_FILE_MB} MB-এর বেশি)।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "This removes {vaultName} from this device. Other devices in its sync group keep it."
+msgstr "এটি এই ডিভাইস থেকে {vaultName} সরিয়ে ফেলবে। এর সিঙ্ক গ্রুপের অন্য ডিভাইসগুলোতে এটি থাকবে।"
+
+#: clients/cli/src/session/session.ts
+msgid "This vault has no master password set."
+msgstr "এই ভল্টে কোনো মাস্টার পাসওয়ার্ড সেট করা নেই।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Thumbs up"
+msgstr "থাম্বস আপ"
+
+#: clients/cli/src/commands/pick.ts
+msgid "Tip: run this directly with `{commandLine}`"
+msgstr "টিপ: `{commandLine}` দিয়ে সরাসরি এটি চালান"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Too many wrong codes were tried, so this one stopped working. Run `bramble pair --invite` for a new one."
+msgstr "অনেক ভুল কোড পরীক্ষা করা হয়েছে, তাই এটি আর কাজ করছে না। নতুনের জন্য `bramble pair --invite` চালান।"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Train"
+msgstr "ট্রেন"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Tree"
+msgstr "গাছ"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Trophy"
+msgstr "ট্রফি"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Trumpet"
+msgstr "ট্রাম্পেট"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Turtle"
+msgstr "কচ্ছপ"
+
+#. Asks for the new password a second time
+#. Asks for the new password a second time
+#: clients/cli/src/commands/export.ts
+#: clients/cli/src/commands/vaults.ts
+msgid "Type it again:"
+msgstr "আবার টাইপ করুন:"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Type the vault's name to confirm ({vaultName}):"
+msgstr "নিশ্চিত করতে ভল্টের নাম টাইপ করুন ({vaultName}):"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Umbrella"
+msgstr "ছাতা"
+
+#: packages/core/src/app/components/sas-emoji-names.tsx
+msgid "Unicorn"
+msgstr "ইউনিকর্ন"
+
+#: clients/cli/src/commands/index.ts
+msgid "Unknown command {commandName}."
+msgstr "অজানা কমান্ড {commandName}।"
+
+#. A vault's state, beside its name in the vault list
+#: clients/cli/src/commands/vaults.ts
+msgid "unlocked"
+msgstr "আনলকড"
+
+#. A device in the list whose entry carries no signature (an older version's)
+#: clients/cli/src/commands/sync.ts
+msgid "unsigned"
+msgstr "স্বাক্ষরহীন"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Updated {entryName}: {fields}."
+msgstr "{entryName} হালনাগাদ হয়েছে: {fields}।"
+
+#: clients/cli/src/entries.ts
+msgid "Username"
+msgstr "ইউজারনেম"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Username (optional):"
+msgstr "ইউজারনেম (ঐচ্ছিক):"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Using the desktop app's vaults."
+msgstr "ডেস্কটপ অ্যাপের ভল্ট ব্যবহার করা হচ্ছে।"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Vault name (optional):"
+msgstr "ভল্টের নাম (ঐচ্ছিক):"
+
+#: clients/cli/src/commands/sync.ts
+msgid "Waiting for approval..."
+msgstr "অনুমোদনের অপেক্ষা করা হচ্ছে..."
+
+#: clients/cli/src/commands/sync.ts
+msgid "Waiting for the device..."
+msgstr "ডিভাইসের অপেক্ষা করা হচ্ছে..."
+
+#: clients/cli/src/entries.ts
+msgid "Website"
+msgstr "ওয়েবসাইট"
+
+#: clients/cli/src/commands/entries.ts
+msgid "Website (optional):"
+msgstr "ওয়েবসাইট (ঐচ্ছিক):"
+
+#: clients/cli/src/entries.ts
+msgid "Websites"
+msgstr "ওয়েবসাইট"
+
+#: clients/cli/src/commands/import.ts
+msgid "Which app is it from?"
+msgstr "এটি কোন অ্যাপের?"
+
+#. The answer to a yes/no question. Its first letter is the short answer, as y in [y/N].
+#: clients/cli/src/ui.ts
+msgid "yes"
+msgstr "হ্যাঁ"
+
+#: clients/cli/src/commands/vaults.ts
+msgid "Your emergency code. It opens this vault if you forget the master password, and it is shown only now: write it down and keep it somewhere safe."
+msgstr "আপনার জরুরি কোড। মাস্টার পাসওয়ার্ড ভুলে গেলে এটি এই ভল্ট খুলে দেয়, এবং এটি কেবল এখনই দেখানো হচ্ছে: এটি লিখে রাখুন এবং কোথাও নিরাপদে সংরক্ষণ করুন।"

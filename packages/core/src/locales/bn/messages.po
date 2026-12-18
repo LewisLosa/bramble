@@ -962,7 +962,7 @@ msgstr "বিকল্প নাম তৈরির আগে Addy-তে এ�
 msgid "Advanced"
 msgstr "অ্যাডভান্সড"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "বিমান"
 
@@ -1076,7 +1076,7 @@ msgstr "একটি এন্ডপয়েন্ট, যা আপনার �
 msgid "An entry these attachments go on was deleted on another device, so nothing was imported. Choose the file again."
 msgstr "যে এন্ট্রিতে এই সংযুক্তিগুলি যুক্ত হওয়ার কথা ছিল, সেটি অন্য ডিভাইসে মুছে ফেলা হয়েছে, তাই কিছুই ইমপোর্ট করা হয়নি। ফাইলটি আবার নির্বাচন করুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Anchor"
 msgstr "নোঙর"
 
@@ -1104,7 +1104,7 @@ msgstr "API কি (আগেরটি রাখতে খালি রাখু
 msgid "Appearance"
 msgstr "অ্যাপিয়ারেন্স"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Apple"
 msgstr "আপেল"
 
@@ -1354,11 +1354,11 @@ msgstr "ব্যাকআপ"
 msgid "Backups to keep"
 msgstr "কয়টি ব্যাকআপ রাখবেন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Ball"
 msgstr "বল"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Banana"
 msgstr "কলা"
 
@@ -1366,7 +1366,7 @@ msgstr "কলা"
 #~ msgid "Before you continue, three things change and none of them can be undone:"
 #~ msgstr "চালিয়ে যাওয়ার আগে জেনে নিন, তিনটি জিনিস বদলে যাবে এবং এগুলোর কোনোটিই আর ফেরানো যাবে না:"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bell"
 msgstr "ঘণ্টা"
 
@@ -1374,7 +1374,7 @@ msgstr "ঘণ্টা"
 msgid "Berry"
 msgstr "বেরি"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bicycle"
 msgstr "সাইকেল"
 
@@ -1407,7 +1407,7 @@ msgstr "স্ক্রিনশট ব্লক করুন"
 msgid "Bold"
 msgstr "বোল্ড"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Book"
 msgstr "বই"
 
@@ -1586,7 +1586,7 @@ msgstr "বিল্ট-ইন আইকন"
 msgid "Bulleted list"
 msgstr "বুলেটেড তালিকা"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Butterfly"
 msgstr "প্রজাপতি"
 
@@ -1594,11 +1594,11 @@ msgstr "প্রজাপতি"
 #~ msgid "Buy more time"
 #~ msgstr "আরও সময় কিনুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cactus"
 msgstr "ক্যাকটাস"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "কেক"
 
@@ -1672,7 +1672,7 @@ msgstr "কার্ডধারীর নাম"
 #~ msgid "Cards"
 #~ msgstr "Cards"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cat"
 msgstr "বিড়াল"
 
@@ -1866,7 +1866,7 @@ msgstr "সার্চ মুছুন"
 msgid "Clipboard auto-clear"
 msgstr "ক্লিপবোর্ড অটো-ক্লিয়ার"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Clock"
 msgstr "ঘড়ি"
 
@@ -1882,7 +1882,7 @@ msgstr "বন্ধ করুন"
 msgid "Close import"
 msgstr "ইমপোর্ট বন্ধ করুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cloud"
 msgstr "মেঘ"
 
@@ -2253,7 +2253,7 @@ msgstr "ডেস্কটপের ভল্টে কপি করা হচ�
 msgid "Copying your desktop app's vault…"
 msgstr "আপনার ডেস্কটপ অ্যাপের ভল্ট কপি করা হচ্ছে…"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Corn"
 msgstr "ভুট্টা"
 
@@ -2668,7 +2668,7 @@ msgstr "সরিয়ে দিন"
 msgid "Doesn't renew"
 msgstr "নবায়ন হয় না"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Dog"
 msgstr "কুকুর"
 
@@ -2798,7 +2798,7 @@ msgstr "{modeLabel} এডিট করুন"
 msgid "Edit entry"
 msgstr "এন্ট্রি এডিট করুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Elephant"
 msgstr "হাতি"
 
@@ -3187,7 +3187,7 @@ msgstr "ফিঙ্গারপ্রিন্ট"
 msgid "Fingerprint not recognised. Try again."
 msgstr "ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fire"
 msgstr "আগুন"
 
@@ -3195,19 +3195,19 @@ msgstr "আগুন"
 msgid "First name"
 msgstr "প্রথম নাম"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fish"
 msgstr "মাছ"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flag"
 msgstr "পতাকা"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flower"
 msgstr "ফুল"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Folder"
 msgstr "ফোল্ডার"
 
@@ -3285,15 +3285,15 @@ msgstr "একটি নিন"
 #~ msgid "Getting on with Bramble?"
 #~ msgstr "Getting on with Bramble?"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Gift"
 msgstr "উপহার"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Glasses"
 msgstr "চশমা"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Globe"
 msgstr "গ্লোব"
 
@@ -3305,11 +3305,11 @@ msgstr "ফিরে যান"
 msgid "Go to vault"
 msgstr "ভল্টে যান"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Guitar"
 msgstr "গিটার"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hammer"
 msgstr "হাতুড়ি"
 
@@ -3321,7 +3321,7 @@ msgstr "হাতুড়ি"
 #~ msgid "Hand your logins, codes and passkeys straight to another password app on this device. Nothing is written to a file."
 #~ msgstr "আপনার লগইন, কোড ও পাসকি এই ডিভাইসের অন্য একটি পাসওয়ার্ড অ্যাপে সরাসরি পাঠান। কোনো ফাইলে কিছু সেভ হয় না।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hat"
 msgstr "টুপি"
 
@@ -3333,11 +3333,11 @@ msgstr "টুপি"
 msgid "Heading"
 msgstr "শিরোনাম"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Headphones"
 msgstr "হেডফোন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Heart"
 msgstr "হৃদয়"
 
@@ -3425,7 +3425,7 @@ msgstr "একটি পাসকি আছে"
 msgid "Honey"
 msgstr "মধু"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Horse"
 msgstr "ঘোড়া"
 
@@ -3445,7 +3445,7 @@ msgstr "হোস্ট"
 #~ msgid "Hosts (optional)"
 #~ msgstr "হোস্ট (ঐচ্ছিক)"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hourglass"
 msgstr "বালুঘড়ি"
 
@@ -3797,7 +3797,7 @@ msgstr "Bramble-কে স্ক্রিনশট, স্ক্রিন শে
 #~ msgid "Kept in your vault, but hidden from the list and never offered for autofill."
 #~ msgstr "আপনার ভল্টেই থাকবে, কিন্তু তালিকায় দেখাবে না এবং কখনো অটোফিলেও আসবে না।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Key"
 msgstr "চাবি"
 
@@ -3929,7 +3929,7 @@ msgstr "আপনার সিকিউরিটি কি তুলুন, ত�
 msgid "Light"
 msgstr "লাইট"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Light bulb"
 msgstr "বাল্ব"
 
@@ -3999,11 +3999,11 @@ msgstr "লিংক করা একটি উইন্ডোতে চলত�
 msgid "Linking didn't finish. Link again."
 msgstr "লিংক করা শেষ হয়নি। আবার লিংক করুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Lion"
 msgstr "সিংহ"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 #: packages/core/src/app/components/VaultFileCards.tsx
 msgid "Lock"
 msgstr "লক"
@@ -4211,7 +4211,7 @@ msgstr "প্রতি মাসে"
 msgid "Months run from 1 to 12."
 msgstr "মাস ১ থেকে ১২ পর্যন্ত হয়।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Moon"
 msgstr "চাঁদ"
 
@@ -4247,7 +4247,7 @@ msgstr "সরানো হয়েছে {into}-এ"
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
 msgstr "{browserName}-এর এন্ট্রি আর ফাইল {desktopName}-এ সরিয়ে নেয়। হুবহু একই জিনিস বাদ দেওয়া হয়; প্রায় একই জিনিসগুলো আপনার রিভিউয়ের জন্য রেখে দেওয়া হয়।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Mushroom"
 msgstr "মাশরুম"
 
@@ -4589,7 +4589,7 @@ msgstr "সংখ্যাযুক্ত তালিকা"
 #~ msgid "Numbers match, approve"
 #~ msgstr "Numbers match, approve"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "অক্টোপাস"
 
@@ -4917,11 +4917,11 @@ msgstr "ডিভাইস যুক্ত করা শেষ হয়নি�
 #~ msgid "Pairing gives the new device your vault, so it has to be authorized with your master password. Turn one on in Security, then come back to add the device."
 #~ msgstr "ডিভাইস যুক্ত করলে নতুন ডিভাইসটি আপনার ভল্ট পেয়ে যায়, তাই মাস্টার পাসওয়ার্ড দিয়ে অনুমতি দিতে হয়। নিরাপত্তা থেকে মাস্টার পাসওয়ার্ড চালু করুন, তারপর ফিরে এসে ডিভাইসটি যুক্ত করুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Panda"
 msgstr "পান্ডা"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Paperclip"
 msgstr "পেপারক্লিপ"
 
@@ -5045,11 +5045,11 @@ msgstr "পাথ প্রিফিক্স (ঐচ্ছিক)"
 msgid "Payment card"
 msgstr "পেমেন্ট কার্ড"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pencil"
 msgstr "পেন্সিল"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Penguin"
 msgstr "পেঙ্গুইন"
 
@@ -5102,11 +5102,11 @@ msgstr "ফাইলটির জন্য একটি নতুন পাস�
 #~ msgid "Pick a password for the exported file. It's separate from your master password, and it's the only way to open the file: we don't keep a copy. Your attachments go with it. Passkeys don't yet, so keep a .bramble backup for those."
 #~ msgstr "এক্সপোর্ট করা ফাইলের জন্য একটি পাসওয়ার্ড বেছে নিন। এটি আপনার মাস্টার পাসওয়ার্ড থেকে আলাদা, আর ফাইলটি খোলার এটাই একমাত্র উপায়: আমরা এর কোনো কপি রাখি না। আপনার সংযুক্তিগুলোও সাথে যাবে। পাসকি এখনো যায় না, তাই সেগুলোর জন্য একটি .bramble ব্যাকআপ রাখুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pig"
 msgstr "শূকর"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pin"
 msgstr "পিন"
 
@@ -5118,7 +5118,7 @@ msgstr "PIN"
 msgid "PIN not used. Add this key again to use its PIN."
 msgstr "PIN ব্যবহার করা হয়নি। এর PIN ব্যবহার করতে এই কী আবার যোগ করুন।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "পিৎজা"
 
@@ -5220,7 +5220,7 @@ msgstr "QR কোড"
 msgid "Quick Access shortcut"
 msgstr "কুইক অ্যাক্সেস শর্টকাট"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rabbit"
 msgstr "খরগোশ"
 
@@ -5580,15 +5580,15 @@ msgstr "আপনার {0} এক্সপোর্টে যা পাওয�
 #~ msgid "Risk accepted"
 #~ msgstr "ঝুঁকি গৃহীত"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Robot"
 msgstr "রোবট"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rocket"
 msgstr "রকেট"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rooster"
 msgstr "মোরগ"
 
@@ -5649,7 +5649,7 @@ msgstr "মরিচা"
 msgid "Same password ({0})"
 msgstr "একই পাসওয়ার্ড ({0})"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Santa"
 msgstr "সান্তা"
 
@@ -5810,7 +5810,7 @@ msgstr "নির্ধারিত ব্যাকআপগুলো শুধ�
 #~ msgid "Scheduled backups only run while Bramble is running. Start it at login and they happen on their own, from the menu bar, without you opening the app."
 #~ msgstr "নির্ধারিত ব্যাকআপ শুধু Bramble চালু থাকলেই হয়। লগইনের সময় এটি চালু করে দিন, তাহলে অ্যাপ না খুলেই মেনু বার থেকে নিজে নিজে ব্যাকআপ হবে।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Scissors"
 msgstr "কাঁচি"
 
@@ -6219,7 +6219,7 @@ msgstr "আকাশ"
 msgid "Slate"
 msgstr "স্লেট"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "হাসিমুখ"
 
@@ -6256,7 +6256,7 @@ msgstr "সোর্স কোড"
 msgid "Space"
 msgstr "স্পেস"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "স্প্যানার"
 
@@ -6363,7 +6363,7 @@ msgstr "অতিরিক্ত বিবরণ সংরক্ষণ করু
 msgid "Store sensitive text"
 msgstr "গোপনীয় লেখা সেভ করুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Strawberry"
 msgstr "স্ট্রবেরি"
 
@@ -6582,7 +6582,7 @@ msgstr "আপনার কি-তে ট্যাপ করুন…"
 msgid "Teal"
 msgstr "টিল"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Telephone"
 msgstr "টেলিফোন"
 
@@ -7318,7 +7318,7 @@ msgstr "এই ভল্টের কী ডেস্কটপ অ্যাপ�
 msgid "Those passwords don't match."
 msgstr "পাসওয়ার্ড দুটি মিলছে না।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Thumbs up"
 msgstr "থাম্বস আপ"
 
@@ -7489,7 +7489,7 @@ msgstr "আপনার সিকিউরিটি কি স্পর্শ �
 msgid "Touch your security key again"
 msgstr "আপনার সিকিউরিটি কি আবার স্পর্শ করুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Train"
 msgstr "ট্রেন"
 
@@ -7505,15 +7505,15 @@ msgstr "অ্যাপের মধ্যে ট্রান্সফারে�
 msgid "Transferring to another app isn't available here."
 msgstr "এখান থেকে অন্য অ্যাপে ট্রান্সফার করা যাবে না।"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Tree"
 msgstr "গাছ"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trophy"
 msgstr "ট্রফি"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trumpet"
 msgstr "ট্রাম্পেট"
 
@@ -7550,7 +7550,7 @@ msgstr "ব্রাউজারের অন্তর্নির্মিত �
 #~ msgid "Turns off the browser's own password manager"
 #~ msgstr "ব্রাউজারের নিজস্ব পাসওয়ার্ড ম্যানেজার বন্ধ করে দেয়"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Turtle"
 msgstr "কচ্ছপ"
 
@@ -7567,7 +7567,7 @@ msgstr "নিশ্চিত করতে {0} টাইপ করুন"
 msgid "Type the 16-digit code, or paste the full code"
 msgstr "১৬ ডিজিটের কোডটি টাইপ করুন, অথবা সম্পূর্ণ কোডটি পেস্ট করুন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Umbrella"
 msgstr "ছাতা"
 
@@ -7587,7 +7587,7 @@ msgstr "আন্ডারস্কোর (_)"
 msgid "Undo"
 msgstr "পূর্বাবস্থায় ফিরিয়ে নিন"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Unicorn"
 msgstr "ইউনিকর্ন"
 

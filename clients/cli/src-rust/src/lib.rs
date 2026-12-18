@@ -5,9 +5,11 @@ pub mod agent;
 pub mod cli;
 #[cfg(unix)]
 pub mod client;
+pub mod columns;
 pub mod commands;
 pub mod engine;
 pub mod header;
+pub mod i18n;
 pub mod net;
 pub mod paths;
 pub mod protocol;

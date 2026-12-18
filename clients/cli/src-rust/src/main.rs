@@ -1,5 +1,6 @@
 use std::{ffi::OsString, io::IsTerminal, process::ExitCode, rc::Rc};
 
+use bramble_cli::i18n::{tr, tr_with};
 use bramble_cli::{
     cli::{self, Command},
     commands::Host,
@@ -12,6 +13,10 @@ use clap::error::ErrorKind;
 use serde_json::json;
 
 fn main() -> ExitCode {
+    // Read before clap, which already says things (`--help`, a usage error) in the language.
+    if std::env::args_os().any(|a| a == "--json") {
+        bramble_cli::i18n::speak_english();
+    }
     let mut cli = match cli::parse_from(std::env::args_os()) {
         Ok(cli) => cli,
         Err(e) => return usage(e),
@@ -29,7 +34,7 @@ fn main() -> ExitCode {
         };
     }
     let Some(command) = cli.command else {
-        return fail(cli.json, "no command");
+        return fail(cli.json, tr("no command"));
     };
     match command {
         Command::Agent => run_agent(),
@@ -49,7 +54,7 @@ fn main() -> ExitCode {
 /// as a usage error (or its JSON form), since a script that ran this meant something else.
 fn chosen_command(json: bool) -> Result<Vec<String>, ExitCode> {
     if json {
-        let error = "Name a command; `bramble --help` lists them.";
+        let error = tr("Name a command; `bramble --help` lists them.");
         println!("{}", json!({ "success": false, "error": error }));
         return Err(ExitCode::from(2));
     }
@@ -58,7 +63,10 @@ fn chosen_command(json: bool) -> Result<Vec<String>, ExitCode> {
         return match bramble_cli::client::menu::run() {
             Ok(Some(words)) => Ok(words),
             Ok(None) => Err(ExitCode::from(130)),
-            Err(e) => Err(fail(false, &format!("the menu failed: {e}"))),
+            Err(e) => Err(fail(
+                false,
+                &tr_with("the menu failed: {error}", &[("error", &e.to_string())]),
+            )),
         };
     }
     let help = cli::command().render_help();
@@ -163,11 +171,24 @@ fn run_completions(shell: Option<clap_complete::Shell>) -> ExitCode {
         return fail(false, &e);
     }
     if std::io::stdout().is_terminal() {
-        eprintln!(
-            "Tip: save this where your shell loads completions, e.g. `bramble completions zsh > \"${{fpath[1]}}/_bramble\"`, \
-             `bramble completions bash > ~/.local/share/bash-completion/completions/bramble` or \
-             `bramble completions fish > ~/.config/fish/completions/bramble.fish`."
+        let tip = tr_with(
+            "Tip: save this where your shell loads completions, e.g. {zsh}, {bash} or {fish}.",
+            &[
+                (
+                    "zsh",
+                    "`bramble completions zsh > \"${fpath[1]}/_bramble\"`",
+                ),
+                (
+                    "bash",
+                    "`bramble completions bash > ~/.local/share/bash-completion/completions/bramble`",
+                ),
+                (
+                    "fish",
+                    "`bramble completions fish > ~/.config/fish/completions/bramble.fish`",
+                ),
+            ],
         );
+        eprintln!("{tip}");
     }
     ExitCode::SUCCESS
 }

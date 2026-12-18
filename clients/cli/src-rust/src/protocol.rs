@@ -52,6 +52,9 @@ pub struct Request {
     /// `program_id()` of the client that sent it.
     #[serde(default)]
     pub program: String,
+    /// The client's terminal language ("de-DE"), for what the command says; empty for English.
+    #[serde(default)]
+    pub locale: String,
 }
 
 /// This program file as it is on disk: its path, size and modification time; empty when that

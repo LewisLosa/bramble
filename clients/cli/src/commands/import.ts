@@ -11,9 +11,12 @@ import { BrambleFileError } from "@core/import/bramble";
 import { tagImport } from "@core/import/tag-import";
 import type { ImportProvider, ImportResult } from "@core/import/types";
 import { splitAlreadyImported } from "@core/vault/entry-identity";
-import { importTag } from "@core/vault/tags";
+import { importTag as importTagFor } from "@core/vault/tags";
 import { z } from "@core/zod";
+import type { I18n, MessageDescriptor } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
 import { invoke } from "../host";
+import { CliError } from "../i18n";
 import { shellWord } from "../shell";
 import type { Context, Result } from "./context";
 import { openVault } from "./context";
@@ -69,8 +72,8 @@ async function which(ctx: Context, args: Args): Promise<From> {
 	if (named) return named;
 	if (!ctx.ui.pickers) {
 		const names = Object.values(CLI_NAMES).join(", ");
-		throw new Error(
-			`Say which app the file is from: \`bramble import <file> --from <app>\` (${names}).`,
+		throw new CliError(
+			msg`Say which app the file is from: \`bramble import <file> --from <app>\` (${names}).`,
 		);
 	}
 	const choices = IMPORT_PROVIDERS.filter((p) => p.id in CLI_NAMES).map((p) => ({
@@ -78,41 +81,45 @@ async function which(ctx: Context, args: Args): Promise<From> {
 		detail: p.blurb,
 		value: p.id,
 	}));
-	const from = (await ctx.ui.select("Which app is it from?", choices, "--from")) as From;
+	const from = (await ctx.ui.select(
+		ctx.i18n._(msg`Which app is it from?`),
+		choices,
+		"--from",
+	)) as From;
 	await tip(ctx, `bramble import ${shellWord(args.file)} --from ${CLI_NAMES[from]}`);
 	return from;
 }
 
-async function filePassword(ctx: Context, args: Args, prompt: string): Promise<string> {
-	return args.filePassword ?? (await ctx.ui.secret(prompt, "--file-password"));
+async function filePassword(ctx: Context, args: Args, prompt: MessageDescriptor): Promise<string> {
+	return args.filePassword ?? (await ctx.ui.secret(ctx.i18n._(prompt), "--file-password"));
 }
 
 async function parse(ctx: Context, args: Args, from: From): Promise<ImportResult> {
 	const source = await openFile(args.file);
 	if (from === "bramble") {
-		const password = await filePassword(ctx, args, "Password for the .bramble file:");
+		const password = await filePassword(ctx, args, msg`Password for the .bramble file:`);
 		let opened: ImportResult | null;
 		try {
 			opened = await ctx.session.openBramble(source, password);
 		} catch (e) {
 			if (!(e instanceof BrambleFileError)) throw e;
-			throw new Error(
+			throw new CliError(
 				e.reason === "damaged"
-					? "This file can't be read. It may be damaged, or not a Bramble file."
+					? msg`This file can't be read. It may be damaged, or not a Bramble file.`
 					: e.reason === "no-password"
-						? "This backup has no master password, so it can't be opened."
-						: "That doesn't look like a Bramble export (.bramble) file.",
+						? msg`This backup has no master password, so it can't be opened.`
+						: msg`That doesn't look like a Bramble export (.bramble) file.`,
 			);
 		}
-		if (opened === null) throw new Error("That password didn't open the file.");
+		if (opened === null) throw new CliError(msg`That password didn't open the file.`);
 		return opened;
 	}
 	if (source.size > MAX_FILE_MB * 1024 * 1024) {
-		throw new Error(`This file is too large to import (over ${MAX_FILE_MB} MB).`);
+		throw new CliError(msg`This file is too large to import (over ${MAX_FILE_MB} MB).`);
 	}
 	const context = ctx.session.importContext();
 	if (from === "keepass-kdbx") {
-		const password = await filePassword(ctx, args, "Password for the KeePass file:");
+		const password = await filePassword(ctx, args, msg`Password for the KeePass file:`);
 		let opened: { entries: never[]; attachments: number[] };
 		try {
 			opened = await invoke("fs_open_kdbx", {
@@ -136,32 +143,58 @@ async function parse(ctx: Context, args: Args, from: From): Promise<ImportResult
 	return parseImport(from as ImportProvider, raw, context);
 }
 
-function plural(n: number, one: string, many: string): string {
-	return `${n} ${n === 1 ? one : many}`;
+/** How many of a type, as "3 logins". */
+function ofType(i18n: I18n, type: string, n: number): string {
+	switch (type) {
+		case "login":
+			return i18n._(msg`${plural(n, { one: "# login", other: "# logins" })}`);
+		case "card":
+			return i18n._(msg`${plural(n, { one: "# card", other: "# cards" })}`);
+		case "note":
+			return i18n._(msg`${plural(n, { one: "# note", other: "# notes" })}`);
+		case "identity":
+			return i18n._(msg`${plural(n, { one: "# identity", other: "# identities" })}`);
+		case "ssh-key":
+			return i18n._(msg`${plural(n, { one: "# SSH key", other: "# SSH keys" })}`);
+		default:
+			return `${n} ${type}`;
+	}
 }
 
 export async function importFile(ctx: Context, args: Args): Promise<Result> {
+	const t = (m: MessageDescriptor) => ctx.i18n._(m);
 	const vault = await openVault(ctx);
+	const vaultName = vault.name;
 	const from = await which(ctx, args);
 	const result = await parse(ctx, args, from);
 	if (result.imported.length === 0 && !result.alreadyHere && !result.attachments?.length) {
-		throw new Error(
-			result.skipped > 0
-				? `This file held ${plural(result.skipped, "item", "items")}, but none matched a supported format.`
-				: "No importable items were found in this file.",
+		const skipped = result.skipped;
+		throw new CliError(
+			skipped > 0
+				? msg`${plural(skipped, {
+						one: "This file held # item, but it didn't match a supported format.",
+						other: "This file held # items, but none matched a supported format.",
+					})}`
+				: msg`No importable items were found in this file.`,
 		);
 	}
 	const split = splitAlreadyImported(ctx.session.entries(), result.imported);
 	let similar = args.similar ?? false;
-	if (!similar && split.likelyDuplicates.length > 0 && ctx.ui.interactive) {
+	const lookAlike = split.likelyDuplicates.length;
+	if (!similar && lookAlike > 0 && ctx.ui.interactive) {
 		similar = await ctx.ui.confirm(
-			`${plural(split.likelyDuplicates.length, "entry looks", "entries look")} like one already in ${vault.name}, in another app's shape. Add ${split.likelyDuplicates.length === 1 ? "it" : "them"} too? [y/N]`,
+			t(
+				msg`${plural(lookAlike, {
+					one: `# entry looks like one already in ${vaultName}, in another app's shape. Add it too?`,
+					other: `# entries look like ones already in ${vaultName}, in another app's shape. Add them too?`,
+				})}`,
+			),
 			"--include-similar",
 		);
 	}
 	const adding: EntryData[] = [...split.fresh, ...(similar ? split.likelyDuplicates : [])];
 	const now = new Date();
-	const tag = importTag(now);
+	const tag = importTagFor(now);
 	if (adding.length > 0) await ctx.session.importMany(tagImport(adding, [], now).items);
 
 	const already = split.duplicates + (result.alreadyHere ?? 0);
@@ -170,25 +203,61 @@ export async function importFile(ctx: Context, args: Args): Promise<Result> {
 	const unreadable = result.leftOut?.items ?? 0;
 	const byType = tallyByType(adding);
 	const kinds = Object.entries(byType)
-		.map(([type, n]) => plural(n, type, `${type}s`))
+		.map(([type, n]) => ofType(ctx.i18n, type, n))
 		.join(", ");
+	const added = adding.length;
+	// A value, not in the message: in a plural's branches `#` is the count.
+	const importTag = `#${tag}`;
 	const lines = [
-		adding.length > 0
-			? `Imported ${plural(adding.length, "entry", "entries")} into ${vault.name} (${kinds}), tagged #${tag}.`
-			: `Nothing new: everything in this file is already in ${vault.name}.`,
-		...(already > 0 && adding.length > 0 ? [`${already} were already there.`] : []),
+		added > 0
+			? t(
+					msg`${plural(added, {
+						one: `Imported # entry into ${vaultName} (${kinds}), tagged ${importTag}.`,
+						other: `Imported # entries into ${vaultName} (${kinds}), tagged ${importTag}.`,
+					})}`,
+				)
+			: t(msg`Nothing new: everything in this file is already in ${vaultName}.`),
+		...(already > 0 && added > 0
+			? [
+					t(
+						msg`${plural(already, {
+							one: "# was already there.",
+							other: "# were already there.",
+						})}`,
+					),
+				]
+			: []),
 		...(leftSimilar > 0
 			? [
-					`${plural(leftSimilar, "entry looks", "entries look")} like one already there and ${leftSimilar === 1 ? "was" : "were"} left out; \`--include-similar\` adds ${leftSimilar === 1 ? "it" : "them"}.`,
+					t(
+						msg`${plural(leftSimilar, {
+							one: "# entry looks like one already there and was left out; `--include-similar` adds it.",
+							other:
+								"# entries look like ones already there and were left out; `--include-similar` adds them.",
+						})}`,
+					),
 				]
 			: []),
 		...(attachments > 0
 			? [
-					`${plural(attachments, "attachment wasn't", "attachments weren't")} kept: the command-line app doesn't store attachments yet. Import the file in the desktop app to keep them.`,
+					t(
+						msg`${plural(attachments, {
+							one: "# attachment wasn't kept: the command-line app doesn't store attachments yet. Import the file in the desktop app to keep it.",
+							other:
+								"# attachments weren't kept: the command-line app doesn't store attachments yet. Import the file in the desktop app to keep them.",
+						})}`,
+					),
 				]
 			: []),
 		...(unreadable > 0
-			? [`${plural(unreadable, "item", "items")} in the file couldn't be opened.`]
+			? [
+					t(
+						msg`${plural(unreadable, {
+							one: "# item in the file couldn't be opened.",
+							other: "# items in the file couldn't be opened.",
+						})}`,
+					),
+				]
 			: []),
 		...result.warnings,
 	];

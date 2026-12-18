@@ -185,10 +185,9 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
   Waiting for approval...
   ```
 
-  Names beside the symbols, as `SasDisplay` has them, so a terminal font without emoji still
-  works. (Not yet: the names are translated messages in a React component, so the CLI shows the
-  symbols and the digits until it loads core's English catalog.) The digits are the same bits, for
-  a terminal that can't draw the symbols and a device on an older version. This works over SSH and with every answer given as a flag, because the comparison
+  Names beside the symbols, the apps' own (`sas-emoji-names.tsx`, in the terminal's language), so
+  they can be read out and a terminal font without emoji still works. The digits are the same
+  bits, for a terminal that can't draw the symbols and a device on an older version. This works over SSH and with every answer given as a flag, because the comparison
   and the approval happen on the other device, the one the vault leaves.
 - Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code
   (the full code only if the relay couldn't open the short code's room; after five wrong tries the
@@ -323,6 +322,52 @@ bramble config idle-lock 30         change it
 - `ls` and `search` name the vault over what they list (`Work: 12 entries`) for a person at a
   terminal: on standard error, so `bramble ls | grep` gets only the entries, and not with
   `--json`, whose object carries the vault instead.
+
+## Localization
+
+Everything the CLI says to a person is translated, in the languages the apps ship
+(`scripts/i18n/locales.mjs`). It mirrors the desktop app, which keeps the text its Rust draws (the
+tray, the menu bar) apart from the Lingui catalogs its webview reads.
+
+- **The language** comes from the terminal: the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that
+  is set (`de_DE.UTF-8` reads as `de-DE`; `C` and `POSIX` as English), matched to a shipped
+  language by core's `resolveLocale` rules ("pt" is Brazilian Portuguese, "es-419" Spanish).
+  Windows has no such variables; it gets the system's language in phase 4.
+- **What commands say** (results, questions, errors, the symbols' names) is in the TypeScript, as
+  Lingui messages: `msg` descriptors, English inline as in core. They have a catalog of their own,
+  `clients/cli/src/locales/<code>/messages.po`, beside core's in `lingui.config.ts`, so
+  `pnpm i18n` extracts, translates and compiles both. Every language is in the bundle (15 to 30 KB
+  each); a binary carries no files beside it.
+- **Per request, not per agent.** The agent runs commands from several terminals at once (an
+  invite waiting in one, `bramble ls` in another), so one global language would leak one
+  terminal's into another. Each request carries its terminal's language; the command gets a
+  Lingui instance for it (`ctx.i18n`). An error thrown where no command context reaches (the
+  session, the vault list) carries its message as a descriptor (`CliError`), translated where
+  the request answers. A message ambiguous alone ("Note", the entry type) carries a comment for
+  the translator, `msg({ message, comment })`, which the model is given.
+- **The same words as the apps.** Before the model translates the CLI's catalog, a message that
+  core's catalog already translates takes that translation: "vault" stays "caja fuerte", and the
+  symbols' names match the other device's screen word for word. The names move out of
+  `SasDisplay` into `sas-emoji-names.tsx`, which both catalogs extract. The model is also handed
+  core's translations of the shared terms ("Master-Passwort", "Tresor") for everything else.
+- **What the Rust draws** (`--help`, the command menu, the picker's hints, the client's own
+  errors) is in flat JSON, `src-rust/locales/<code>.json`, embedded with `include_str!` like the
+  desktop's `i18n.rs`, the English being the key (as with Lingui). The English stays in the code,
+  in the doc comments and the `tr`/`tr_with` calls (`en!` marks it in a `const`): `en.json` is
+  written from them, and a test fails when it falls behind
+  (`BRAMBLE_WRITE_LOCALES=1 cargo test --lib en_json` rewrites it). `scripts/i18n/cli-rust.mjs` translates
+  the rest, as `pnpm i18n:native` does every other native surface, and `pnpm i18n:check` fails on
+  a missing key.
+- **Not translated:** `--json`, errors included, so a script reads the same words in any
+  terminal; the agent's log; the hidden `selftest`; and clap's own errors ("unexpected argument")
+  and tokens (`[OPTIONS]`, `[aliases: rm]`), which clap can't translate. Its headings ("Usage",
+  "Options") and its `--help` and `--version` text are, through the help templates. Core's own
+  English (an import provider's description, a KeePass error) shows as the apps show it.
+- **Width.** Korean takes two terminal cells a character and Bengali's vowel signs none, so
+  columns and the picker measure cells (`columns.ts`, `columns.rs`), not characters: a line that
+  wrapped would throw the picker's redraw off.
+- QuickJS has no `Intl`; Lingui needs it for plurals, so the web layer adds the two pieces it
+  uses: `PluralRules` (cardinal, for the shipped languages) and `NumberFormat` (plain digits).
 
 ## Data
 
@@ -576,8 +621,9 @@ crossterm (the interactive mode and password prompts), clap_complete (shell comp
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
 desktop), with rustls, rustls-platform-verifier and futures-util named directly at the versions
-those already bring. TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
-in the lockfile through vitest.
+those already bring. TypeScript: `@lingui/core` (the version core uses, for the CLI's own
+messages); the conformance harness uses chai and `@vitest/expect`, already in the lockfile
+through vitest.
 
 ## Phases
 
@@ -597,8 +643,9 @@ in the lockfile through vitest.
    (docs/sync-host.md), which the desktop and mobile apps run on too; WebSocket and fetch; keys
    per vault sealed under its VEK; `pair` with the short code and the full code, `pair --invite`
    with the symbol prompt, `sync`, `devices`; two agents pairing and syncing over the local relay
-   (`tests/pairing.rs`). Left: the mailbox; the symbols' names beside them; `cli` as a flags
-   target if core's sync asks for one; pairing against the browser extension.
+   (`tests/pairing.rs`); every message translatable, in the apps' languages ("Localization"). Left:
+   the mailbox; `cli` as a flags target if core's sync asks for one; pairing against the browser
+   extension.
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
    Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
    build without `Eval`.

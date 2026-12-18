@@ -12,6 +12,7 @@
 		"test": "vitest run --passWithNoTests"
 	},
 	"dependencies": {
+		"@lingui/core": "^6.6.0",
 		"@vault/core": "workspace:*"
 	},
 	"devDependencies": {

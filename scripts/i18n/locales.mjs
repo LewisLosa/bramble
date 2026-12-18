@@ -21,6 +21,23 @@ export const repo = (...p) => resolve(ROOT, ...p);
 
 // Per-surface source locations.
 export const PO_CATALOG = (code) => repo(`packages/core/src/locales/${code}/messages.po`);
+// The command-line app's own Lingui catalog (lingui.config.ts). `reuse`: a message core's catalog
+// already translates takes that translation before the model sees it, so the two say the same.
+export const CLI_PO_CATALOG = (code) => repo(`clients/cli/src/locales/${code}/messages.po`);
+// For the model, on both of the command-line app's surfaces (its catalog, its Rust strings).
+export const CLI_GUIDANCE =
+	"These are a command-line program's help texts, prompts and messages. Keep every {placeholder} " +
+	"exactly as written, braces included, and place it where the target language wants it. Never " +
+	"translate what is in backticks, command names (bramble, pair, vault create), flags " +
+	"(--json, --vault), setting names (idle-lock), environment variables, file extensions or " +
+	"upper-case value names (FILE, NAME). Write help texts the way a native command-line tool's " +
+	"help reads in this language, and address the user formally in the imperative. An error may " +
+	"start in lower case, following the program's name as Unix tools write them: keep the target " +
+	"language's own capitalization all the same (German capitalizes every noun).";
+export const PO_CATALOGS = [
+	{ name: "core", path: PO_CATALOG },
+	{ name: "cli", path: CLI_PO_CATALOG, reuse: PO_CATALOG, guidance: CLI_GUIDANCE },
+];
 // iOS (App Store) fastlane metadata, under the repo-root fastlane/ in an `ios/` subdir so it sits
 // beside Android's. The Fastfile hands this exact path to deliver; deliver's default
 // (fastlane/metadata) would reject the non-locale `ios` child.
@@ -55,6 +72,10 @@ export const STORE_DIR = repo("clients/extension/store");
 // binary. Its own surface rather than part of the Lingui catalogs because this chrome is drawn
 // before any webview exists and outlives every webview on Wayland. See src-tauri/src/i18n.rs.
 export const TAURI_LOCALES_DIR = repo("clients/desktop/src-tauri/locales");
+// The command-line app's Rust half (--help, the command menu, the picker, the client's errors):
+// flat <code>.json embedded in the binary, en.json written from the clap definitions. See
+// clients/cli/src-rust/src/i18n.rs and docs/cli.md, "Localization".
+export const CLI_LOCALES_DIR = repo("clients/cli/src-rust/locales");
 // The "What's new" card's text, en/<target>.md and a translation of each per locale code. Bundled
 // by @core (app/whats-new.ts); see docs/whats-new.md.
 export const RELEASE_NOTES_DIR = repo("packages/core/src/app/release-notes");

@@ -3,6 +3,8 @@
 
 import type { ZodType } from "@core/zod";
 import { z } from "@core/zod";
+import { msg } from "@lingui/core/macro";
+import { CliError } from "../i18n";
 import { config, configArgs } from "./config";
 import type { Context, Result } from "./context";
 import * as entries from "./entries";
@@ -45,12 +47,12 @@ export const COMMANDS: Record<string, Command> = {
 
 export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {
 	const command = COMMANDS[name];
-	if (!command) throw new Error(`Unknown command ${name}.`);
+	const commandName = name;
+	if (!command) throw new CliError(msg`Unknown command ${commandName}.`);
 	const parsed = command.args.safeParse(raw ?? {});
 	if (!parsed.success) {
-		throw new Error(
-			`Bad arguments for ${name}: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-		);
+		const issues = parsed.error.issues.map((i) => i.message).join("; ");
+		throw new CliError(msg`Bad arguments for ${commandName}: ${issues}`);
 	}
 	return command.run(ctx, parsed.data as never);
 }

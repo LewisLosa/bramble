@@ -10,6 +10,8 @@ import {
 	removeVault,
 	VAULT_REGISTRY_KEY,
 } from "@core/vault/vault-registry";
+import { msg } from "@lingui/core/macro";
+import { CliError } from "../i18n";
 
 /**
  * The vault this app has selected. Its own key, never the desktop app's `active-vault`: in the
@@ -56,9 +58,9 @@ export function findVault(vaults: VaultSummary[], query: string): VaultSummary {
 	const matches =
 		exact.length > 0 ? exact : vaults.filter((v) => v.name.toLowerCase().startsWith(q));
 	if (matches.length === 1) return matches[0] as VaultSummary;
-	if (matches.length === 0) throw new Error(`No vault called "${query}" on this device.`);
+	if (matches.length === 0) throw new CliError(msg`No vault called "${query}" on this device.`);
 	const list = matches.map((v) => `  ${v.number}  ${v.name}`).join("\n");
-	throw new Error(`More than one vault matches "${query}"; name it by number:\n${list}`);
+	throw new CliError(msg`More than one vault matches "${query}"; name it by number:\n${list}`);
 }
 
 export async function addVaultRecord(storage: StorageAdapter, label: string): Promise<string> {
@@ -104,14 +106,14 @@ export async function selectedVault(storage: StorageAdapter): Promise<VaultSumma
 export async function chooseVault(storage: StorageAdapter, named?: string): Promise<VaultSummary> {
 	const vaults = await readVaults(storage);
 	if (vaults.length === 0) {
-		throw new Error("There's no vault on this device yet. Create one with `bramble init`.");
+		throw new CliError(msg`There's no vault on this device yet. Create one with \`bramble init\`.`);
 	}
 	if (named) return findVault(vaults, named);
 	const chosen = await selectedVault(storage);
 	if (!chosen) {
 		const list = vaults.map((v) => `  ${v.number}  ${v.name}`).join("\n");
-		throw new Error(
-			`This device has more than one vault. Pick one with --vault, or \`bramble select\`:\n${list}`,
+		throw new CliError(
+			msg`This device has more than one vault. Pick one with --vault, or \`bramble select\`:\n${list}`,
 		);
 	}
 	return chosen;

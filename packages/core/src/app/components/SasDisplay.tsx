@@ -11,87 +11,9 @@
 // against and the user's options would be to guess or give up. Drop that row once no supported
 // version is digits-only. See @core/sync/pairing-sas.
 
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { SAS_EMOJI } from "../../sync/sas-emoji";
-
-/**
- * What each symbol is called, keyed by the symbol so it cannot silently drift out of step with
- * the alphabet's order (which is a wire format and must never move).
- *
- * One rule for translators: within a language these must stay mutually distinct, or verbal
- * comparison breaks in that language alone, which is the kind of bug nobody catches.
- */
-const SAS_EMOJI_NAMES: Record<string, MessageDescriptor> = {
-	"🐶": msg`Dog`,
-	"🐱": msg`Cat`,
-	"🦁": msg`Lion`,
-	"🐎": msg`Horse`,
-	"🦄": msg`Unicorn`,
-	"🐷": msg`Pig`,
-	"🐘": msg`Elephant`,
-	"🐰": msg`Rabbit`,
-	"🐼": msg`Panda`,
-	"🐓": msg`Rooster`,
-	"🐧": msg`Penguin`,
-	"🐢": msg`Turtle`,
-	"🐟": msg`Fish`,
-	"🐙": msg`Octopus`,
-	"🦋": msg`Butterfly`,
-	"🌷": msg`Flower`,
-	"🌳": msg`Tree`,
-	"🌵": msg`Cactus`,
-	"🍄": msg`Mushroom`,
-	"🌏": msg`Globe`,
-	"🌙": msg`Moon`,
-	"☁️": msg`Cloud`,
-	"🔥": msg`Fire`,
-	"🍌": msg`Banana`,
-	"🍎": msg`Apple`,
-	"🍓": msg`Strawberry`,
-	"🌽": msg`Corn`,
-	"🍕": msg`Pizza`,
-	"🎂": msg`Cake`,
-	"❤️": msg`Heart`,
-	"🙂": msg`Smiley`,
-	"🤖": msg`Robot`,
-	"🎩": msg`Hat`,
-	"👓": msg`Glasses`,
-	"🔧": msg`Spanner`,
-	"🎅": msg`Santa`,
-	"👍": msg`Thumbs up`,
-	"☂️": msg`Umbrella`,
-	"⌛": msg`Hourglass`,
-	"⏰": msg`Clock`,
-	"🎁": msg`Gift`,
-	"💡": msg`Light bulb`,
-	"📖": msg`Book`,
-	"✏️": msg`Pencil`,
-	"📎": msg`Paperclip`,
-	"✂️": msg`Scissors`,
-	"🔒": msg`Lock`,
-	"🔑": msg`Key`,
-	"🔨": msg`Hammer`,
-	"☎️": msg`Telephone`,
-	"🏁": msg`Flag`,
-	"🚂": msg`Train`,
-	"🚲": msg`Bicycle`,
-	"✈️": msg`Aeroplane`,
-	"🚀": msg`Rocket`,
-	"🏆": msg`Trophy`,
-	"⚽": msg`Ball`,
-	"🎸": msg`Guitar`,
-	"🎺": msg`Trumpet`,
-	"🔔": msg`Bell`,
-	"⚓": msg`Anchor`,
-	"🎧": msg`Headphones`,
-	"📁": msg`Folder`,
-	"📌": msg`Pin`,
-};
-
-/** Exported for the test that asserts every symbol in the alphabet has a name. */
-export const sasEmojiNames = SAS_EMOJI_NAMES;
+import { SAS_EMOJI_NAMES } from "./sas-emoji-names";
 
 interface SasDisplayProps {
 	/** The 12-digit form. Always present. */

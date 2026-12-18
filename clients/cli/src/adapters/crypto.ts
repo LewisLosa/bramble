@@ -14,12 +14,18 @@ import type {
 	WrapPasswordSlotInput,
 } from "@core/adapters/crypto";
 import type { PortableVaultBlob } from "@core/wasm";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { invoke } from "../host";
+import { CliError } from "../i18n";
 
 /** What the command-line app leaves out (docs/cli.md, "Non-goals"). Throws, so nothing pretends. */
-function notHere(what: string): never {
-	throw new Error(`${what} isn't available in the command-line app`);
+function notHere(what: MessageDescriptor): never {
+	throw new CliError(what);
 }
+
+const NO_SECURITY_KEYS = msg`Security keys aren't available in the command-line app.`;
+const NO_PASSKEYS = msg`Passkeys aren't available in the command-line app.`;
 
 const lockListeners = new Set<() => void>();
 const changeListeners = new Set<() => void>();
@@ -32,7 +38,7 @@ export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 		await invoke<null>("crypto_unlock_with_vek", { vekB64 });
 	},
 	exportVek: () => invoke<string>("crypto_export_vek"),
-	rotateVek: () => notHere("Rotating the vault key"),
+	rotateVek: () => notHere(msg`Changing the vault key isn't available in the command-line app.`),
 	lock: async () => {
 		await invoke<null>("crypto_lock");
 		for (const cb of lockListeners) cb();
@@ -81,9 +87,9 @@ export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 			magicVersion: Array.from(input.magicVersion),
 		}),
 
-	wrapVekWebauthn: () => notHere("Security keys"),
-	unwrapVekWebauthn: () => notHere("Security keys"),
-	verifyWebauthnSlot: () => notHere("Security keys"),
+	wrapVekWebauthn: () => notHere(NO_SECURITY_KEYS),
+	unwrapVekWebauthn: () => notHere(NO_SECURITY_KEYS),
+	verifyWebauthnSlot: () => notHere(NO_SECURITY_KEYS),
 
 	encryptEntry: (plaintextJson) =>
 		invoke<EncryptedPayload>("crypto_encrypt_entry", { plaintextJson }),
@@ -111,9 +117,9 @@ export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 			magicVersion: Array.from(input.magicVersion),
 		}),
 
-	passkeyMakeCredential: () => notHere("Passkeys"),
-	passkeyGetAssertion: () => notHere("Passkeys"),
-	passkeyPrfEval: () => notHere("Passkeys"),
+	passkeyMakeCredential: () => notHere(NO_PASSKEYS),
+	passkeyGetAssertion: () => notHere(NO_PASSKEYS),
+	passkeyPrfEval: () => notHere(NO_PASSKEYS),
 	// A full backup merged into the open vault (`import` from a .bramble). Null for a wrong password.
 	openVaultBackup: (input) =>
 		invoke<OpenedVaultBackup | null>("crypto_open_vault_backup", {
@@ -127,5 +133,6 @@ export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 	passkeyImportPkcs8: (pkcs8B64) =>
 		invoke<PasskeyImportResult>("crypto_passkey_import_pkcs8", { pkcs8B64 }),
 	// `import` opens a KeePass file in Rust from its path (fs_open_kdbx), never as bytes here.
-	openKdbx: () => notHere("Opening KeePass bytes"),
+	openKdbx: () =>
+		notHere(msg`Opening a KeePass file this way isn't available in the command-line app.`),
 };

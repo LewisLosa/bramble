@@ -34,6 +34,9 @@ import { makeVaultScopedStorage } from "@core/vault/scoped-storage";
 import { makeSlotGuard } from "@core/vault/slot-mark";
 import { visibleEntries } from "@core/vault/visible";
 import { findPasswordSlot, verifierPrefix } from "@core/vault-format";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { CliError } from "../i18n";
 import {
 	addVaultRecord,
 	forgetVaultRecord,
@@ -57,9 +60,9 @@ export interface RestoreReport {
 }
 
 /** Thrown for a wrong master password, so callers can tell it from every other failure. */
-export class WrongPasswordError extends Error {
+export class WrongPasswordError extends CliError {
 	constructor() {
-		super("Incorrect master password");
+		super(msg`Incorrect master password`);
 	}
 }
 
@@ -91,13 +94,13 @@ export class VaultSession {
 	}
 
 	#require(): Open {
-		if (!this.#open) throw new Error("The vault is locked.");
+		if (!this.#open) throw new CliError(msg`The vault is locked.`);
 		return this.#open;
 	}
 
 	async #summary(id: string): Promise<VaultSummary> {
 		const found = (await readVaults(this.storage)).find((v) => v.id === id);
-		if (!found) throw new Error("That vault is no longer on this device.");
+		if (!found) throw new CliError(msg`That vault is no longer on this device.`);
 		return found;
 	}
 
@@ -137,7 +140,7 @@ export class VaultSession {
 		password: string,
 	): Promise<{ vault: VaultSummary; report: RestoreReport }> {
 		const read = await readPickedBackup(source);
-		if (!read.ok) throw new Error(PICK_FAILURES[read.reason]);
+		if (!read.ok) throw new CliError(PICK_FAILURES[read.reason]);
 		const picked: PickedBackup = read.picked;
 		if (!(await checkBackupPassword(this.crypto, picked, password))) throw new WrongPasswordError();
 		await this.lock();
@@ -168,7 +171,7 @@ export class VaultSession {
 		const { readDecodedBlob } = this.#reader(vault.id);
 		const { blob } = await readDecodedBlob();
 		const slot = findPasswordSlot(blob);
-		if (!slot) throw new Error("This vault has no master password set.");
+		if (!slot) throw new CliError(msg`This vault has no master password set.`);
 		const ok = await this.crypto.unwrapVekPassword({
 			password,
 			saltB64: bytesToBase64(slot.salt),
@@ -218,7 +221,7 @@ export class VaultSession {
 		const before = new Set(open.state.entries.map((e) => e.id));
 		open.state = await open.mutations.add(open.state, data);
 		const added = open.state.entries.find((e) => !before.has(e.id));
-		if (!added) throw new Error("The entry wasn't saved.");
+		if (!added) throw new CliError(msg`The entry wasn't saved.`);
 		return added;
 	}
 
@@ -226,7 +229,7 @@ export class VaultSession {
 		const open = this.#require();
 		open.state = await open.mutations.update(open.state, id, data);
 		const updated = open.state.entries.find((e) => e.id === id);
-		if (!updated) throw new Error("The entry wasn't saved.");
+		if (!updated) throw new CliError(msg`The entry wasn't saved.`);
 		return updated;
 	}
 
@@ -361,7 +364,7 @@ export class VaultSession {
 			{ crypto: this.crypto, storage, readDecodedBlob, clock: async () => clock },
 			vault.id,
 		);
-		if (!opened) throw new Error("The vault didn't open.");
+		if (!opened) throw new CliError(msg`The vault didn't open.`);
 		const base = vaultEntriesFromPayload(opened.payload ?? emptyEntriesPayload(), opened.decrypted);
 		const mutations = createEntryMutations({
 			crypto: this.crypto,
@@ -379,8 +382,8 @@ export class VaultSession {
 	}
 }
 
-const PICK_FAILURES: Record<"not-a-backup" | "damaged" | "no-password", string> = {
-	"not-a-backup": "That file isn't a Bramble backup.",
-	damaged: "That backup file is damaged and can't be read.",
-	"no-password": "That backup has no master password to open it with.",
+const PICK_FAILURES: Record<"not-a-backup" | "damaged" | "no-password", MessageDescriptor> = {
+	"not-a-backup": msg`That file isn't a Bramble backup.`,
+	damaged: msg`That backup file is damaged and can't be read.`,
+	"no-password": msg`That backup has no master password to open it with.`,
 };

@@ -3,22 +3,30 @@
 // mode".
 
 import type { Entry } from "@core/hooks/useVault";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { entrySummary, findEntry, matchEntries } from "../entries";
+import { CliError } from "../i18n";
 import { findVault, type VaultSummary } from "../session/vaults";
 import { shellWord } from "../shell";
 import type { Context } from "./context";
 
 export async function tip(ctx: Context, line: string): Promise<void> {
-	await ctx.ui.say(`Tip: run this directly with \`${line}\``);
+	const commandLine = line;
+	await ctx.ui.say(ctx.i18n._(msg`Tip: run this directly with \`${commandLine}\``));
 }
 
 /**
  * What a command was run without, typed at the terminal in the interactive mode. Otherwise `error`,
  * which says what to pass.
  */
-export async function askFor(ctx: Context, prompt: string, error: string): Promise<string> {
-	if (!ctx.ui.pickers) throw new Error(error);
-	return ctx.ui.text(prompt, error);
+export async function askFor(
+	ctx: Context,
+	prompt: MessageDescriptor,
+	error: MessageDescriptor,
+): Promise<string> {
+	if (!ctx.ui.pickers) throw new CliError(error);
+	return ctx.ui.text(ctx.i18n._(prompt), ctx.i18n._(error));
 }
 
 /** How a tip names `entry`: by name when that is unambiguous, else by id. */
@@ -44,14 +52,21 @@ export async function pickEntry(
 	// a password manager shouldn't print a secret nobody chose.
 	if (query !== undefined && among.length === 1) return among[0] as Entry;
 	if (among.length === 0) {
-		throw new Error(query === undefined ? "No entries." : `No entry called "${query}".`);
+		throw new CliError(query === undefined ? msg`No entries.` : msg`No entry called "${query}".`);
 	}
-	if (!ctx.ui.pickers) throw new Error(`Name an entry: \`${command.replace("%", "<entry>")}\`.`);
+	if (!ctx.ui.pickers) {
+		const commandLine = command.replace("%", "<entry>");
+		throw new CliError(msg`Name an entry: \`${commandLine}\`.`);
+	}
 	const choices = among.map((e) => {
 		const s = entrySummary(e);
 		return { label: s.name, detail: s.detail, value: s.id };
 	});
-	const id = await ctx.ui.select("Select an entry", choices, "an entry's name");
+	const id = await ctx.ui.select(
+		ctx.i18n._(msg`Select an entry`),
+		choices,
+		ctx.i18n._(msg`an entry's name`),
+	);
 	const entry = among.find((e) => e.id === id) as Entry;
 	if (showTip) await tip(ctx, command.replace("%", entryWord(entries, entry)));
 	return entry;
@@ -66,16 +81,21 @@ export async function pickVault(
 ): Promise<VaultSummary> {
 	if (query !== undefined) return findVault(vaults, query);
 	if (vaults.length === 0) {
-		throw new Error("There's no vault on this device yet. Create one with `bramble init`.");
+		throw new CliError(msg`There's no vault on this device yet. Create one with \`bramble init\`.`);
 	}
 	if (vaults.length === 1) return vaults[0] as VaultSummary;
 	if (!ctx.ui.pickers) {
-		throw new Error(
-			`Name a vault, by number or name: \`${command.replace("%", "<vault>")}\` (\`bramble vaults\` shows them).`,
+		const commandLine = command.replace("%", "<vault>");
+		throw new CliError(
+			msg`Name a vault, by number or name: \`${commandLine}\` (\`bramble vaults\` shows them).`,
 		);
 	}
 	const choices = vaults.map((v) => ({ label: `${v.number}  ${v.name}`, value: v.id }));
-	const id = await ctx.ui.select("Select a vault", choices, "a vault's name");
+	const id = await ctx.ui.select(
+		ctx.i18n._(msg`Select a vault`),
+		choices,
+		ctx.i18n._(msg`a vault's name`),
+	);
 	const vault = vaults.find((v) => v.id === id) as VaultSummary;
 	await tip(ctx, command.replace("%", shellWord(vault.name)));
 	return vault;

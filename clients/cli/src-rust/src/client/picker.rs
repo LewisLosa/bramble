@@ -7,8 +7,8 @@
 
 use std::io::{self, Write};
 
-use crate::header;
 pub use crate::protocol::Choice;
+use crate::{columns, header, i18n::tr};
 use crossterm::{
     cursor,
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -23,8 +23,8 @@ pub const ROWS: usize = 10;
 /// How a picker looks and where it draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// What Enter does, in the hint.
-    pub enter: &'static str,
+    /// The hint after the prompt: what the keys do, Enter's part included.
+    pub hint: &'static str,
     /// As `vp`'s command menu: the whole screen under the header, gone once chosen, with the
     /// detail only beside the selected row. Otherwise inline, with every row's detail beside it.
     pub menu: bool,
@@ -32,13 +32,13 @@ pub struct Look {
 
 /// A question a command asks: which entry, which vault, which field.
 pub const LIST: Look = Look {
-    enter: "choose",
+    hint: crate::en!("(↑/↓, Enter to choose, type to search)"),
     menu: false,
 };
 
 /// The command menu.
 pub const MENU: Look = Look {
-    enter: "run",
+    hint: crate::en!("(↑/↓, Enter to run, type to search)"),
     menu: true,
 };
 
@@ -254,29 +254,24 @@ fn to_key(event: KeyEvent) -> Option<Key> {
 
 /// Cut to fit the terminal, so no line wraps and throws the redraw off.
 fn fit(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
-    }
-    let mut cut: String = text.chars().take(width.saturating_sub(1)).collect();
-    cut.push('…');
-    cut
+    columns::fit(text, width)
 }
 
 /// The lines of one frame, styled, without line ends: the prompt with what was typed, a blank
 /// line, the rows, and "↑ more" or "↓ more" where the list goes on past them.
 pub fn frame(prompt: &str, state: &State, look: Look, width: usize) -> Vec<String> {
-    let hint = format!("{prompt} (↑/↓, Enter to {}, type to search): ", look.enter);
+    let hint = format!("{prompt} {}: ", tr(look.hint));
     let mut lines = vec![fit(&format!("{hint}{}", state.query), width), String::new()];
     if state.matches.is_empty() {
-        lines.push(header::dim("  No matches"));
+        lines.push(header::dim(&format!("  {}", tr("No matches"))));
         return lines;
     }
     if state.top > 0 {
-        lines.push(header::dim("  ↑ more"));
+        lines.push(header::dim(&format!("  {}", tr("↑ more"))));
     }
     let label_width = state
         .window()
-        .map(|(c, _)| c.label.chars().count())
+        .map(|(c, _)| columns::width(&c.label))
         .max()
         .unwrap_or(0)
         .min(32);
@@ -287,7 +282,7 @@ pub fn frame(prompt: &str, state: &State, look: Look, width: usize) -> Vec<Strin
             // vp: the name alone, and "name: what it does" for the selected one.
             if selected && !choice.detail.is_empty() {
                 let label = fit(&format!("{}:", choice.label), room);
-                let left = room.saturating_sub(label.chars().count() + 1);
+                let left = room.saturating_sub(columns::width(&label) + 1);
                 let detail = fit(&choice.detail, left);
                 format!(
                     "{}{}",
@@ -306,7 +301,7 @@ pub fn frame(prompt: &str, state: &State, look: Look, width: usize) -> Vec<Strin
                 (label, String::new())
             } else {
                 let detail = header::dim(&format!("  {}", fit(&choice.detail, left)));
-                (format!("{label:label_width$}"), detail)
+                (columns::pad(&label, label_width), detail)
             };
             let label = if selected {
                 header::accent(&label)
@@ -318,7 +313,7 @@ pub fn frame(prompt: &str, state: &State, look: Look, width: usize) -> Vec<Strin
         lines.push(format!("{pointer}{row}"));
     }
     if state.matches.len() > state.top + state.rows {
-        lines.push(header::dim("  ↓ more"));
+        lines.push(header::dim(&format!("  {}", tr("↓ more"))));
     }
     lines
 }

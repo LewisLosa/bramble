@@ -93,14 +93,14 @@ pub fn at(t: f64) -> (u8, u8, u8) {
     )
 }
 
-/// What the header says after the name.
-pub const TAGLINE: &str = "The password manager you own.";
+/// What the header says after the name (translated where it shows).
+pub const TAGLINE: &str = crate::en!("The password manager you own.");
 
 /// "Bramble" in bold, in the gradient's first shade, then the tagline running through the rest of
 /// it to Old rose, one shade per character: `vp`'s header, in our pink.
 pub fn banner(palette: Palette) -> String {
     let word = "Bramble";
-    let rest = format!(" - {TAGLINE}");
+    let rest = format!(" - {}", crate::i18n::tr(TAGLINE));
     if palette == Palette::None {
         return format!("{word}{rest}");
     }

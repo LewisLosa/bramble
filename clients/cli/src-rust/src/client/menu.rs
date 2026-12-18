@@ -5,7 +5,7 @@
 use std::io;
 
 use super::picker::{self, Choice};
-use crate::{cli, header};
+use crate::{cli, header, i18n::tr};
 
 /// The menu's rows, in the order `--help` groups them: `vault` as its two, and `init` and
 /// `completions` left out. A row's value is the command's words, space-separated.
@@ -42,7 +42,7 @@ pub fn choices(command: &clap::Command) -> Vec<Choice> {
         if *name == "pair" {
             rows.push(Choice {
                 label: "pair --invite".into(),
-                detail: "Add another device to the open vault: it enters the code shown here"
+                detail: tr("Add another device to the open vault: it enters the code shown here")
                     .into(),
                 value: "pair --invite".into(),
                 keywords: vec!["invite".into(), "add".into()],
@@ -57,7 +57,7 @@ pub fn run() -> io::Result<Option<Vec<String>>> {
     let rows = choices(&cli::command());
     let banner = header::banner(header::palette());
     Ok(
-        picker::run("Select a command", rows, picker::MENU, &banner)?
+        picker::run(tr("Select a command"), rows, picker::MENU, &banner)?
             .map(|choice| choice.value.split(' ').map(String::from).collect()),
     )
 }

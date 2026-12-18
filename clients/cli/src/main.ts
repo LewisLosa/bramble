@@ -7,6 +7,7 @@ import { cliCrypto } from "./adapters/crypto";
 import { cliStorage } from "./adapters/storage";
 import { runCommand } from "./commands";
 import { invoke } from "./host";
+import { errorText, i18nFor } from "./i18n";
 import { selftest } from "./selftest";
 import { VaultSession } from "./session/session";
 import { createCliSync } from "./sync/host";
@@ -24,6 +25,8 @@ interface Request {
 	vault?: string | null;
 	/** `--master-password`, from the flag, standard input or the environment. */
 	password?: string | null;
+	/** The terminal's language ("de-DE"), from its environment; empty for English. */
+	locale?: string;
 }
 
 /** The agent's one session: one open vault at a time, its key in Rust. */
@@ -58,6 +61,7 @@ setProcessWriteLock({
  */
 async function handle(requestJson: string): Promise<string> {
 	const request = JSON.parse(requestJson) as Request;
+	const i18n = i18nFor(request.locale);
 	try {
 		if (request.command === "selftest") {
 			const report = await selftest();
@@ -66,7 +70,8 @@ async function handle(requestJson: string): Promise<string> {
 		const result = await runCommand(request.command, request.args, {
 			session,
 			storage: cliStorage,
-			ui: terminalUi(request.interactive === true, request.pickers === true),
+			ui: terminalUi(i18n, request.interactive === true, request.pickers === true),
+			i18n,
 			// Null and absent both mean "not given".
 			vault: request.vault ?? undefined,
 			password: request.password ?? undefined,
@@ -76,8 +81,7 @@ async function handle(requestJson: string): Promise<string> {
 		});
 		return JSON.stringify({ ...result, unlocked: session.open !== undefined });
 	} catch (e) {
-		const error = e instanceof Error ? e.message : String(e);
-		return JSON.stringify({ error, unlocked: session.open !== undefined });
+		return JSON.stringify({ error: errorText(e, i18n), unlocked: session.open !== undefined });
 	}
 }
 

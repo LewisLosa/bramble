@@ -883,7 +883,7 @@ msgstr "Addy는 별칭을 만들려면 먼저 도메인이 필요합니다."
 msgid "Advanced"
 msgstr "고급"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "비행기"
 
@@ -992,7 +992,7 @@ msgstr "자체 ICE 서버를 JSON으로 반환하는 엔드포인트입니다. �
 msgid "An entry these attachments go on was deleted on another device, so nothing was imported. Choose the file again."
 msgstr "이 첨부 파일이 속한 항목이 다른 기기에서 삭제되어 아무것도 가져오지 않았습니다. 파일을 다시 선택하세요."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Anchor"
 msgstr "앵커"
 
@@ -1020,7 +1020,7 @@ msgstr "API 키(비워 두면 저장된 키 유지)"
 msgid "Appearance"
 msgstr "모양"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Apple"
 msgstr "Apple"
 
@@ -1262,11 +1262,11 @@ msgstr "백업"
 msgid "Backups to keep"
 msgstr "유지할 백업"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Ball"
 msgstr "공"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Banana"
 msgstr "바나나"
 
@@ -1274,7 +1274,7 @@ msgstr "바나나"
 #~ msgid "Before you continue, three things change and none of them can be undone:"
 #~ msgstr "계속하기 전에 세 가지가 변경되며 어느 것도 되돌릴 수 없습니다:"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bell"
 msgstr "종"
 
@@ -1282,7 +1282,7 @@ msgstr "종"
 msgid "Berry"
 msgstr "베리"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bicycle"
 msgstr "자전거"
 
@@ -1315,7 +1315,7 @@ msgstr "스크린샷 차단"
 msgid "Bold"
 msgstr "굵게"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Book"
 msgstr "책"
 
@@ -1490,7 +1490,7 @@ msgstr "내장 아이콘"
 msgid "Bulleted list"
 msgstr "글머리 기호 목록"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Butterfly"
 msgstr "나비"
 
@@ -1498,11 +1498,11 @@ msgstr "나비"
 #~ msgid "Buy more time"
 #~ msgstr "시간 더 구매"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cactus"
 msgstr "선인장"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "케이크"
 
@@ -1572,7 +1572,7 @@ msgstr "카드 번호"
 msgid "Cardholder name"
 msgstr "카드 소유자 이름"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cat"
 msgstr "고양이"
 
@@ -1762,7 +1762,7 @@ msgstr "검색 지우기"
 msgid "Clipboard auto-clear"
 msgstr "클립보드 자동 지우기"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Clock"
 msgstr "시계"
 
@@ -1778,7 +1778,7 @@ msgstr "닫기"
 msgid "Close import"
 msgstr "가져오기 닫기"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cloud"
 msgstr "클라우드"
 
@@ -2141,7 +2141,7 @@ msgstr "데스크톱 보관함으로 복사 중…"
 msgid "Copying your desktop app's vault…"
 msgstr "데스크톱 앱 보관함을 복사하는 중…"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Corn"
 msgstr "옥수수"
 
@@ -2532,7 +2532,7 @@ msgstr "닫기"
 msgid "Doesn't renew"
 msgstr "갱신되지 않음"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Dog"
 msgstr "개"
 
@@ -2658,7 +2658,7 @@ msgstr "{modeLabel} 편집"
 msgid "Edit entry"
 msgstr "항목 편집"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Elephant"
 msgstr "코끼리"
 
@@ -3023,7 +3023,7 @@ msgstr "지문"
 msgid "Fingerprint not recognised. Try again."
 msgstr "지문을 인식하지 못했습니다. 다시 시도하세요."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fire"
 msgstr "불"
 
@@ -3031,19 +3031,19 @@ msgstr "불"
 msgid "First name"
 msgstr "이름"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fish"
 msgstr "물고기"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flag"
 msgstr "깃발"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flower"
 msgstr "꽃"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Folder"
 msgstr "폴더"
 
@@ -3117,15 +3117,15 @@ msgstr "사이트에서 새 코드 받기"
 msgid "Get one"
 msgstr "번호 받기"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Gift"
 msgstr "선물"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Glasses"
 msgstr "안경"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Globe"
 msgstr "지구본"
 
@@ -3137,11 +3137,11 @@ msgstr "뒤로 가기"
 msgid "Go to vault"
 msgstr "보관함으로 이동"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Guitar"
 msgstr "기타"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hammer"
 msgstr "망치"
 
@@ -3153,7 +3153,7 @@ msgstr "망치"
 #~ msgid "Hand your logins, codes and passkeys straight to another password app on this device. Nothing is written to a file."
 #~ msgstr "로그인 정보, 코드, 패스키를 이 기기의 다른 비밀번호 앱에 바로 전달하십시오. 파일에는 아무것도 기록되지 않습니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hat"
 msgstr "모자"
 
@@ -3165,11 +3165,11 @@ msgstr "모자"
 msgid "Heading"
 msgstr "제목"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Headphones"
 msgstr "헤드폰"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Heart"
 msgstr "하트"
 
@@ -3257,7 +3257,7 @@ msgstr "패스키 1개 보유"
 msgid "Honey"
 msgstr "허니"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Horse"
 msgstr "말"
 
@@ -3277,7 +3277,7 @@ msgstr "호스트"
 #~ msgid "Hosts (optional)"
 #~ msgstr "호스트(선택 사항)"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hourglass"
 msgstr "모래시계"
 
@@ -3596,7 +3596,7 @@ msgstr "Bramble을 스크린샷, 화면 공유 및 Recall에서 제외합니다.
 #~ msgid "Kept in your vault, but hidden from the list and never offered for autofill."
 #~ msgstr "보관함에 보관되지만 목록에서 숨겨지고 자동 완성에 제공되지 않습니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Key"
 msgstr "키"
 
@@ -3720,7 +3720,7 @@ msgstr "키를 들어 올린 후 휴대폰에 다시 갖다 대세요"
 msgid "Light"
 msgstr "라이트"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Light bulb"
 msgstr "전구"
 
@@ -3782,11 +3782,11 @@ msgstr "연결은 창에서 계속됩니다."
 msgid "Linking didn't finish. Link again."
 msgstr "연결이 완료되지 않았습니다. 다시 연결하세요."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Lion"
 msgstr "Lion"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 #: packages/core/src/app/components/VaultFileCards.tsx
 msgid "Lock"
 msgstr "잠금"
@@ -3986,7 +3986,7 @@ msgstr "매월"
 msgid "Months run from 1 to 12."
 msgstr "월은 1부터 12까지입니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Moon"
 msgstr "달"
 
@@ -4022,7 +4022,7 @@ msgstr "{into}에 이동됨"
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
 msgstr "{browserName}의 항목과 파일을 {desktopName}(으)로 이동합니다. 정확히 일치하는 중복 항목은 건너뛰고 유사한 항목은 검토를 위해 보류됩니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Mushroom"
 msgstr "버섯"
 
@@ -4332,7 +4332,7 @@ msgstr "연결된 항목이 없습니다."
 msgid "Numbered list"
 msgstr "번호 매기기 목록"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "Octopus"
 
@@ -4640,11 +4640,11 @@ msgstr "페어링이 완료되지 않았습니다."
 #~ msgid "Pairing gives the new device your vault, so it has to be authorized with your master password. Turn one on in Security, then come back to add the device."
 #~ msgstr "페어링하면 새 기기에 보관함이 제공되므로 마스터 비밀번호로 승인해야 합니다. 보안에서 기능을 켠 다음 다시 돌아와 기기를 추가하세요."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Panda"
 msgstr "판다"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Paperclip"
 msgstr "종이 클립"
 
@@ -4764,11 +4764,11 @@ msgstr "경로 접두사(선택 사항)"
 msgid "Payment card"
 msgstr "결제 카드"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pencil"
 msgstr "연필"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Penguin"
 msgstr "펭귄"
 
@@ -4817,11 +4817,11 @@ msgstr "파일에 사용할 새 비밀번호를 선택하세요. 첨부 파일�
 #~ msgid "Pick a password for the exported file. It's separate from your master password, and it's the only way to open the file: we don't keep a copy. Your attachments go with it. Passkeys don't yet, so keep a .bramble backup for those."
 #~ msgstr "내보낸 파일에 사용할 비밀번호를 설정하세요. 이 비밀번호는 마스터 비밀번호와 별개이며 파일을 여는 유일한 방법입니다. 복사본은 보관하지 않습니다. 첨부 파일은 함께 내보내집니다. 패스키는 아직 함께 내보내지지 않으므로 패스키는 .bramble 백업으로 보관하세요."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pig"
 msgstr "돼지"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pin"
 msgstr "핀"
 
@@ -4833,7 +4833,7 @@ msgstr "PIN"
 msgid "PIN not used. Add this key again to use its PIN."
 msgstr "PIN이 사용되지 않았습니다. 이 키를 다시 추가하여 PIN을 사용하십시오."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "피자"
 
@@ -4935,7 +4935,7 @@ msgstr "QR 코드"
 msgid "Quick Access shortcut"
 msgstr "빠른 접근 단축키"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rabbit"
 msgstr "Rabbit"
 
@@ -5279,15 +5279,15 @@ msgstr "{0} 내보내기에서 발견한 내용을 검토하세요."
 #~ msgid "Risk accepted"
 #~ msgstr "위험 수락됨"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Robot"
 msgstr "로봇"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rocket"
 msgstr "로켓"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rooster"
 msgstr "수탉"
 
@@ -5344,7 +5344,7 @@ msgstr "러스트"
 msgid "Same password ({0})"
 msgstr "동일한 비밀번호 ({0})"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Santa"
 msgstr "산타"
 
@@ -5513,7 +5513,7 @@ msgstr "예약된 백업은 Bramble이 실행 중일 때만 실행됩니다."
 #~ msgid "Scheduled backups only run while Bramble is running. Start it at login and they happen on their own, from the menu bar, without you opening the app."
 #~ msgstr "예약 백업은 Bramble이 실행 중일 때만 실행됩니다. 로그인 시 시작하도록 설정하면 앱을 열지 않아도 메뉴 막대에서 자동으로 실행됩니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Scissors"
 msgstr "가위"
 
@@ -5906,7 +5906,7 @@ msgstr "스카이"
 msgid "Slate"
 msgstr "슬레이트"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "스마일리"
 
@@ -5943,7 +5943,7 @@ msgstr "소스 코드"
 msgid "Space"
 msgstr "공백"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "스패너"
 
@@ -6050,7 +6050,7 @@ msgstr "보안 질문이나 계좌 번호와 같은 추가 세부 정보를 저�
 msgid "Store sensitive text"
 msgstr "민감한 텍스트 저장"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Strawberry"
 msgstr "딸기"
 
@@ -6265,7 +6265,7 @@ msgstr "키를 탭하십시오…"
 msgid "Teal"
 msgstr "틸"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Telephone"
 msgstr "전화"
 
@@ -6932,7 +6932,7 @@ msgstr "이 보관함의 키가 데스크톱 앱에서 변경되었습니다. �
 msgid "Those passwords don't match."
 msgstr "비밀번호가 일치하지 않습니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Thumbs up"
 msgstr "엄지척"
 
@@ -7099,7 +7099,7 @@ msgstr "보안 키를 터치하십시오."
 msgid "Touch your security key again"
 msgstr "보안 키를 다시 터치하십시오."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Train"
 msgstr "기차"
 
@@ -7115,15 +7115,15 @@ msgstr "앱 간 전송에는 iOS 26이 필요합니다. 이 기기는 iOS {versi
 msgid "Transferring to another app isn't available here."
 msgstr "여기에서 다른 앱으로 전송할 수 없습니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Tree"
 msgstr "나무"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trophy"
 msgstr "트로피"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trumpet"
 msgstr "트럼펫"
 
@@ -7160,7 +7160,7 @@ msgstr "브라우저 내장 비밀번호 관리자를 끕니다"
 #~ msgid "Turns off the browser's own password manager"
 #~ msgstr "브라우저의 자체 비밀번호 관리자를 끕니다."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Turtle"
 msgstr "거북이"
 
@@ -7177,7 +7177,7 @@ msgstr "확인하려면 {0}을(를) 입력하십시오."
 msgid "Type the 16-digit code, or paste the full code"
 msgstr "16자리 코드를 입력하거나 전체 코드를 붙여넣으세요"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Umbrella"
 msgstr "우산"
 
@@ -7197,7 +7197,7 @@ msgstr "밑줄(_)"
 msgid "Undo"
 msgstr "실행 취소"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Unicorn"
 msgstr "유니콘"
 

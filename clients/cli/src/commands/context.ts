@@ -1,6 +1,8 @@
 // What every command gets, and what it gives back. See docs/cli.md, "Output".
 
 import type { StorageAdapter } from "@core/adapters/storage";
+import type { I18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { type VaultSession, WrongPasswordError } from "../session/session";
 import { findVault, readVaults, selectedVault } from "../session/vaults";
 import type { CliSync } from "../sync/host";
@@ -11,6 +13,8 @@ export interface Context {
 	session: VaultSession;
 	storage: StorageAdapter;
 	ui: Ui;
+	/** The command's messages, in its terminal's language. */
+	i18n: I18n;
 	/** `--vault`: the vault for this one command. */
 	vault?: string;
 	/** `--master-password` (or its stdin and environment forms), when given. */
@@ -56,9 +60,10 @@ export async function openVault(ctx: Context) {
 	}
 	const tries = ctx.password === undefined && ctx.ui.interactive ? TRIES : 1;
 	for (let i = 0; i < tries; i++) {
-		const password = await masterPassword(ctx, `Master password for ${vault.name}:`);
+		const vaultName = vault.name;
+		const password = await masterPassword(ctx, ctx.i18n._(msg`Master password for ${vaultName}:`));
 		if (await ctx.session.unlock(vault, password)) return vault;
-		if (i < tries - 1) await ctx.ui.say("Incorrect master password. Try again.");
+		if (i < tries - 1) await ctx.ui.say(ctx.i18n._(msg`Incorrect master password. Try again.`));
 	}
 	throw new WrongPasswordError();
 }

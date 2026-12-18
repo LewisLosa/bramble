@@ -1,7 +1,10 @@
 // The questions a command can ask while it runs, answered on the client's terminal (docs/cli.md,
 // "Processes"). Without a terminal each one fails, naming the flag that answers it instead.
 
+import type { I18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { invoke } from "./host";
+import { CliError } from "./i18n";
 
 /** One row of a picker: what it shows, and what choosing it answers. */
 export interface Choice {
@@ -18,6 +21,7 @@ export interface Ui {
 	select(prompt: string, choices: Choice[], flag: string): Promise<string>;
 	/** Typed without echo: the master password. */
 	secret(prompt: string, flag: string): Promise<string>;
+	/** A yes/no question, without its `[y/N]`: the terminal's language decides the letter. */
 	confirm(prompt: string, flag: string): Promise<boolean>;
 	text(prompt: string, flag: string): Promise<string>;
 	/** A line shown while the command goes on (progress, the pairing symbols). */
@@ -27,16 +31,38 @@ export interface Ui {
 	alive(): Promise<boolean>;
 }
 
-export class NeedsTerminal extends Error {
-	constructor(what: string, flag: string) {
-		super(`${what} needs a terminal to ask. Pass ${flag} instead.`);
+/** `what` is the question, already in the terminal's language. */
+export class NeedsTerminal extends CliError {
+	constructor(question: string, flag: string) {
+		super(msg`${question} needs a terminal to ask. Pass ${flag} instead.`);
 	}
 }
 
-export function terminalUi(interactive: boolean, pickers = false): Ui {
-	const ask = async (kind: "secret" | "confirm" | "text", prompt: string, flag: string) => {
+/** Lower case without accents, so "Si" answers as "sí" does. */
+const plain = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+/** "yes" in the terminal's language, its first letter as the short answer: [y/N], [j/N], [s/N]. */
+export function yesWords(i18n: I18n): { short: string; accepted: Set<string> } {
+	const yes = i18n._(
+		msg({
+			message: "yes",
+			comment:
+				"The answer to a yes/no question. Its first letter is the short answer, as y in [y/N].",
+		}),
+	);
+	const short = [...yes][0] ?? "y";
+	return { short, accepted: new Set(["y", "yes", plain(yes), plain(short)]) };
+}
+
+export function terminalUi(i18n: I18n, interactive: boolean, pickers = false): Ui {
+	const ask = async (
+		kind: "secret" | "confirm" | "text",
+		prompt: string,
+		flag: string,
+		shown = prompt,
+	) => {
 		if (!interactive) throw new NeedsTerminal(prompt.replace(/[:?]\s*$/, ""), flag);
-		return (await invoke<{ answer: string }>("ui_ask", { kind, prompt })).answer;
+		return (await invoke<{ answer: string }>("ui_ask", { kind, prompt: shown })).answer;
 	};
 	return {
 		interactive,
@@ -53,7 +79,10 @@ export function terminalUi(interactive: boolean, pickers = false): Ui {
 			).answer;
 		},
 		secret: (prompt, flag) => ask("secret", prompt, flag),
-		confirm: async (prompt, flag) => /^y(es)?$/i.test((await ask("confirm", prompt, flag)).trim()),
+		confirm: async (prompt, flag) => {
+			const { short, accepted } = yesWords(i18n);
+			return accepted.has(plain(await ask("confirm", prompt, flag, `${prompt} [${short}/N]`)));
+		},
 		text: (prompt, flag) => ask("text", prompt, flag),
 		say: async (line) => {
 			await invoke<null>("ui_say", { line });

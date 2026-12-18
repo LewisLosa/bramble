@@ -11,9 +11,9 @@ export function scriptedUi(
 	const asked: string[] = [];
 	const said: string[] = [];
 	const interactive = answers.length > 0;
-	const next = async (prompt: string, flag: string) => {
+	const next = async (prompt: string, flag: string, shown = prompt) => {
 		if (!interactive) throw new NeedsTerminal(prompt.replace(/[:?]\s*$/, ""), flag);
-		asked.push(prompt);
+		asked.push(shown);
 		const answer = answers.shift();
 		if (answer === undefined) throw new Error(`unscripted question: ${prompt}`);
 		return answer;
@@ -33,7 +33,8 @@ export function scriptedUi(
 		},
 		secret: next,
 		text: next,
-		confirm: async (prompt, flag) => /^y/i.test(await next(prompt, flag)),
+		// As an English terminal shows it (ui.ts, `terminalUi`).
+		confirm: async (prompt, flag) => /^y/i.test(await next(prompt, flag, `${prompt} [y/N]`)),
 		say: async (line) => {
 			said.push(line);
 		},

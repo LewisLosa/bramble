@@ -19,6 +19,9 @@ import {
 	syncKeyRecordKey,
 } from "@core/sync/sync-key-seal";
 import { syncKeyFor } from "@core/sync/sync-keys";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { CliError } from "../i18n";
 
 export interface CliSyncKeysDeps {
 	storage: StorageAdapter;
@@ -31,9 +34,9 @@ export interface CliSyncKeysDeps {
 	};
 }
 
-const UNREADABLE: Record<SyncKeyKind, string> = {
-	device: "this device's sync key can't be read",
-	signing: "this device's signing key can't be read",
+const UNREADABLE: Record<SyncKeyKind, MessageDescriptor> = {
+	device: msg`this device's sync key can't be read`,
+	signing: msg`this device's signing key can't be read`,
 };
 
 export type CliSyncKeys = ReturnType<typeof createCliSyncKeys>;
@@ -87,9 +90,9 @@ export function createCliSyncKeys(deps: CliSyncKeysDeps) {
 			const vek = await vekFor(vaultId);
 			if (stored?.sealed) {
 				if (kept?.publicKey === stored.sealed.publicKey) return kept;
-				if (!vek) throw new Error("The vault is locked.");
+				if (!vek) throw new CliError(msg`The vault is locked.`);
 				const secret = await openSyncKeyRecord(vek, kind, vaultId, stored.sealed);
-				if (secret === null) throw new Error(UNREADABLE[kind]);
+				if (secret === null) throw new CliError(UNREADABLE[kind]);
 				return { publicKey: stored.sealed.publicKey, secret };
 			}
 			const key = stored?.plain ?? kept;
@@ -101,7 +104,7 @@ export function createCliSyncKeys(deps: CliSyncKeysDeps) {
 				return key;
 			}
 			if (await storage.getMeta(syncKeyFor("sync.group", vaultId))) {
-				throw new Error(UNREADABLE[kind]);
+				throw new CliError(UNREADABLE[kind]);
 			}
 			const made = await make(kind);
 			if (vek) await write(kind, vaultId, made, vek);

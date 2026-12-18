@@ -10,14 +10,16 @@ import babel from "vite-plugin-babel";
 // while leaving the JSX for oxc. Plugins are passed by reference so they resolve
 // from the repo root regardless of the consuming package. Shared by both platform
 // vite configs and core's vitest config.
-export function linguiMacroPlugin() {
+//
+// `include` is .tsx only by default, deliberately. A macro in a plain .ts would need this transform
+// wherever that module is imported, including test configs that carry no Babel (the extension's),
+// and it fails at runtime with a missing babel-plugin-macros rather than at build time. Keep message
+// descriptors in .tsx modules; see @core/sync/sas-emoji for a table split that way. The CLI widens it
+// to its own .ts files, which only its bundle and its tests import, both through this transform.
+export function linguiMacroPlugin({ include = /\.tsx$/ } = {}) {
 	return babel({
 		enforce: "pre",
-		// .tsx only, deliberately. A macro in a plain .ts would need this transform wherever that
-		// module is imported, including test configs that carry no Babel (the extension's), and it
-		// fails at runtime with a missing babel-plugin-macros rather than at build time. Keep
-		// message descriptors in .tsx modules; see @core/sync/sas-emoji for a table split that way.
-		include: /\.tsx$/,
+		include,
 		exclude: /node_modules/,
 		babelConfig: {
 			babelrc: false,

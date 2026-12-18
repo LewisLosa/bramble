@@ -371,6 +371,7 @@ async fn serve_connection(
         "vault": request.vault,
         "password": request.password,
         "pickers": request.pickers,
+        "locale": request.locale,
     }))
     .to_string();
     let outcome = engine.call("__brambleHandle", &call).await;

@@ -18,8 +18,13 @@ export function noImages(): Plugin {
 
 export const alias = { "@core": resolve(import.meta.dirname, "../../packages/core/src") };
 
+/** Core's .tsx, as everywhere, and the CLI's own .ts: its messages are Lingui `msg` descriptors. */
+export const lingui = linguiMacroPlugin({
+	include: /(\.tsx|[\\/]clients[\\/]cli[\\/]src[\\/].*\.ts)$/,
+});
+
 export default defineConfig({
-	plugins: [linguiMacroPlugin(), noImages()],
+	plugins: [lingui, noImages()],
 	resolve: { alias },
 	define: { "process.env.NODE_ENV": JSON.stringify("production") },
 	build: {

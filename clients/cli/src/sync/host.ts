@@ -10,7 +10,9 @@ import { createRosterHost } from "@core/sync/host/roster-host";
 import { createSyncEnrollment, type EnrollmentShell } from "@core/sync/sync-enrollment";
 import { syncKeyFor } from "@core/sync/sync-keys";
 import { makeVaultScopedStorage } from "@core/vault/scoped-storage";
+import { msg } from "@lingui/core/macro";
 import { cliCrypto } from "../adapters/crypto";
+import { CliError } from "../i18n";
 import { type VaultSession, WrongPasswordError } from "../session/session";
 import type { VaultSummary } from "../session/vaults";
 import { cliSyncCrypto } from "../sync-crypto";
@@ -50,7 +52,7 @@ export function createCliSync(deps: { storage: StorageAdapter; session: VaultSes
 		crypto: cliCrypto,
 		syncCrypto: () => cliSyncCrypto,
 		deviceKeypair: (vaultId) => {
-			if (!vaultId) throw new Error("No vault to pair.");
+			if (!vaultId) throw new CliError(msg`No vault to pair.`);
 			return keys.deviceKeypair(vaultId);
 		},
 		syncAdmissionSign: (password, saltB64, canonical) =>

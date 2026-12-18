@@ -85,7 +85,7 @@ describe("the emoji alphabet", () => {
 		// The names live with the UI, so this is the guard against the two drifting apart: an
 		// unnamed symbol renders as a bare glyph with nothing to say out loud, and a shared name
 		// makes two symbols indistinguishable when spoken.
-		const { sasEmojiNames } = await import("../app/components/SasDisplay");
+		const { SAS_EMOJI_NAMES: sasEmojiNames } = await import("../app/components/sas-emoji-names");
 		for (const char of SAS_EMOJI) expect(sasEmojiNames[char], char).toBeDefined();
 		expect(Object.keys(sasEmojiNames)).toHaveLength(SAS_EMOJI.length);
 		const names = SAS_EMOJI.map((c) => sasEmojiNames[c]?.message);

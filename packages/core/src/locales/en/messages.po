@@ -966,7 +966,7 @@ msgstr "Addy needs a domain before it can create an alias."
 msgid "Advanced"
 msgstr "Advanced"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "Aeroplane"
 
@@ -1080,7 +1080,7 @@ msgstr "An endpoint that returns your own ICE servers as JSON. Defaults to the r
 msgid "An entry these attachments go on was deleted on another device, so nothing was imported. Choose the file again."
 msgstr "An entry these attachments go on was deleted on another device, so nothing was imported. Choose the file again."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Anchor"
 msgstr "Anchor"
 
@@ -1108,7 +1108,7 @@ msgstr "API key (leave blank to keep the saved one)"
 msgid "Appearance"
 msgstr "Appearance"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Apple"
 msgstr "Apple"
 
@@ -1358,11 +1358,11 @@ msgstr "Backups"
 msgid "Backups to keep"
 msgstr "Backups to keep"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Ball"
 msgstr "Ball"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Banana"
 msgstr "Banana"
 
@@ -1370,7 +1370,7 @@ msgstr "Banana"
 #~ msgid "Before you continue, three things change and none of them can be undone:"
 #~ msgstr "Before you continue, three things change and none of them can be undone:"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bell"
 msgstr "Bell"
 
@@ -1378,7 +1378,7 @@ msgstr "Bell"
 msgid "Berry"
 msgstr "Berry"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Bicycle"
 msgstr "Bicycle"
 
@@ -1411,7 +1411,7 @@ msgstr "Block screenshots"
 msgid "Bold"
 msgstr "Bold"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Book"
 msgstr "Book"
 
@@ -1598,7 +1598,7 @@ msgstr "Built-in icons"
 msgid "Bulleted list"
 msgstr "Bulleted list"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Butterfly"
 msgstr "Butterfly"
 
@@ -1606,11 +1606,11 @@ msgstr "Butterfly"
 #~ msgid "Buy more time"
 #~ msgstr "Buy more time"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cactus"
 msgstr "Cactus"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "Cake"
 
@@ -1684,7 +1684,7 @@ msgstr "Cardholder name"
 #~ msgid "Cards"
 #~ msgstr "Cards"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cat"
 msgstr "Cat"
 
@@ -1878,7 +1878,7 @@ msgstr "Clear search"
 msgid "Clipboard auto-clear"
 msgstr "Clipboard auto-clear"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Clock"
 msgstr "Clock"
 
@@ -1894,7 +1894,7 @@ msgstr "Close"
 msgid "Close import"
 msgstr "Close import"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cloud"
 msgstr "Cloud"
 
@@ -2265,7 +2265,7 @@ msgstr "Copying into the desktop's vault…"
 msgid "Copying your desktop app's vault…"
 msgstr "Copying your desktop app's vault…"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Corn"
 msgstr "Corn"
 
@@ -2680,7 +2680,7 @@ msgstr "Dismiss"
 msgid "Doesn't renew"
 msgstr "Doesn't renew"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Dog"
 msgstr "Dog"
 
@@ -2810,7 +2810,7 @@ msgstr "Edit {modeLabel}"
 msgid "Edit entry"
 msgstr "Edit entry"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Elephant"
 msgstr "Elephant"
 
@@ -3199,7 +3199,7 @@ msgstr "Fingerprint"
 msgid "Fingerprint not recognised. Try again."
 msgstr "Fingerprint not recognised. Try again."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fire"
 msgstr "Fire"
 
@@ -3207,19 +3207,19 @@ msgstr "Fire"
 msgid "First name"
 msgstr "First name"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Fish"
 msgstr "Fish"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flag"
 msgstr "Flag"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Flower"
 msgstr "Flower"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Folder"
 msgstr "Folder"
 
@@ -3297,15 +3297,15 @@ msgstr "Get one"
 #~ msgid "Getting on with Bramble?"
 #~ msgstr "Getting on with Bramble?"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Gift"
 msgstr "Gift"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Glasses"
 msgstr "Glasses"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Globe"
 msgstr "Globe"
 
@@ -3317,11 +3317,11 @@ msgstr "Go back"
 msgid "Go to vault"
 msgstr "Go to vault"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Guitar"
 msgstr "Guitar"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hammer"
 msgstr "Hammer"
 
@@ -3333,7 +3333,7 @@ msgstr "Hammer"
 #~ msgid "Hand your logins, codes and passkeys straight to another password app on this device. Nothing is written to a file."
 #~ msgstr "Hand your logins, codes and passkeys straight to another password app on this device. Nothing is written to a file."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hat"
 msgstr "Hat"
 
@@ -3345,11 +3345,11 @@ msgstr "Hat"
 msgid "Heading"
 msgstr "Heading"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Headphones"
 msgstr "Headphones"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Heart"
 msgstr "Heart"
 
@@ -3437,7 +3437,7 @@ msgstr "Holds a passkey"
 msgid "Honey"
 msgstr "Honey"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Horse"
 msgstr "Horse"
 
@@ -3457,7 +3457,7 @@ msgstr "Hosts"
 #~ msgid "Hosts (optional)"
 #~ msgstr "Hosts (optional)"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Hourglass"
 msgstr "Hourglass"
 
@@ -3809,7 +3809,7 @@ msgstr "Keeps Bramble out of screenshots, screen sharing and Recall."
 #~ msgid "Kept in your vault, but hidden from the list and never offered for autofill."
 #~ msgstr "Kept in your vault, but hidden from the list and never offered for autofill."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Key"
 msgstr "Key"
 
@@ -3941,7 +3941,7 @@ msgstr "Lift your key, then hold it to the phone again"
 msgid "Light"
 msgstr "Light"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Light bulb"
 msgstr "Light bulb"
 
@@ -4015,11 +4015,11 @@ msgstr "Linking continues in a window."
 msgid "Linking didn't finish. Link again."
 msgstr "Linking didn't finish. Link again."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Lion"
 msgstr "Lion"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 #: packages/core/src/app/components/VaultFileCards.tsx
 msgid "Lock"
 msgstr "Lock"
@@ -4227,7 +4227,7 @@ msgstr "Monthly"
 msgid "Months run from 1 to 12."
 msgstr "Months run from 1 to 12."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Moon"
 msgstr "Moon"
 
@@ -4263,7 +4263,7 @@ msgstr "Moved to {into}"
 msgid "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
 msgstr "Moves {browserName}'s entries and files into {desktopName}. Exact duplicates are skipped; near-duplicates are held for you to review."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Mushroom"
 msgstr "Mushroom"
 
@@ -4605,7 +4605,7 @@ msgstr "Numbered list"
 #~ msgid "Numbers match, approve"
 #~ msgstr "Numbers match, approve"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "Octopus"
 
@@ -4933,11 +4933,11 @@ msgstr "Pairing didn't complete."
 #~ msgid "Pairing gives the new device your vault, so it has to be authorized with your master password. Turn one on in Security, then come back to add the device."
 #~ msgstr "Pairing gives the new device your vault, so it has to be authorized with your master password. Turn one on in Security, then come back to add the device."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Panda"
 msgstr "Panda"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Paperclip"
 msgstr "Paperclip"
 
@@ -5061,11 +5061,11 @@ msgstr "Path prefix (optional)"
 msgid "Payment card"
 msgstr "Payment card"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pencil"
 msgstr "Pencil"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Penguin"
 msgstr "Penguin"
 
@@ -5118,11 +5118,11 @@ msgstr "Pick a new password for the file. Attachments and passkeys are included.
 #~ msgid "Pick a password for the exported file. It's separate from your master password, and it's the only way to open the file: we don't keep a copy. Your attachments go with it. Passkeys don't yet, so keep a .bramble backup for those."
 #~ msgstr "Pick a password for the exported file. It's separate from your master password, and it's the only way to open the file: we don't keep a copy. Your attachments go with it. Passkeys don't yet, so keep a .bramble backup for those."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pig"
 msgstr "Pig"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pin"
 msgstr "Pin"
 
@@ -5134,7 +5134,7 @@ msgstr "PIN"
 msgid "PIN not used. Add this key again to use its PIN."
 msgstr "PIN not used. Add this key again to use its PIN."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "Pizza"
 
@@ -5236,7 +5236,7 @@ msgstr "QR code"
 msgid "Quick Access shortcut"
 msgstr "Quick Access shortcut"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rabbit"
 msgstr "Rabbit"
 
@@ -5596,15 +5596,15 @@ msgstr "Review what we found in your {0} export"
 #~ msgid "Risk accepted"
 #~ msgstr "Risk accepted"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Robot"
 msgstr "Robot"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rocket"
 msgstr "Rocket"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Rooster"
 msgstr "Rooster"
 
@@ -5665,7 +5665,7 @@ msgstr "Rust"
 msgid "Same password ({0})"
 msgstr "Same password ({0})"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Santa"
 msgstr "Santa"
 
@@ -5834,7 +5834,7 @@ msgstr "Scheduled backups only run while Bramble is running."
 #~ msgid "Scheduled backups only run while Bramble is running. Start it at login and they happen on their own, from the menu bar, without you opening the app."
 #~ msgstr "Scheduled backups only run while Bramble is running. Start it at login and they happen on their own, from the menu bar, without you opening the app."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Scissors"
 msgstr "Scissors"
 
@@ -6243,7 +6243,7 @@ msgstr "Sky"
 msgid "Slate"
 msgstr "Slate"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "Smiley"
 
@@ -6280,7 +6280,7 @@ msgstr "Source code"
 msgid "Space"
 msgstr "Space"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "Spanner"
 
@@ -6387,7 +6387,7 @@ msgstr "Store extra details, like security questions or account numbers."
 msgid "Store sensitive text"
 msgstr "Store sensitive text"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Strawberry"
 msgstr "Strawberry"
 
@@ -6606,7 +6606,7 @@ msgstr "Tap your key…"
 msgid "Teal"
 msgstr "Teal"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Telephone"
 msgstr "Telephone"
 
@@ -7346,7 +7346,7 @@ msgstr "This vault's key was changed in the desktop app. What changed here comes
 msgid "Those passwords don't match."
 msgstr "Those passwords don't match."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Thumbs up"
 msgstr "Thumbs up"
 
@@ -7525,7 +7525,7 @@ msgstr "Touch your security key"
 msgid "Touch your security key again"
 msgstr "Touch your security key again"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Train"
 msgstr "Train"
 
@@ -7541,15 +7541,15 @@ msgstr "Transferring between apps needs iOS 26. This device is on iOS {version}.
 msgid "Transferring to another app isn't available here."
 msgstr "Transferring to another app isn't available here."
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Tree"
 msgstr "Tree"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trophy"
 msgstr "Trophy"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Trumpet"
 msgstr "Trumpet"
 
@@ -7586,7 +7586,7 @@ msgstr "Turns off the browser's built-in password manager"
 #~ msgid "Turns off the browser's own password manager"
 #~ msgstr "Turns off the browser's own password manager"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Turtle"
 msgstr "Turtle"
 
@@ -7603,7 +7603,7 @@ msgstr "Type {0} to confirm"
 msgid "Type the 16-digit code, or paste the full code"
 msgstr "Type the 16-digit code, or paste the full code"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Umbrella"
 msgstr "Umbrella"
 
@@ -7623,7 +7623,7 @@ msgstr "Underscore (_)"
 msgid "Undo"
 msgstr "Undo"
 
-#: packages/core/src/app/components/SasDisplay.tsx
+#: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Unicorn"
 msgstr "Unicorn"
 

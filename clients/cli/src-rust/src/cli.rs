@@ -10,7 +10,9 @@ use clap::{
 use serde_json::{json, Value};
 
 use crate::{
+    en,
     header::{self, Palette},
+    i18n::{tr, tr_with},
     protocol::Request,
 };
 
@@ -61,19 +63,19 @@ pub struct Cli {
 /// The commands as `--help` groups them and the command menu lists them, in that order.
 pub const GROUPS: &[(&str, &[&str])] = &[
     (
-        "Entries",
+        en!("Entries"),
         &[
             "get", "totp", "search", "list", "add", "edit", "rm", "generate",
         ],
     ),
     (
-        "Vaults",
+        en!("Vaults"),
         &[
             "vaults", "unlock", "lock", "status", "select", "init", "vault", "import", "export",
         ],
     ),
-    ("Sync", &["pair", "sync", "devices"]),
-    ("Setup", &["config", "completions"]),
+    (en!("Sync"), &["pair", "sync", "devices"]),
+    (en!("Setup"), &["config", "completions"]),
 ];
 
 /// Old rose for headings, bold names, as `vp` styles its help; plain where colour is off.
@@ -97,11 +99,12 @@ fn styles(palette: Palette) -> Styles {
 fn help_template(command: &clap::Command, styles: &Styles, palette: Palette) -> String {
     let (h, name) = (styles.get_header(), styles.get_literal());
     let mut out = format!(
-        "{}\n\n{{usage-heading}} {{usage}}\n\n",
-        header::banner(palette)
+        "{}\n\n{} {{usage}}\n\n",
+        header::banner(palette),
+        heading(styles, en!("Usage:"))
     );
     for (title, names) in GROUPS {
-        out += &format!("{h}{title}:{h:#}\n");
+        out += &format!("{h}{}:{h:#}\n", tr(title));
         let rows: Vec<(String, String)> = names
             .iter()
             .map(|n| {
@@ -122,20 +125,129 @@ fn help_template(command: &clap::Command, styles: &Styles, palette: Palette) -> 
         }
         out += "\n";
     }
-    out += &format!(
-        "Run {name}bramble{name:#} on its own in a terminal to pick a command.\n\
-         Run {name}bramble <COMMAND> --help{name:#} for a command's options.\n\n"
+    let literal = |text: &str| format!("{name}{text}{name:#}");
+    out += &tr_with(
+        "Run {bramble} on its own in a terminal to pick a command.",
+        &[("bramble", &literal("bramble"))],
     );
-    out + &format!("{h}Options:{h:#}\n{{options}}{{after-help}}")
+    out += "\n";
+    out += &tr_with(
+        "Run {help} for a command's options.",
+        &[("help", &literal("bramble <COMMAND> --help"))],
+    );
+    out += "\n\n";
+    out + &format!(
+        "{}\n{{options}}{{after-help}}",
+        heading(styles, en!("Options:"))
+    )
+}
+
+/// A heading in `--help`, in the terminal's language, styled as clap styles its own.
+fn heading(styles: &Styles, english: &str) -> String {
+    let h = styles.get_header();
+    format!("{h}{}{h:#}", tr(english))
+}
+
+/// A command's own `--help`, laid out as clap lays it out, with the headings translated: clap's
+/// own ("Usage:", "Options:") are English only.
+fn command_template(command: &clap::Command, styles: &Styles) -> String {
+    let mut out = format!(
+        "{{before-help}}{{about-with-newline}}\n{} {{usage}}\n\n",
+        heading(styles, en!("Usage:"))
+    );
+    if command.get_subcommands().any(|c| !c.is_hide_set()) {
+        out += &format!("{}\n{{subcommands}}\n\n", heading(styles, en!("Commands:")));
+    }
+    if command.get_positionals().any(|a| !a.is_hide_set()) {
+        out += &format!(
+            "{}\n{{positionals}}\n\n",
+            heading(styles, en!("Arguments:"))
+        );
+    }
+    // Every command has --help, so this section is never empty.
+    out + &format!(
+        "{}\n{{options}}{{after-help}}",
+        heading(styles, en!("Options:"))
+    )
+}
+
+/// Each command's and argument's help in the terminal's language: the doc comments are the English,
+/// and the key (src/i18n.rs). Before clap builds the command, so a global flag's copies in every
+/// subcommand carry its translation.
+fn localized(mut command: clap::Command, styles: &Styles, root: bool) -> clap::Command {
+    if let Some(about) = command.get_about().map(|a| a.to_string()) {
+        command = command.about(tr(&about).to_owned());
+    }
+    // `mut_arg` moves an argument to the end, and a positional's place is its index: pinned to
+    // where it was, or `add login GitHub` would read GitHub as the type.
+    let positions: Vec<String> = command
+        .get_positionals()
+        .map(|a| a.get_id().to_string())
+        .collect();
+    for (at, id) in positions.iter().enumerate() {
+        command = command.mut_arg(id, |a| a.index(at + 1));
+    }
+    let helps: Vec<(String, String)> = command
+        .get_arguments()
+        .filter_map(|a| Some((a.get_id().to_string(), a.get_help()?.to_string())))
+        .collect();
+    for (id, help) in helps {
+        let help = tr(&help).to_owned();
+        command = command.mut_arg(id, |a| a.help(help));
+    }
+    if !root {
+        let template = command_template(&command, styles);
+        command = command.help_template(template);
+    }
+    let names: Vec<String> = command
+        .get_subcommands()
+        .map(|c| c.get_name().to_owned())
+        .collect();
+    for name in names {
+        command = command.mut_subcommand(name, |sub| localized(sub, styles, false));
+    }
+    command
+}
+
+/// clap's own `--help` and `--version`, which exist once it has built the command, their text
+/// in the terminal's language ("Print help", and its two forms where a command has a long help).
+fn localized_flags(mut command: clap::Command) -> clap::Command {
+    for id in ["help", "version"] {
+        let Some(flag) = command.get_arguments().find(|a| a.get_id() == id) else {
+            continue;
+        };
+        let help = flag.get_help().map(|h| tr(&h.to_string()).to_owned());
+        let long = flag.get_long_help().map(|h| tr(&h.to_string()).to_owned());
+        command = command.mut_arg(id, |a| {
+            let a = match help {
+                Some(help) => a.help(help),
+                None => a,
+            };
+            match long {
+                Some(long) => a.long_help(long),
+                None => a,
+            }
+        });
+    }
+    let names: Vec<String> = command
+        .get_subcommands()
+        .map(|c| c.get_name().to_owned())
+        .collect();
+    for name in names {
+        command = command.mut_subcommand(name, localized_flags);
+    }
+    command
 }
 
 /// The command line as clap reads it, with the styles and the help this terminal gets.
 pub fn command() -> clap::Command {
     let palette = header::palette();
     let styles = styles(palette);
-    let base = Cli::command().styles(styles.clone());
+    let base = localized(Cli::command(), &styles, true).styles(styles.clone());
     let template = help_template(&base, &styles, palette);
-    base.help_template(template)
+    let mut built = base.help_template(template);
+    built.build();
+    localized_flags(built)
 }
 
 pub fn parse_from<I, T>(args: I) -> Result<Cli, clap::Error>
@@ -437,14 +549,14 @@ pub enum ImportFrom {
     Roboform,
     Msecure,
     Aliasvault,
-    /// A KeePass database (.kdbx)
+    #[value(help = tr("A KeePass database (.kdbx)").to_owned())]
     Keepass,
-    /// KeePass's XML export
+    #[value(help = tr("KeePass's XML export").to_owned())]
     KeepassXml,
     Apple,
     Google,
     Firefox,
-    /// A Bramble export or backup (.bramble)
+    #[value(help = tr("A Bramble export or backup (.bramble)").to_owned())]
     Bramble,
 }
 
@@ -657,9 +769,9 @@ pub fn request(command: Command) -> Result<(String, Value, Files), String> {
                 [at, relay] if at == "@" => Some(relay.clone()),
                 [one] if one.starts_with('@') && one.len() > 1 => Some(one[1..].to_string()),
                 _ => {
-                    return Err(format!(
-                        "\"{}\" isn't \"@ relay\" after the code",
-                        at.join(" ")
+                    return Err(tr_with(
+                        "\"{given}\" isn't \"@ relay\" after the code",
+                        &[("given", &at.join(" "))],
                     ))
                 }
             };
@@ -746,16 +858,16 @@ pub fn with_file(
     ask: impl FnOnce(&str) -> Result<String, String>,
 ) -> Result<Command, String> {
     let (prompt, usage) = match &command {
-        Command::Import(a) if a.file.is_none() => ("File to import:", "bramble import <file>"),
-        Command::Export(a) if a.file.is_none() => ("Save to:", "bramble export <file>"),
+        Command::Import(a) if a.file.is_none() => (tr("File to import:"), "bramble import <file>"),
+        Command::Export(a) if a.file.is_none() => (tr("Save to:"), "bramble export <file>"),
         _ => return Ok(command),
     };
     if !pickers {
-        return Err(format!("Name the file: `{usage}`."));
+        return Err(tr_with("Name the file: `{usage}`.", &[("usage", usage)]));
     }
     let path = typed_path(&ask(prompt)?);
     if path.as_os_str().is_empty() {
-        return Err("No file was named.".into());
+        return Err(tr("No file was named.").into());
     }
     Ok(match command {
         Command::Import(mut a) => {
@@ -777,7 +889,9 @@ pub fn completions(
 ) -> Result<(), String> {
     let shell = shell
         .or_else(clap_complete::Shell::from_env)
-        .ok_or("Name a shell: `bramble completions <bash|zsh|fish|powershell|elvish>`.")?;
+        .ok_or_else(|| {
+            tr("Name a shell: `bramble completions <bash|zsh|fish|powershell|elvish>`.").to_owned()
+        })?;
     // Into memory first: clap_complete panics on a failed write, as when `| head` stops reading.
     let mut script = Vec::new();
     clap_complete::generate(shell, &mut shown(command()), "bramble", &mut script);
@@ -795,10 +909,13 @@ fn shown(full: clap::Command) -> clap::Command {
         .filter(|c| !c.is_hide_set())
         .cloned()
         .collect();
+    // Built, so its --help and --version (translated) are among them: none of clap's own besides.
     let args: Vec<clap::Arg> = full.get_arguments().cloned().collect();
     clap::Command::new("bramble")
         .version(env!("CARGO_PKG_VERSION"))
-        .about(header::TAGLINE)
+        .about(tr(header::TAGLINE).to_owned())
+        .disable_help_flag(true)
+        .disable_version_flag(true)
         .args(args)
         .subcommands(subcommands)
 }
@@ -837,6 +954,7 @@ pub fn to_request(
         // As `vp` does: a picker only for a person at a terminal, never for `--json`.
         pickers: interactive && !json,
         program: crate::protocol::program_id(),
+        locale: crate::i18n::request_tag(json),
     })
 }
 
