@@ -106,6 +106,9 @@ pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
     if let Some(name) = command.strip_prefix("fs_") {
         return fs::dispatch(host, name, args, bytes);
     }
+    if let Some(name) = command.strip_prefix("net_") {
+        return crate::net::http::dispatch(name, args, bytes).await;
+    }
     if let Some(name) = command.strip_prefix("ui_") {
         return ui::dispatch(host, name, args).await;
     }

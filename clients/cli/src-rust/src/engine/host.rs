@@ -254,6 +254,104 @@ pub fn install<'js>(ctx: &Ctx<'js>, host: Rc<Host>, log: Rc<dyn Log>) -> Result<
         Function::new(ctx.clone(), move |id: u32| t.cancel(id))?,
     )?;
 
+    let sockets = Rc::new(crate::net::ws::Sockets::default());
+    let ws = sockets.clone();
+    o.set(
+        "wsOpen",
+        Function::new(
+            ctx.clone(),
+            Async(move |ctx: Ctx<'js>, url: String| {
+                let ws = ws.clone();
+                async move {
+                    ws.open(&url)
+                        .await
+                        .map_err(|e| Exception::throw_message(&ctx, &e))
+                }
+            }),
+        )?,
+    )?;
+    let ws = sockets.clone();
+    o.set(
+        "wsNext",
+        Function::new(
+            ctx.clone(),
+            Async(move |ctx: Ctx<'js>, id: u32| {
+                let ws = ws.clone();
+                async move {
+                    use crate::net::ws::Event;
+                    let event = ws
+                        .next(id)
+                        .await
+                        .map_err(|e| Exception::throw_message(&ctx, &e))?;
+                    let out = Object::new(ctx.clone())?;
+                    match event {
+                        Event::Text(text) => {
+                            out.set("type", "text")?;
+                            out.set("data", text)?;
+                        }
+                        Event::Binary(bytes) => {
+                            out.set("type", "binary")?;
+                            out.set("data", u8array(&ctx, bytes)?)?;
+                        }
+                        Event::Close {
+                            code,
+                            reason,
+                            clean,
+                        } => {
+                            out.set("type", "close")?;
+                            out.set("code", code)?;
+                            out.set("reason", reason)?;
+                            out.set("clean", clean)?;
+                        }
+                    }
+                    Ok::<_, rquickjs::Error>(out)
+                }
+            }),
+        )?,
+    )?;
+    let ws = sockets.clone();
+    o.set(
+        "wsSend",
+        Function::new(
+            ctx.clone(),
+            Async(move |ctx: Ctx<'js>, id: u32, data: Value<'js>| {
+                use tokio_tungstenite::tungstenite::Message;
+                let ws = ws.clone();
+                let message = if let Some(text) = data.as_string() {
+                    text.to_string().map(|t| Message::Text(t.into()))
+                } else {
+                    TypedArray::<u8>::from_value(data)
+                        .and_then(|b| bytes_of(&b))
+                        .map(|b| Message::Binary(b.into()))
+                };
+                async move {
+                    ws.send(id, message?)
+                        .await
+                        .map_err(|e| Exception::throw_message(&ctx, &e))
+                }
+            }),
+        )?,
+    )?;
+    let ws = sockets.clone();
+    o.set(
+        "wsClose",
+        Function::new(
+            ctx.clone(),
+            Async(
+                move |ctx: Ctx<'js>, id: u32, code: Opt<Value<'js>>, reason: Opt<Value<'js>>| {
+                    let ws = ws.clone();
+                    let code = present::<u16>(&ctx, code);
+                    let reason = present::<String>(&ctx, reason);
+                    async move {
+                        ws.close(id, code?, reason?.unwrap_or_default())
+                            .await
+                            .map_err(|e| Exception::throw_message(&ctx, &e))
+                    }
+                },
+            ),
+        )?,
+    )?;
+
     o.set(
         "invoke",
         Function::new(

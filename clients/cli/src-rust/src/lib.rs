@@ -8,6 +8,7 @@ pub mod client;
 pub mod commands;
 pub mod engine;
 pub mod header;
+pub mod net;
 pub mod paths;
 pub mod protocol;
 pub mod web;

@@ -365,6 +365,16 @@ the other's half-written temp file into place.
 
 - Relay transport only: without `RTCPeerConnection`, `sync/transport/mesh.ts` already falls back
   to forwarding through the relay, as Firefox does. Proven in a test between two processes.
+- The network (built): the web layer's `WebSocket` (`src/web/websocket.ts`) is the browser's
+  class over four host calls, `wsOpen`, `wsNext`, `wsSend`, `wsClose`, which `src-rust/src/net/ws.rs`
+  serves with tokio-tungstenite: one reader task per socket queuing events in order, a 16 MiB
+  message cap, at most 16 sockets. `core`'s mesh opens it with `new WebSocket(url)` unchanged. The
+  mailbox's `HttpTransport` (`src/adapters/http.ts`) is the `net_send` command over reqwest,
+  mirroring the desktop's: no cookies, no redirects, replies capped at 32 MiB, http and https only.
+  TLS for both is rustls on aws-lc-rs (which prefers post-quantum key exchange) with the operating
+  system's certificate checks (rustls-platform-verifier), as the desktop's reqwest has it. WebRTC
+  isn't offered, so ICE is never fetched and `fetch` isn't needed. Tested inside the engine against
+  the repo's Node relay (`tests/network.rs`), and the class in Node (`websocket.test.ts`).
 - The mailbox (store and forward over HTTP) for devices that are rarely online together.
 - Pairing: the CLI joins an existing group with the short code another device shows, or shows one.
 - Before this, the code each app keeps for its sync host moves into core: `useSyncEnrollment`
@@ -531,7 +541,8 @@ Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url,
 crossterm (the interactive mode), clap_complete (shell completions, from clap's maintainers), and
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
-desktop). TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
+desktop), with rustls, rustls-platform-verifier and futures-util named directly at the versions
+those already bring. TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
 in the lockfile through vitest.
 
 ## Phases

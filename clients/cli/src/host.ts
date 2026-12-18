@@ -46,7 +46,18 @@ export interface Host {
 	cancelSleep(id: number): void;
 	/** A string reply is JSON; bytes come back as they are. */
 	invoke(command: string, argsJson: string, bytes?: Uint8Array): Promise<string | Uint8Array>;
+	/** Resolves with the socket's id once open; rejects when it can't connect. */
+	wsOpen(url: string): Promise<number>;
+	/** The socket's next event; after a close, the socket is gone. */
+	wsNext(id: number): Promise<WsEvent>;
+	wsSend(id: number, data: string | Uint8Array): Promise<void>;
+	wsClose(id: number, code?: number, reason?: string): Promise<void>;
 }
+
+export type WsEvent =
+	| { type: "text"; data: string }
+	| { type: "binary"; data: Uint8Array }
+	| { type: "close"; code: number; reason: string; clean: boolean };
 
 let override: Host | undefined;
 

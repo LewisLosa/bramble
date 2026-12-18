@@ -8,6 +8,7 @@ import { CliTextDecoder, CliTextEncoder } from "./encoding";
 import { CliAbortController, CliAbortSignal, CliEvent, CliEventTarget } from "./events";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "./timers";
 import { CliURL, CliURLSearchParams } from "./url";
+import { CliCloseEvent, CliMessageEvent, CliWebSocket } from "./websocket";
 
 const web: Record<string, unknown> = {
 	console: cliConsole,
@@ -20,6 +21,9 @@ const web: Record<string, unknown> = {
 	EventTarget: CliEventTarget,
 	AbortController: CliAbortController,
 	AbortSignal: CliAbortSignal,
+	WebSocket: CliWebSocket,
+	MessageEvent: CliMessageEvent,
+	CloseEvent: CliCloseEvent,
 	setTimeout,
 	clearTimeout,
 	setInterval,

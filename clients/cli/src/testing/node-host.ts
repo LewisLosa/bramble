@@ -12,7 +12,7 @@ import {
 	randomBytes,
 	timingSafeEqual,
 } from "node:crypto";
-import { type Host, setHost, type UrlParts } from "../host";
+import { type Host, setHost, type UrlParts, type WsEvent } from "../host";
 
 const HASHES: Record<string, string> = {
 	"SHA-256": "sha256",
@@ -62,6 +62,25 @@ function gcm(key: Uint8Array, iv: Uint8Array): CipherGCMTypes {
 }
 
 const sleeps = new Map<number, () => void>();
+
+/** Node's own WebSocket client stands in for the agent's: events queued in order, as Rust does. */
+interface NodeSocket {
+	socket: WebSocket;
+	events: WsEvent[];
+	waiting: ((event: WsEvent) => void) | null;
+}
+const sockets = new Map<number, NodeSocket>();
+let nextSocket = 0;
+
+function queue(entry: NodeSocket, event: WsEvent): void {
+	if (entry.waiting) {
+		const deliver = entry.waiting;
+		entry.waiting = null;
+		deliver(event);
+	} else {
+		entry.events.push(event);
+	}
+}
 
 const nodeHost: Host = {
 	utf8Encode: (text) => new TextEncoder().encode(text),
@@ -133,6 +152,47 @@ const nodeHost: Host = {
 	},
 	invoke: async (command) => {
 		throw new Error(`no command ${command} in these tests`);
+	},
+	wsOpen: (url) =>
+		new Promise((resolve, reject) => {
+			const socket = new WebSocket(url);
+			socket.binaryType = "arraybuffer";
+			const id = ++nextSocket;
+			const entry: NodeSocket = { socket, events: [], waiting: null };
+			socket.onopen = () => {
+				sockets.set(id, entry);
+				resolve(id);
+			};
+			socket.onerror = () => reject(new Error(`couldn't connect to ${url}`));
+			socket.onmessage = (ev) =>
+				queue(
+					entry,
+					typeof ev.data === "string"
+						? { type: "text", data: ev.data }
+						: { type: "binary", data: new Uint8Array(ev.data as ArrayBuffer) },
+				);
+			socket.onclose = (ev) =>
+				queue(entry, { type: "close", code: ev.code, reason: ev.reason, clean: ev.wasClean });
+		}),
+	wsNext: (id) => {
+		const entry = sockets.get(id);
+		if (!entry) return Promise.reject(new Error(`no WebSocket ${id}`));
+		const event = entry.events.shift();
+		const next = event
+			? Promise.resolve(event)
+			: new Promise<WsEvent>((resolve) => {
+					entry.waiting = resolve;
+				});
+		return next.then((e) => {
+			if (e.type === "close") sockets.delete(id);
+			return e;
+		});
+	},
+	wsSend: async (id, data) => {
+		sockets.get(id)?.socket.send(typeof data === "string" ? data : new Uint8Array(data));
+	},
+	wsClose: async (id, code, reason) => {
+		sockets.get(id)?.socket.close(code ?? 1000, reason);
 	},
 };
 
