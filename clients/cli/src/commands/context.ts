@@ -3,6 +3,7 @@
 import type { StorageAdapter } from "@core/adapters/storage";
 import { type VaultSession, WrongPasswordError } from "../session/session";
 import { findVault, readVaults, selectedVault } from "../session/vaults";
+import type { CliSync } from "../sync/host";
 import type { Ui } from "../ui";
 import { pickVault } from "./pick";
 
@@ -18,6 +19,8 @@ export interface Context {
 	changedElsewhere?: () => Promise<boolean>;
 	/** The data dir in use, and whether it is the desktop app's. */
 	where?: () => Promise<{ dataDir: string; sharedWithDesktop: boolean }>;
+	/** The agent's sync host. */
+	sync?: CliSync;
 }
 
 /** `data` is what `--json` prints after `"success": true`; `text` is what a person reads. */

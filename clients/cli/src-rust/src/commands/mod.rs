@@ -54,6 +54,9 @@ pub struct Question {
 pub trait Asker {
     fn ask(&self, question: Question) -> Pin<Box<dyn Future<Output = Result<String, String>>>>;
     fn say(&self, line: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>>;
+    /// Whether whoever asked is still there: a command waiting on the network checks, so one
+    /// left by a closed terminal ends rather than holding the agent.
+    fn alive(&self) -> Pin<Box<dyn Future<Output = bool>>>;
 }
 
 /// What the request being served brings: who to ask, and the only files it may touch.

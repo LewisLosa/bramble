@@ -38,6 +38,16 @@ pub fn choices(command: &clap::Command) -> Vec<Choice> {
             let aliases = sub.get_visible_aliases().map(String::from).collect();
             rows.push(row(name.to_string(), sub, aliases));
         }
+        // Adding a device is its own row: nobody looks for it under "pair".
+        if *name == "pair" {
+            rows.push(Choice {
+                label: "pair --invite".into(),
+                detail: "Add another device to the open vault: it enters the code shown here"
+                    .into(),
+                value: "pair --invite".into(),
+                keywords: vec!["invite".into(), "add".into()],
+            });
+        }
     }
     rows
 }
@@ -80,6 +90,10 @@ mod tests {
                 "vault remove",
                 "import",
                 "export",
+                "pair",
+                "pair --invite",
+                "sync",
+                "devices",
                 "config",
             ]
         );

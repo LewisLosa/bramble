@@ -200,6 +200,9 @@ mod tests {
         fn say(&self, _: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {
             Box::pin(async { Ok(()) })
         }
+        fn alive(&self) -> Pin<Box<dyn Future<Output = bool>>> {
+            Box::pin(async { true })
+        }
     }
 
     #[test]

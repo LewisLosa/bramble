@@ -185,7 +185,8 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
   ```
 
   Names beside the symbols, as `SasDisplay` has them, so a terminal font without emoji still
-  works. The digits are the same bits, for a device on an older version. This works over SSH and
+  works. (Not yet: the names are translated messages in a React component, so the CLI shows the
+  symbols and the digits until it loads core's English catalog.) The digits are the same bits, for a device on an older version. This works over SSH and
   with every answer given as a flag, because the comparison and the approval happen on the other
   device, the one the vault leaves.
 - Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code,
@@ -381,6 +382,19 @@ the other's half-written temp file into place.
   system's certificate checks (rustls-platform-verifier), as the desktop's reqwest has it. WebRTC
   isn't offered, so ICE is never fetched and `fetch` isn't needed. Tested inside the engine against
   the repo's Node relay (`tests/network.rs`), and the class in Node (`websocket.test.ts`).
+- The host (built): core's sync host (docs/sync-host.md), wired in `src/sync/host.ts` to the
+  agent's session. It runs while a vault is unlocked, for the open vault, over the relay only, and
+  moves no files (the CLI keeps no attachments). Each vault has its own pair of sync keys, sealed
+  under its VEK in the agent's metadata (`src/sync/keys.ts`, the extension's format,
+  docs/sync-keys-at-rest.md); a join's keys wait in the agent's memory until its vault opens. Off in
+  the desktop app's folder, as Sharing says.
+- A command waiting on the network (an invite, a join waiting for approval) checks every two
+  seconds that its terminal is still there (a `ping` the client ignores), so a closed terminal ends
+  it rather than holding the agent until the code expires.
+- `sync` says how many devices the open vault syncs with and when it last did; `sync --now` starts
+  again and waits up to ten seconds for a device. `devices` lists them, this device first.
+- The relay: a full code carries its own; a short code is claimed on the default relay unless
+  `@ relay` or `--relay` names another; an invite uses `--relay`, else the vault's stored one.
 - The mailbox (store and forward over HTTP) for devices that are rarely online together.
 - Pairing: the CLI joins an existing group with the short code another device shows, or shows one.
 - Before this, the code each app keeps for its sync host moves into core. Enrollment is done:
@@ -577,10 +591,12 @@ in the lockfile through vitest.
    non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
    `vault-store`, core and the desktop); the interactive mode; `import`, `export`, `config`,
    `completions`.
-3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
-   the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
-   mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync
-   tests, and pairing against the browser extension.
+3. **Sync (in progress).** Done: the shared sync host and enrollment factory in core
+   (docs/sync-host.md), which the desktop and mobile apps run on too; WebSocket and fetch; keys
+   per vault sealed under its VEK; `pair` with the short code and the full code, `pair --invite`
+   with the symbol prompt, `sync`, `devices`; two agents pairing and syncing over the local relay
+   (`tests/pairing.rs`). Left: the mailbox; the symbols' names beside them; `cli` as a flags
+   target if core's sync asks for one; pairing against the browser extension.
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
    Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
    build without `Eval`.

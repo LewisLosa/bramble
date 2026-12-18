@@ -95,6 +95,8 @@ pub enum ToClient {
     Say {
         line: String,
     },
+    /// Nothing to show: a command waiting on the network checking the client is still there.
+    Ping,
     Done {
         data: Value,
         text: String,

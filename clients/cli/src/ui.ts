@@ -22,6 +22,9 @@ export interface Ui {
 	text(prompt: string, flag: string): Promise<string>;
 	/** A line shown while the command goes on (progress, the pairing symbols). */
 	say(line: string): Promise<void>;
+	/** Whether whoever ran the command is still there: a wait on the network checks, so a closed
+	 * terminal ends it rather than holding the agent. */
+	alive(): Promise<boolean>;
 }
 
 export class NeedsTerminal extends Error {
@@ -55,5 +58,6 @@ export function terminalUi(interactive: boolean, pickers = false): Ui {
 		say: async (line) => {
 			await invoke<null>("ui_say", { line });
 		},
+		alive: () => invoke<boolean>("ui_alive").catch(() => false),
 	};
 }

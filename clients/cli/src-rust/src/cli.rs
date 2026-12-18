@@ -72,6 +72,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "vaults", "unlock", "lock", "status", "select", "init", "vault", "import", "export",
         ],
     ),
+    ("Sync", &["pair", "sync", "devices"]),
     ("Setup", &["config", "completions"]),
 ];
 
@@ -272,6 +273,37 @@ pub enum Command {
         /// Its new value
         value: Option<String>,
     },
+
+    /// Join a vault another device has, by the code it shows; --invite adds a device to this one
+    Pair {
+        /// The code your other device shows: 16 digits, or the full code
+        code: Option<String>,
+        /// `@ relay.example.org` after a short code: the relay it was made on
+        #[arg(hide = true)]
+        at: Vec<String>,
+        /// Add another device to the open vault instead: it enters the code shown here
+        #[arg(long, conflicts_with = "code")]
+        invite: bool,
+        /// The relay to pair over, when it isn't the default
+        #[arg(long, value_name = "URL")]
+        relay: Option<String>,
+        /// What this device is called in the vault's list of devices
+        #[arg(long, value_name = "NAME")]
+        device_name: Option<String>,
+        /// The joined vault's name on this device
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+    },
+
+    /// Where the open vault's sync stands; --now syncs with every device again
+    Sync {
+        /// Sync with every device again, and wait a moment for one to answer
+        #[arg(long)]
+        now: bool,
+    },
+
+    /// The devices the open vault syncs with
+    Devices,
 
     /// Print the script that completes `bramble` commands in a shell
     Completions {
@@ -611,6 +643,43 @@ pub fn request(command: Command) -> Result<(String, Value, Files), String> {
             json!({ "key": key, "value": value }),
             Files::default(),
         ),
+        Command::Pair {
+            code,
+            at,
+            invite,
+            relay,
+            device_name,
+            name,
+        } => {
+            // `4821-0937-5562-1847 @ relay.example.org`, as the other device shows it.
+            let named = match at.as_slice() {
+                [] => None,
+                [at, relay] if at == "@" => Some(relay.clone()),
+                [one] if one.starts_with('@') && one.len() > 1 => Some(one[1..].to_string()),
+                _ => {
+                    return Err(format!(
+                        "\"{}\" isn't \"@ relay\" after the code",
+                        at.join(" ")
+                    ))
+                }
+            };
+            if named.is_some() && relay.is_some() {
+                return Err("Name the relay once: after the code with @, or with --relay".into());
+            }
+            (
+                "pair".into(),
+                json!({
+                    "code": code,
+                    "invite": invite,
+                    "relay": named.or(relay),
+                    "deviceName": device_name,
+                    "name": name,
+                }),
+                Files::default(),
+            )
+        }
+        Command::Sync { now } => ("sync".into(), json!({ "now": now }), Files::default()),
+        Command::Devices => ("devices".into(), json!({}), Files::default()),
         Command::Import(a) => {
             let file = absolute(a.file.as_deref().ok_or("no file named")?)?;
             let key = a.key_file.as_deref().map(absolute).transpose()?;
@@ -831,6 +900,34 @@ mod tests {
             ])["urls"],
             json!(["a.example", "b.example"])
         );
+    }
+
+    #[test]
+    fn pair_takes_the_relay_after_an_at_as_the_other_device_shows_it() {
+        let args = |line: &[&str]| {
+            let cli = parse_from(std::iter::once("bramble").chain(line.iter().copied())).unwrap();
+            request(cli.command.unwrap())
+        };
+        let code = "4821-0937-5562-1847";
+        let spaced = args(&["pair", code, "@", "relay.example.org"]).unwrap().1;
+        assert_eq!(spaced["code"], code);
+        assert_eq!(spaced["relay"], "relay.example.org");
+        assert_eq!(
+            args(&["pair", code, "@relay.example.org"]).unwrap().1["relay"],
+            "relay.example.org"
+        );
+        assert_eq!(
+            args(&["pair", code, "--relay", "ws://localhost:7400"])
+                .unwrap()
+                .1["relay"],
+            "ws://localhost:7400"
+        );
+        assert!(args(&["pair", code, "@", "a", "--relay", "b"]).is_err());
+        assert!(args(&["pair", code, "relay.example.org"]).is_err());
+        assert_eq!(args(&["pair", "--invite"]).unwrap().1["invite"], true);
+        assert!(parse_from(["bramble", "pair", code, "--invite"]).is_err());
+        assert_eq!(args(&["sync", "--now"]).unwrap().1["now"], true);
+        assert_eq!(args(&["devices"]).unwrap().0, "devices");
     }
 
     #[test]

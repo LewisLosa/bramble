@@ -9,6 +9,7 @@ import { runCommand } from "./commands";
 import { invoke } from "./host";
 import { selftest } from "./selftest";
 import { VaultSession } from "./session/session";
+import { createCliSync } from "./sync/host";
 import { terminalUi } from "./ui";
 
 /** One request from the Rust half (src-rust/src/protocol.rs). */
@@ -27,6 +28,18 @@ interface Request {
 
 /** The agent's one session: one open vault at a time, its key in Rust. */
 const session = new VaultSession(cliStorage, cliCrypto);
+
+const where = () => invoke<{ dataDir: string; sharedWithDesktop: boolean }>("storage_where");
+
+/** Sync, while a vault is unlocked. Not in the desktop app's folder, which the app syncs. */
+const sync = createCliSync({ storage: cliStorage, session });
+void where()
+	.then(({ sharedWithDesktop }) => {
+		if (sharedWithDesktop) return;
+		sync.roster.initRosterSync();
+		sync.enrollment.endInviteOnLock();
+	})
+	.catch(() => {});
 
 // The desktop app may share these vault files: core's write lock also takes the one across
 // processes, for the whole read-merge-write. See docs/cli.md, "Sharing the desktop app's vaults".
@@ -58,7 +71,8 @@ async function handle(requestJson: string): Promise<string> {
 			vault: request.vault ?? undefined,
 			password: request.password ?? undefined,
 			changedElsewhere: () => invoke<boolean>("storage_changed_elsewhere"),
-			where: () => invoke<{ dataDir: string; sharedWithDesktop: boolean }>("storage_where"),
+			where,
+			sync,
 		});
 		return JSON.stringify({ ...result, unlocked: session.open !== undefined });
 	} catch (e) {

@@ -110,6 +110,7 @@ async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcom
         {
             ToClient::Accepted => accepted = true,
             ToClient::Say { line } => eprintln!("{line}"),
+            ToClient::Ping => {}
             ToClient::Ask {
                 kind,
                 prompt,

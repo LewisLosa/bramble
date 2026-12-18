@@ -37,5 +37,6 @@ export function scriptedUi(
 		say: async (line) => {
 			said.push(line);
 		},
+		alive: async () => true,
 	};
 }

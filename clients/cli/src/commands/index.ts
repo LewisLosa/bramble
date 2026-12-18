@@ -9,6 +9,7 @@ import * as entries from "./entries";
 import { exportArgs, exportVault } from "./export";
 import { generate, generateArgs } from "./generate";
 import { importArgs, importFile } from "./import";
+import * as sync from "./sync";
 import * as vaults from "./vaults";
 
 interface Command {
@@ -37,6 +38,9 @@ export const COMMANDS: Record<string, Command> = {
 	config: { args: configArgs, run: config },
 	import: { args: importArgs, run: importFile },
 	export: { args: exportArgs, run: exportVault },
+	pair: { args: sync.pairArgs, run: sync.pair },
+	sync: { args: sync.syncArgs, run: sync.syncNow },
+	devices: { args: none, run: sync.devices },
 };
 
 export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {

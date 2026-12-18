@@ -278,6 +278,10 @@ impl Asker for SocketAsker {
         let writer = self.writer.clone();
         Box::pin(async move { send(&writer, &ToClient::Say { line }).await })
     }
+    fn alive(&self) -> Pin<Box<dyn Future<Output = bool>>> {
+        let writer = self.writer.clone();
+        Box::pin(async move { send(&writer, &ToClient::Ping).await.is_ok() })
+    }
 }
 
 /// For the agent's own requests (the idle lock): nobody to ask.
@@ -289,6 +293,9 @@ impl Asker for Nobody {
     }
     fn say(&self, _: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {
         Box::pin(async { Ok(()) })
+    }
+    fn alive(&self) -> Pin<Box<dyn Future<Output = bool>>> {
+        Box::pin(async { true })
     }
 }
 

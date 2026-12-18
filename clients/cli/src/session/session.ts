@@ -66,6 +66,8 @@ export class WrongPasswordError extends Error {
 export class VaultSession {
 	#open: Open | undefined;
 	#stateListeners = new Set<(locked: boolean) => void>();
+	/** Each vault's clock, one per vault, so sync's enrollment and this session's edits share it. */
+	#clocks = new Map<string, Promise<HybridClock>>();
 
 	constructor(
 		private readonly storage: StorageAdapter,
@@ -307,13 +309,49 @@ export class VaultSession {
 		};
 	}
 
-	async #clock(vaultId: string): Promise<HybridClock> {
-		const key = syncKeyFor(DEVICE_ID_KEY, vaultId);
-		const id = await ensureDeviceId(
-			() => this.storage.getMeta<string>(key),
-			(_k, v) => this.storage.setMeta<string>(key, v),
-		);
-		return makeClock(id);
+	#clock(vaultId: string): Promise<HybridClock> {
+		let clock = this.#clocks.get(vaultId);
+		if (!clock) {
+			const key = syncKeyFor(DEVICE_ID_KEY, vaultId);
+			clock = ensureDeviceId(
+				() => this.storage.getMeta<string>(key),
+				(_k, v) => this.storage.setMeta<string>(key, v),
+			).then(makeClock);
+			clock.catch(() => this.#clocks.delete(vaultId));
+			this.#clocks.set(vaultId, clock);
+		}
+		return clock;
+	}
+
+	// ---- for sync (src/sync/host.ts) ----
+
+	/** A vault's clock. */
+	clock(vaultId: string): Promise<HybridClock> {
+		return this.#clock(vaultId);
+	}
+
+	/** Give a vault a new device id, as a join does so a device added again never reuses one. */
+	async rotateDeviceId(vaultId: string, id: string): Promise<void> {
+		await this.storage.setMeta(syncKeyFor(DEVICE_ID_KEY, vaultId), id);
+		this.#clocks.delete(vaultId);
+	}
+
+	readDecodedBlob(vaultId: string) {
+		return this.#reader(vaultId).readDecodedBlob();
+	}
+
+	/** The open vault's entries as stored, for an invite to send. */
+	entriesPayload() {
+		return this.#require().mutations.readEntriesPayload();
+	}
+
+	/** The open vault's synced settings: the names given to devices, for one. */
+	settings() {
+		return this.#open?.state.settings;
+	}
+
+	summary(vaultId: string): Promise<VaultSummary> {
+		return this.#summary(vaultId);
 	}
 
 	async #opened(vault: VaultSummary): Promise<void> {

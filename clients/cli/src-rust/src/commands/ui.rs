@@ -43,6 +43,7 @@ pub async fn dispatch(host: &Host, name: &str, raw: Value) -> CmdResult {
             asker.say(args::<Say>(raw)?.line).await?;
             Ok(Reply::unit())
         }
+        "alive" => Ok(Reply::Json(json!(asker.alive().await))),
         other => Err(format!("unknown command ui_{other}")),
     }
 }
