@@ -259,6 +259,8 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 		const mine = ++enrollGen;
 		session?.stop();
 		invite = null;
+		stopLink?.();
+		stopLink = null;
 
 		const started = await startEnroll("joiner", {
 			relayUrl: opts.relayUrl,
@@ -331,6 +333,8 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 		session?.stop();
 		session = null;
 		invite = null;
+		stopLink?.();
+		stopLink = null;
 		roster.stopRosterSync();
 		report("disconnected");
 	}

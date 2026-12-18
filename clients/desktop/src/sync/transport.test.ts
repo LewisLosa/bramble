@@ -324,6 +324,25 @@ describe("an invite delivered over the link", () => {
 		expect(kinds).not.toContain("enroll-approval");
 	});
 
+	it("stops waiting for a browser on a full stop, and when this device joins instead", async () => {
+		const mod = await loadTransport();
+		await mod.startEnrollInvite({ ...base, viaLink: true });
+		expect(h.linkPaired).not.toBeNull();
+		await mod.stopSync();
+		// Left listening, a browser linking later would still be sent a copy of the vault.
+		expect(h.linkPaired).toBeNull();
+
+		await mod.startEnrollInvite({ ...base, viaLink: true });
+		await mod.startEnrollJoin({
+			relayUrl: "wss://relay.invalid",
+			groupKeyB64: "k",
+			psk: "psk",
+			inviterPub: "inviterPub",
+			ownEntry: JOINER,
+		});
+		expect(h.linkPaired).toBeNull();
+	});
+
 	it("keeps the prompt for any other invite, such as a phone's", async () => {
 		const mod = await loadTransport();
 		await mod.startEnrollInvite(base);
