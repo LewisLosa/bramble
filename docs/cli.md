@@ -116,6 +116,12 @@ through its old name, `storage::ops`.
   locks after an idle timeout (default 15 minutes, configurable). `bramble lock` locks at once. A
   locked agent exits once it has been idle for a few seconds, so a run of commands doesn't start
   one each time.
+- An update replaces or moves the program file while its agent runs on with the old code. So a
+  request names the program file that sent it (path, size, modification time), and an agent
+  started from another one steps aside: it removes its socket, frees its lock and hangs up
+  without taking the request, and the command's retry starts an agent from the new file. The
+  vault that was open is locked by it, so the command asks for the master password. Two
+  installs used in turn take over from each other the same way.
 - The protocol is newline-delimited JSON. A request carries the command, its arguments and whether
   the client has a terminal. The agent answers with a result (data, plus the text to print), or
   with a question first: a command's code asks for the master password, a confirmation or an

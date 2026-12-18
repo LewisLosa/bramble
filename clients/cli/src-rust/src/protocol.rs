@@ -49,6 +49,31 @@ pub struct Request {
     /// A missing argument may be chosen from a picker: a terminal, and not `--json`.
     #[serde(default)]
     pub pickers: bool,
+    /// `program_id()` of the client that sent it.
+    #[serde(default)]
+    pub program: String,
+}
+
+/// This program file as it is on disk: its path, size and modification time; empty when that
+/// can't be read. An update replaces or moves the file while an agent runs on with the old code,
+/// so the agent keeps its own from when it started and steps aside for a client whose differs.
+pub fn program_id() -> String {
+    let read = || -> std::io::Result<String> {
+        let path = std::env::current_exe()?.canonicalize()?;
+        let meta = std::fs::metadata(&path)?;
+        let modified = meta
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        Ok(format!("{} {} {modified}", path.display(), meta.len()))
+    };
+    read().unwrap_or_default()
+}
+
+/// Whether an agent with program `own` should step aside for a client with `theirs`. Not when
+/// either couldn't be read: a client that can't tell would otherwise restart the agent every time.
+pub fn other_program(own: &str, theirs: &str) -> bool {
+    !own.is_empty() && !theirs.is_empty() && own != theirs
 }
 
 /// Agent to client.
@@ -98,6 +123,16 @@ pub enum Handled {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_known_and_different_program_counts_as_another() {
+        let here = program_id();
+        assert!(!here.is_empty());
+        assert!(!other_program(&here, &here));
+        assert!(other_program(&here, "/elsewhere/bramble 1 2"));
+        assert!(!other_program(&here, ""));
+        assert!(!other_program("", &here));
+    }
     use serde_json::json;
 
     #[test]

@@ -767,6 +767,7 @@ pub fn to_request(
         writes: files.writes,
         // As `vp` does: a picker only for a person at a terminal, never for `--json`.
         pickers: interactive && !json,
+        program: crate::protocol::program_id(),
     })
 }
 

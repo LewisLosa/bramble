@@ -30,7 +30,7 @@ use crate::{
     commands::{Asker, Host, Question, Scope},
     engine::{Engine, Log},
     paths,
-    protocol::{Handled, Request, ToAgent, ToClient},
+    protocol::{self, Handled, Request, ToAgent, ToClient},
     BUNDLE,
 };
 
@@ -131,15 +131,24 @@ pub fn run() -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     let local = tokio::task::LocalSet::new();
-    let result = local.block_on(&runtime, serve(data_dir, Timers::from_env(), log.clone()));
+    let result = local.block_on(
+        &runtime,
+        serve(data_dir, Timers::from_env(), log.clone(), lock),
+    );
     if let Err(e) = &result {
         log.write("error", e);
     }
-    drop(lock);
     result
 }
 
-async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<(), String> {
+/// `lock` is the agent lock, held until this agent stops or steps aside.
+async fn serve(
+    data_dir: PathBuf,
+    timers: Timers,
+    log: Rc<dyn Log>,
+    lock: std::fs::File,
+) -> Result<(), String> {
+    let own = protocol::program_id();
     let socket = paths::socket_path(&data_dir);
     // Ours to replace: we hold the lock, so whatever is there is a dead agent's.
     let _ = std::fs::remove_file(&socket);
@@ -160,6 +169,7 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
 
     let mut unlocked = false;
     let mut deadline = Instant::now() + timers.exit_when_locked;
+    let mut stepping_aside = None;
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -169,11 +179,14 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
                         log.write("warn", &e);
                         continue;
                     }
-                    Ok(pid) => {
-                        if let Some(now) = serve_connection(stream, &engine, &host, &log, &peer::program(pid)).await {
-                            unlocked = now;
+                    Ok(pid) => match serve_connection(stream, &engine, &host, &log, &own, &peer::program(pid)).await {
+                        Served::Ran(Some(now)) => unlocked = now,
+                        Served::Ran(None) => {}
+                        Served::OtherProgram(hang_up) => {
+                            stepping_aside = Some(hang_up);
+                            break;
                         }
-                    }
+                    },
                 }
                 deadline = Instant::now() + if unlocked { timers.idle_lock(&data_dir) } else { timers.exit_when_locked };
             }
@@ -194,9 +207,23 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
             }
         }
     }
+    // In this order, so the client this agent hangs up on starts a new one when it tries again:
+    // the socket gone, nothing listening, the lock free.
     let _ = std::fs::remove_file(&socket);
+    drop(listener);
+    drop(lock);
+    drop(stepping_aside);
     log.write("info", "agent stopped");
     Ok(())
+}
+
+/// What serving one connection came to.
+enum Served {
+    /// Whether a vault is open now, once the command got that far.
+    Ran(Option<bool>),
+    /// The client is another program file, an update most likely: hang up on it without taking
+    /// the request, once this agent has stepped aside, and its retry starts an agent of its own.
+    OtherProgram(Writer),
 }
 
 type Reader = Rc<Mutex<Lines<BufReader<OwnedReadHalf>>>>;
@@ -279,8 +306,9 @@ async fn serve_connection(
     engine: &Engine,
     host: &Rc<Host>,
     log: &Rc<dyn Log>,
+    own: &str,
     caller: &str,
-) -> Option<bool> {
+) -> Served {
     let (read, write) = stream.into_split();
     let reader: Reader = Rc::new(Mutex::new(BufReader::new(read).lines()));
     let writer: Writer = Rc::new(Mutex::new(write));
@@ -294,20 +322,30 @@ async fn serve_connection(
                 },
             )
             .await;
-            return None;
+            return Served::Ran(None);
         }
         Err(e) => {
             log.write("warn", &e);
-            return None;
+            return Served::Ran(None);
         }
     };
+    if protocol::other_program(own, &request.program) {
+        log.write(
+            "info",
+            &format!(
+                "{} from another program file ({caller}): stepping aside",
+                request.command
+            ),
+        );
+        return Served::OtherProgram(writer);
+    }
     if let Err(message) = check_grants(&request.grants).and(check_grants(&request.writes)) {
         let _ = send(&writer, &ToClient::Error { message }).await;
-        return None;
+        return Served::Ran(None);
     }
     log.write("info", &format!("{} from {caller}", request.command));
     if send(&writer, &ToClient::Accepted).await.is_err() {
-        return None;
+        return Served::Ran(None);
     }
 
     *host.scope.borrow_mut() = Some(Scope {
@@ -357,7 +395,7 @@ async fn serve_connection(
         }
     };
     let _ = send(&writer, &message).await;
-    unlocked
+    Served::Ran(unlocked)
 }
 
 #[cfg(test)]

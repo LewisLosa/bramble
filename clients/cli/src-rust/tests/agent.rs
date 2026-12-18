@@ -41,7 +41,12 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_bramble"));
+        self.command_from(Path::new(env!("CARGO_BIN_EXE_bramble")), args)
+    }
+
+    /// The same command, run by another copy of the program: an older build left running.
+    fn command_from(&self, program: &Path, args: &[&str]) -> Command {
+        let mut c = Command::new(program);
         c.args(args)
             .arg("--json")
             .current_dir(self.dir.path())
@@ -91,6 +96,12 @@ impl Home {
     /// Succeeds, or fails the test with the command's error.
     fn ok(&self, args: &[&str]) -> Value {
         let (code, v) = self.run(args);
+        assert!(code == 0 && v["success"] == true, "{args:?}: {v}");
+        v
+    }
+
+    fn ok_from(&self, program: &Path, args: &[&str]) -> Value {
+        let (code, v) = Self::parse(self.command_from(program, args).output().unwrap());
         assert!(code == 0 && v["success"] == true, "{args:?}: {v}");
         v
     }
@@ -639,4 +650,23 @@ fn two_processes_writing_one_vault_lose_nothing_and_each_sees_the_others() {
         "the second agent lost or missed entries"
     );
     let _ = second(&["lock"]);
+}
+
+/// An update replaces or moves the program file while its helper runs on with the old code. The
+/// first command from the new file has that helper step aside, and starts one of its own, locked.
+#[test]
+fn a_helper_from_another_program_file_steps_aside_for_the_new_one() {
+    let h = Home::new();
+    let old = h.dir.path().join("old-bramble");
+    std::fs::copy(env!("CARGO_BIN_EXE_bramble"), &old).unwrap();
+    h.ok_from(&old, &["init", "--name", "Work", "--master-password", PW]);
+    assert_eq!(h.ok_from(&old, &["status"])["unlocked"]["name"], "Work");
+
+    let status = h.ok(&["status"]);
+    assert!(status["unlocked"].is_null(), "{status}");
+    assert!(h.log().contains("stepping aside"), "{}", h.log());
+
+    h.ok(&["unlock", "--master-password", PW]);
+    assert_eq!(h.ok(&["status"])["unlocked"]["name"], "Work");
+    assert_eq!(h.log().matches("stepping aside").count(), 1, "{}", h.log());
 }
