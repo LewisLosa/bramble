@@ -21,6 +21,10 @@ more than one copy only around a vault key change (below).
 The background does this with WebCrypto. It already holds every unlocked vault's VEK
 (`vek-store.ts`), and the WASM core lives in the offscreen document, which keeps no key state.
 
+The record format (parsing, sealing and opening a copy) is core's `sync/sync-key-seal.ts`, so the
+CLI's agent keeps its keys the same way; where records live and when they are sealed stays with
+each host (`background/device-keys.ts` here).
+
 ## When keys are sealed
 
 - **Made while the vault is unlocked** (an invite, the Devices page): sealed at once. If that can't

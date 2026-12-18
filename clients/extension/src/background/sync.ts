@@ -26,6 +26,7 @@ import {
 import { admissionStore, WaitingListSchema, type WaitingResult } from "@core/sync/admission-store";
 import { blobArrived } from "@core/sync/blob-arrivals";
 import { withSyncGroupLock } from "@core/sync/group-lock";
+import type { SyncKey, SyncKeyKind } from "@core/sync/sync-key-seal";
 import { noteSyncStart, syncKeyFor } from "@core/sync/sync-keys";
 import { withVaultWriteLock } from "@core/vault/write-lock";
 import { encodeVaultBlob, type VaultBlob } from "@core/vault-format";
@@ -68,14 +69,7 @@ import {
 	sendSyncFrame,
 	setEnrollFrameSink,
 } from "./desktop-link";
-import {
-	ensureSyncKey,
-	openSyncKey,
-	type SyncKey,
-	type SyncKeyKind,
-	type SyncKeyState,
-	syncPublicKey,
-} from "./device-keys";
+import { ensureSyncKey, openSyncKey, type SyncKeyState, syncPublicKey } from "./device-keys";
 import { eventPageKeptAlive, keepEventPageAlive, releaseEventPage } from "./event-page-keepalive";
 import { sendToOffscreen, setInProcessSyncBridge, useOffscreenDoc } from "./offscreen-client";
 import { extensionOnly, type MessageEnvelope, on } from "./router";
