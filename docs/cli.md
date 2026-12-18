@@ -210,7 +210,8 @@ bramble unlock [vault] [--master-password P]           the selected vault when n
   file access.
 - `vault remove` matches the apps' removal from the unlock screen: no master password, since
   nothing is open, but the vault's name typed to confirm (or `--yes`). It removes the vault from
-  this device only; other devices keep it. An open vault is locked first.
+  this device only; other devices keep it. An open vault is locked first. Not in the desktop
+  app's folder (Sharing the desktop app's vaults, below).
 - `<vault>` is a number, an id, a name (any case) or the start of a unique name. `--vault <vault>`
   picks one for a single command without changing the selection.
 - The number is the one `bramble vaults` shows (`bramble select 2`): the registry's `number`, the N of
@@ -280,6 +281,13 @@ the other's half-written temp file into place.
 - **Only a desktop that takes the lock.** The desktop records `storage.sharedWrites` in its
   meta.json at startup. Until the CLI sees it, it keeps to its own folder, so a desktop from
   before the lock is never written under. Vaults already made in the CLI's own folder stay there.
+- **Removing a vault is the app's.** In the desktop's folder `vault remove` is refused and says
+  to remove it in the app. The app keeps things for a vault outside these files, which only its own
+  removal clears: the Touch ID key, backup credentials in the system's credential store (plain
+  text there, and unreachable once the vault's list of them is gone), the browser link and
+  AutoFill's copy. And a running app with the vault open writes its file back on the next save or
+  sync merge, outside the registry. The desktop's folder is the usual place, or any folder with the
+  app's `storage.sharedWrites` mark (`BRAMBLE_CLI_HOME` pointed at it).
 - **One sync.** With the desktop's folder in use, the desktop does the syncing (its sync keys are
   in the OS credential store); the CLI's edits go out the next time the app runs. Phase 3 keeps
   the CLI's sync off there.
@@ -337,7 +345,7 @@ After `vp` (Vite+), whose command line people like: in a terminal, nothing has t
 `bramble` on its own opens the command menu, on the whole screen under the header, as `vp` does:
 
 ```
-Bramble - Your passwords, on the command line
+Bramble - The password manager you own.
 
 Select a command (↑/↓, Enter to run, type to search):
 
@@ -389,7 +397,7 @@ Tip: run this directly with `bramble get GitHub`
   shouldn't print a secret nobody chose. A name that matches exactly one entry needs no picker.
   `totp` offers only the logins that have a code.
 - The header, over the menu, the first picker and `--help`: "Bramble" in bold in
-  `oklch(64% 0.14 0)`, then " - Your passwords, on the command line" running from there to Old
+  `oklch(64% 0.14 0)`, then " - The password manager you own." running from there to Old
   rose, `oklch(82% 0.075 12)` (packages/theme/theme.css), one shade per character, as `vp` runs
   its blue to violet. The chosen row's name is Old rose, the pointer and details grey, the help's
   headings Old rose. 24-bit colour where `COLORTERM` says so, the nearest of 256 otherwise (macOS

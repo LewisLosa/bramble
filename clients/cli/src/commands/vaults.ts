@@ -88,7 +88,18 @@ function vaultTable(rows: (VaultSummary & { selected: boolean; unlocked: boolean
 
 export const removeArgs = z.object({ vault: z.string().optional(), yes: z.boolean().optional() });
 
+/**
+ * Refused in the desktop app's folder. The app keeps things for a vault outside these files (its
+ * Touch ID key, backup credentials in the system's credential store, the browser link, AutoFill's
+ * copy), which only its own removal clears; and a running app with the vault open would write its
+ * file back. See docs/cli.md, "Sharing the desktop app's vaults".
+ */
 export async function remove(ctx: Context, args: z.infer<typeof removeArgs>): Promise<Result> {
+	if ((await ctx.where?.())?.sharedWithDesktop) {
+		throw new Error(
+			"These are the desktop app's vaults: remove one in the app, which also clears what it keeps for the vault outside this folder (its Touch ID key, saved backup credentials, browser link). Nothing was removed.",
+		);
+	}
 	const vault = await pickVault(
 		ctx,
 		await readVaults(ctx.storage),

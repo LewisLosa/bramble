@@ -18,7 +18,7 @@ use crate::{
 #[command(
     name = "bramble",
     version,
-    about = "Your passwords, on the command line",
+    about = "The password manager you own.",
     disable_help_subcommand = true
 )]
 pub struct Cli {

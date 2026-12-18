@@ -441,6 +441,22 @@ fn the_agent_keeps_nothing_open_that_its_client_was_handed() {
 }
 
 #[test]
+fn in_the_desktop_apps_folder_vaults_are_removed_in_the_app_only() {
+    let h = Home::new();
+    h.ok(&["init", "--name", "Work", "--master-password", PW]);
+    // What the desktop app writes into its folder at startup (storage.rs, announce_shared_writes).
+    vault_store::set_meta(
+        &h.data(),
+        "storage.sharedWrites".into(),
+        serde_json::json!(1),
+    )
+    .unwrap();
+    assert_eq!(h.ok(&["status"])["sharedWithDesktop"], true);
+    h.fails(&["vault", "rm", "Work", "--yes"], "remove one in the app");
+    assert_eq!(h.ok(&["vaults"])["vaults"][0]["name"], "Work");
+}
+
+#[test]
 fn two_processes_writing_one_vault_lose_nothing_and_each_sees_the_others() {
     // A second agent on the same data dir, with its own socket and lock: the desktop app's place.
     let h = Home::with(&[("BRAMBLE_CLI_IDLE_LOCK_SECONDS", "60")]);

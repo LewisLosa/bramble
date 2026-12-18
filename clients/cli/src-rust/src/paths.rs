@@ -87,9 +87,10 @@ pub fn data_dir() -> Result<PathBuf, String> {
     Ok(choose(&own_dir()?, &desktop_dir()?))
 }
 
-/// Whether this data dir is the desktop app's.
+/// Whether this data dir is the desktop app's: its usual place, or any folder it has marked as one
+/// it writes in (`BRAMBLE_CLI_HOME` pointed at it, a copy, a test standing in for it).
 pub fn is_desktop_dir(dir: &Path) -> bool {
-    desktop_dir().is_ok_and(|d| d == dir)
+    desktop_dir().is_ok_and(|d| d == dir) || desktop_shares(dir)
 }
 
 fn agent_dir(data_dir: &Path) -> PathBuf {

@@ -143,6 +143,16 @@ describe("vaults", () => {
 		await expect(run("status")).resolves.toMatchObject({ unlocked: null, selected: null });
 	});
 
+	it("removes no vault in the desktop app's folder, and says to remove it in the app", async () => {
+		const shared = { where: async () => ({ dataDir: "/app", sharedWithDesktop: true }) };
+		const { run } = setup(scriptedUi(), { password: PW, ...shared });
+		await run("vault.create", { name: "Work" });
+		await expect(run("vault.remove", { vault: "Work", yes: true })).rejects.toThrow(
+			/desktop app's vaults: remove one in the app.*Nothing was removed/,
+		);
+		expect(await run("vault.list")).toMatchObject({ vaults: [{ name: "Work" }] });
+	});
+
 	it("creates a vault from a backup file, with the password it was backed up with", async () => {
 		const first = setup(scriptedUi(), { password: PW });
 		const { vault } = (await first.run("vault.create", { name: "Original" })) as {

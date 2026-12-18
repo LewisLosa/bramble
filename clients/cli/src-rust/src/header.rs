@@ -94,7 +94,7 @@ pub fn at(t: f64) -> (u8, u8, u8) {
 }
 
 /// What the header says after the name.
-pub const TAGLINE: &str = "Your passwords, on the command line";
+pub const TAGLINE: &str = "The password manager you own.";
 
 /// "Bramble" in bold, in the gradient's first shade, then the tagline running through the rest of
 /// it to Old rose, one shade per character: `vp`'s header, in our pink.
@@ -162,14 +162,11 @@ mod tests {
     fn the_banner_is_plain_without_colour_and_runs_the_gradient_with_it() {
         assert_eq!(
             banner(Palette::None),
-            "Bramble - Your passwords, on the command line"
+            "Bramble - The password manager you own."
         );
         let colored = banner(Palette::TrueColor);
         let shades = colored.matches("38;2;").count();
-        assert_eq!(
-            shades,
-            "Bramble - Your passwords, on the command line".len()
-        );
+        assert_eq!(shades, "Bramble - The password manager you own.".len());
         // The name in the first shade, the line ending in Old rose.
         assert!(
             colored.starts_with("\u{1b}[38;2;206;100;137m"),
