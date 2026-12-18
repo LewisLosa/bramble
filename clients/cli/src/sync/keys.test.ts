@@ -1,0 +1,90 @@
+import { syncKeyRecordKey } from "@core/sync/sync-key-seal";
+import { describe, expect, it } from "vitest";
+import { memoryStorage } from "../testing/memory-storage";
+import { createCliSyncKeys } from "./keys";
+
+const vek = (fill: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(fill)));
+
+function setup(open: { id?: string; vek?: string } = {}) {
+	const storage = memoryStorage();
+	let made = 0;
+	const keys = createCliSyncKeys({
+		storage,
+		openVaultId: () => open.id,
+		exportVek: async () => {
+			if (!open.vek) throw new Error("locked");
+			return open.vek;
+		},
+		syncCrypto: {
+			handshake_generate_keypair: async () => {
+				made++;
+				return { privateKey: `noise-${made}`, publicKey: `NOISE-${made}` };
+			},
+			roster_sig_generate_key: async () => {
+				made++;
+				return { secretKey: `seed-${made}`, publicKey: `SIG-${made}` };
+			},
+		},
+	});
+	return { storage, keys, open };
+}
+
+describe("the CLI's sync keys", () => {
+	it("makes a vault's keys once, sealed, and opens them again under its VEK", async () => {
+		const { storage, keys } = setup({ id: "v1", vek: vek(1) });
+		const first = await keys.deviceKeypair("v1");
+		expect(await keys.deviceKeypair("v1")).toEqual(first);
+		const record = storage.meta.get(syncKeyRecordKey("device", "v1")) as Record<string, unknown>;
+		expect(record.publicKey).toBe(first.publicKey);
+		expect(JSON.stringify(record)).not.toContain(first.privateKey);
+	});
+
+	it("keeps each vault's keys apart", async () => {
+		const s = setup({ id: "v1", vek: vek(1) });
+		const one = await s.keys.signingKeypair("v1");
+		s.open.id = "v2";
+		s.open.vek = vek(2);
+		const two = await s.keys.signingKeypair("v2");
+		expect(two.publicKey).not.toBe(one.publicKey);
+	});
+
+	it("holds keys made before their vault has a VEK, and seals them once it opens", async () => {
+		const s = setup();
+		const joining = await s.keys.deviceKeypair("new");
+		expect(s.storage.meta.has(syncKeyRecordKey("device", "new"))).toBe(false);
+		expect(await s.keys.publicKey("device", "new")).toBe(joining.publicKey);
+
+		s.open.id = "new";
+		s.open.vek = vek(3);
+		await s.keys.settle("new");
+		expect(s.storage.meta.has(syncKeyRecordKey("device", "new"))).toBe(true);
+		expect(await s.keys.deviceKeypair("new")).toEqual(joining);
+	});
+
+	it("reads a public key while locked, but opens nothing", async () => {
+		const s = setup({ id: "v1", vek: vek(1) });
+		const { publicKey } = await s.keys.deviceKeypair("v1");
+		s.open.vek = undefined;
+		expect(await s.keys.publicKey("device", "v1")).toBe(publicKey);
+		await expect(s.keys.deviceKeypair("v1")).rejects.toThrow("locked");
+	});
+
+	it("never makes a new key for a vault in a group, nor one that won't open", async () => {
+		const s = setup({ id: "v1", vek: vek(1) });
+		s.storage.meta.set("sync.group:v1", { groupKey: "k" });
+		await expect(s.keys.deviceKeypair("v1")).rejects.toThrow("sync key can't be read");
+
+		const t = setup({ id: "v2", vek: vek(2) });
+		await t.keys.signingKeypair("v2");
+		t.open.vek = vek(9);
+		await expect(t.keys.signingKeypair("v2")).rejects.toThrow("signing key can't be read");
+	});
+
+	it("forgets a vault's keys", async () => {
+		const s = setup({ id: "v1", vek: vek(1) });
+		const before = await s.keys.deviceKeypair("v1");
+		await s.keys.clear("v1");
+		expect(await s.keys.publicKey("device", "v1")).toBeNull();
+		expect((await s.keys.deviceKeypair("v1")).publicKey).not.toBe(before.publicKey);
+	});
+});

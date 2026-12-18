@@ -48,6 +48,17 @@ function setup(ui: Ui = scriptedUi(), extra: Partial<Context> = {}) {
 }
 
 describe("vaults", () => {
+	it("tells listeners when a vault opens and locks, transitions only", async () => {
+		const { run, session } = setup(scriptedUi(), { password: PW });
+		const told: boolean[] = [];
+		session.onVaultState((locked) => told.push(locked));
+		await run("vault.create", { name: "Work" });
+		await session.reload();
+		await run("lock");
+		await run("unlock", {});
+		expect(told).toEqual([false, true, false]);
+	});
+
 	it("creates a vault without a terminal, with its emergency code, selected and unlocked", async () => {
 		const { run } = setup(scriptedUi(), { password: PW });
 		const made = await run("vault.create", { name: "Work" });

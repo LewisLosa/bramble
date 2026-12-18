@@ -65,6 +65,7 @@ export class WrongPasswordError extends Error {
 
 export class VaultSession {
 	#open: Open | undefined;
+	#stateListeners = new Set<(locked: boolean) => void>();
 
 	constructor(
 		private readonly storage: StorageAdapter,
@@ -74,6 +75,17 @@ export class VaultSession {
 	/** The open vault, or undefined while locked. */
 	get open(): VaultSummary | undefined {
 		return this.#open?.vault;
+	}
+
+	/** Told true when the open vault locks, false when one opens: transitions only, so reading
+	 * the same vault again says nothing, and switching vaults is a lock, then an unlock. */
+	onVaultState(cb: (locked: boolean) => void): () => void {
+		this.#stateListeners.add(cb);
+		return () => this.#stateListeners.delete(cb);
+	}
+
+	#tell(locked: boolean): void {
+		for (const cb of this.#stateListeners) cb(locked);
 	}
 
 	#require(): Open {
@@ -181,8 +193,10 @@ export class VaultSession {
 	}
 
 	async lock(): Promise<void> {
+		const was = this.#open;
 		this.#open = undefined;
 		await this.crypto.lock();
+		if (was) this.#tell(true);
 	}
 
 	/** Removes a vault from this device, as the apps do from the unlock screen. */
@@ -320,7 +334,9 @@ export class VaultSession {
 			clock: async () => clock,
 		});
 		const attachments = opened.payload ? liveFiles(opened.payload).length : 0;
+		const was = this.#open?.vault.id;
 		this.#open = { vault, state: { ...base, diskSeen: opened.diskSeen }, mutations, attachments };
+		if (was !== vault.id) this.#tell(false);
 		await selectVault(this.storage, vault.id);
 	}
 }
