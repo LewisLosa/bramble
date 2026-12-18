@@ -415,7 +415,7 @@ the agent at every Tab, which was weighed and left out.
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
-when it is locked. An argument in brackets is asked for in a terminal when left out (Interactive
+when it is locked. Password prompts show a `*` for each character typed. An argument in brackets is asked for in a terminal when left out (Interactive
 mode); without one, leaving it out is an error that names it.
 
 `--help` groups the commands as `vp --help` does: the header, the usage line, "Entries" and
@@ -457,8 +457,8 @@ Leaving out an argument a command needs asks for it instead of failing:
 - `add` with no name: the type (a picker), the name, then for a login the username, the address
   and the password, where empty generates one; for a note, its text.
 - `edit` with no `--set`: the entry, then the field (a picker of the type's fields, the custom
-  fields, name, notes, tags and "New custom field"), then its value. Secrets are typed without
-  echo; an empty new password generates one.
+  fields, name, notes, tags and "New custom field"), then its value. A secret shows a `*` for each
+  character typed; an empty new password generates one.
 - `vault create` (and `init`) with no `--name`: the name, where empty keeps the apps' "Vault N".
 
 ```
@@ -537,8 +537,8 @@ Homebrew and Nix. The command is `bramble`.
 
 ## Dependencies added
 
-Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url, libc (Unix),
-crossterm (the interactive mode), clap_complete (shell completions, from clap's maintainers), and
+Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, url, libc (Unix),
+crossterm (the interactive mode and password prompts), clap_complete (shell completions, from clap's maintainers), and
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
 desktop), with rustls, rustls-platform-verifier and futures-util named directly at the versions
