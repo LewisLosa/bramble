@@ -38,6 +38,12 @@ ffi_android="--no-default-features --features ffi,scrub"
 ffi_ios="--no-default-features --features ffi,webrtc,scrub"
 # Where the built artifacts are installed into the committed native projects
 # (gitignored generated paths the Xcode/Gradle projects reference directly).
+# The oldest OS each app supports. Without these, the C and assembly that crates build with cc
+# target the installed SDK's version, which the apps don't require. Keep them equal to
+# IPHONEOS_DEPLOYMENT_TARGET in App.xcodeproj and DEPLOYMENT in build-appex.mjs
+# (deployment-targets.test.ts checks).
+ios_min="15.0"
+macos_min="13.0"
 ios_ffi="$mobile/ios/App/VaultCryptoFFI"
 and_jni="$mobile/android/app/src/main/jniLibs"
 and_kt="$mobile/android/app/src/main/java/uniffi/vault_crypto"
@@ -87,7 +93,8 @@ build_ios() {
     echo "==> cargo build --release ($t)"
     # iOS carries webrtc (its WebView lacks RTCPeerConnection); the swift glue is
     # generated from the same feature set in gen_bindings, so the symbols line up.
-    ( cd "$crate" && cargo build --locked --release $ffi_ios --lib --target "$t" )
+    ( cd "$crate" && IPHONEOS_DEPLOYMENT_TARGET="$ios_min" \
+      cargo build --locked --release $ffi_ios --lib --target "$t" )
   done
   local rel="$crate/target"
   # Fat simulator staticlib (arm64 + x86_64).
@@ -123,7 +130,8 @@ build_macos() {
   rustup target add "$arm" "$x86"
   for t in "$arm" "$x86"; do
     echo "==> cargo build --release ($t)"
-    ( cd "$crate" && cargo build --locked --release $ffi --lib --target "$t" )
+    ( cd "$crate" && MACOSX_DEPLOYMENT_TARGET="$macos_min" \
+      cargo build --locked --release $ffi --lib --target "$t" )
   done
   mkdir -p "$mac_ffi/headers"
   lipo -create \
