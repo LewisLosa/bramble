@@ -1,7 +1,7 @@
 //! `bramble` as people run it: sends one request to the agent (starting it if it isn't running),
 //! answers its questions on the terminal, and prints the result. Never touches the data dir.
 
-pub mod header;
+pub mod menu;
 pub mod picker;
 pub mod prompt;
 
@@ -14,7 +14,7 @@ use tokio::{
 };
 
 use crate::{
-    paths,
+    header, paths,
     protocol::{Request, ToAgent, ToClient},
 };
 
@@ -138,13 +138,9 @@ fn pick(prompt: &str, choices: Vec<picker::Choice>) -> String {
     use std::sync::atomic::{AtomicBool, Ordering};
     static HEADED: AtomicBool = AtomicBool::new(false);
     if !HEADED.swap(true, Ordering::Relaxed) {
-        eprintln!(
-            "{}
-",
-            header::wordmark(env!("CARGO_PKG_VERSION"), header::palette())
-        );
+        eprintln!("{}\n", header::banner(header::palette()));
     }
-    match picker::run(prompt, choices) {
+    match picker::run(prompt, choices, picker::LIST, "") {
         Ok(Some(choice)) => choice.value,
         Ok(None) => std::process::exit(130),
         Err(e) => {
@@ -182,10 +178,26 @@ fn start_agent() -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    // SAFETY: setsid is async-signal-safe and touches nothing of the parent's.
+    // Past standard error, whatever this client was handed and didn't close on exec: a pipe from
+    // a parent that leaks one (a CI runner, `expect`) would otherwise stay open for as long as the
+    // agent runs, and its reader wait on it.
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: a plain syscall writing to a local.
+    let open_max = match unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } {
+        0 => limit.rlim_cur.min(65_536) as libc::c_int,
+        _ => 1024,
+    };
+    // SAFETY: setsid and fcntl are async-signal-safe and touch nothing of the parent's. Marking
+    // descriptors close-on-exec, rather than closing them, leaves std's own exec-error pipe alone.
     unsafe {
-        command.pre_exec(|| {
+        command.pre_exec(move || {
             libc::setsid();
+            for fd in 3..open_max {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            }
             Ok(())
         });
     }

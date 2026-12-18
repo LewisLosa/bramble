@@ -363,11 +363,79 @@ fn the_data_dir_is_owner_only() {
 #[test]
 fn usage_errors_are_json_too() {
     let h = Home::new();
-    let (code, v) = h.run(&["add", "login"]);
+    let (code, v) = h.run(&["get", "--nope"]);
     assert_eq!(code, 2);
     assert_eq!(v["success"], false);
-    assert!(v["error"].as_str().unwrap().contains("<NAME>"), "{v}");
+    assert!(v["error"].as_str().unwrap().contains("--nope"), "{v}");
+    // No command at all: the menu needs a terminal, so a script gets the same kind of failure.
+    let (code, v) = h.run(&[]);
+    assert_eq!(code, 2);
+    assert!(
+        v["error"].as_str().unwrap().contains("Name a command"),
+        "{v}"
+    );
     assert!(!h.data().exists(), "a usage error starts no agent");
+}
+
+#[test]
+fn without_a_terminal_bramble_alone_prints_the_help() {
+    let h = Home::new();
+    // Not `h.command`, which adds --json.
+    let out = Command::new(env!("CARGO_BIN_EXE_bramble"))
+        .env("BRAMBLE_CLI_HOME", h.data())
+        .env_remove("NO_COLOR")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let help = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(help.starts_with("Bramble - "), "{help}");
+    assert!(
+        help.contains("Entries:") && help.contains("Vaults:"),
+        "{help}"
+    );
+    assert!(!help.contains('\u{1b}'), "no colour into a pipe: {help:?}");
+    assert!(!h.data().exists());
+}
+
+#[test]
+fn the_agent_keeps_nothing_open_that_its_client_was_handed() {
+    // A pipe whose write end the client inherits, as from a parent that leaks one. Once the client
+    // has exited the reader must see the end, though the agent the client started runs on.
+    let h = Home::new();
+    let mut fds = [0; 2];
+    // SAFETY: plain syscalls on descriptors this test owns.
+    unsafe {
+        assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+        libc::fcntl(fds[0], libc::F_SETFD, libc::FD_CLOEXEC);
+    }
+    let out = h
+        .command(&["init", "--master-password", PW])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    // SAFETY: as above.
+    let ready = unsafe {
+        libc::close(fds[1]);
+        let mut poll = libc::pollfd {
+            fd: fds[0],
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        libc::poll(&mut poll, 1, 3000)
+    };
+    let mut byte = 0u8;
+    // SAFETY: as above. Read only once poll says it won't block: the end, or a byte.
+    let read = match ready {
+        1 => unsafe { libc::read(fds[0], (&mut byte as *mut u8).cast(), 1) },
+        _ => -1,
+    };
+    unsafe { libc::close(fds[0]) };
+    assert!(read == 0, "something still holds the pipe open");
+    assert!(
+        h.ok(&["status"])["unlocked"].is_object(),
+        "the agent runs on"
+    );
 }
 
 #[test]

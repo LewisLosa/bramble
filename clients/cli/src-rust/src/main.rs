@@ -1,21 +1,37 @@
-use std::{io::IsTerminal, process::ExitCode, rc::Rc};
+use std::{ffi::OsString, io::IsTerminal, process::ExitCode, rc::Rc};
 
 use bramble_cli::{
-    cli::{self, Cli, Command},
+    cli::{self, Command},
     commands::Host,
     engine::{Engine, Stderr},
+    header,
     protocol::Handled,
     BUNDLE,
 };
-use clap::{error::ErrorKind, Parser};
+use clap::error::ErrorKind;
 use serde_json::json;
 
 fn main() -> ExitCode {
-    let cli = match Cli::try_parse() {
+    let mut cli = match cli::parse_from(std::env::args_os()) {
         Ok(cli) => cli,
         Err(e) => return usage(e),
     };
-    match cli.command {
+    if cli.command.is_none() {
+        let words = match chosen_command(cli.json) {
+            Ok(words) => words,
+            Err(code) => return code,
+        };
+        // As if typed after whatever flags came first.
+        let args = std::env::args_os().chain(words.into_iter().map(OsString::from));
+        cli = match cli::parse_from(args) {
+            Ok(cli) => cli,
+            Err(e) => return usage(e),
+        };
+    }
+    let Some(command) = cli.command else {
+        return fail(cli.json, "no command");
+    };
+    match command {
         Command::Agent => run_agent(),
         Command::Selftest => run_selftest(),
         command => run_command(
@@ -26,6 +42,32 @@ fn main() -> ExitCode {
             cli.master_password_stdin,
         ),
     }
+}
+
+/// `bramble` on its own: the command menu at a terminal, as `vp` opens its own. Otherwise the help,
+/// as a usage error (or its JSON form), since a script that ran this meant something else.
+fn chosen_command(json: bool) -> Result<Vec<String>, ExitCode> {
+    if json {
+        let error = "Name a command; `bramble --help` lists them.";
+        println!("{}", json!({ "success": false, "error": error }));
+        return Err(ExitCode::from(2));
+    }
+    #[cfg(unix)]
+    if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        return match bramble_cli::client::menu::run() {
+            Ok(Some(words)) => Ok(words),
+            Ok(None) => Err(ExitCode::from(130)),
+            Err(e) => Err(fail(false, &format!("the menu failed: {e}"))),
+        };
+    }
+    let help = cli::command().render_help();
+    let colour = std::io::stderr().is_terminal() && header::palette() != header::Palette::None;
+    if colour {
+        eprint!("{}", help.ansi());
+    } else {
+        eprint!("{help}");
+    }
+    Err(ExitCode::from(2))
 }
 
 /// With --json, a mistyped command is a JSON failure too, so a script reads one shape. Help and

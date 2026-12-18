@@ -135,6 +135,19 @@ export function entryFields(entry: Entry): { field: string; value: string }[] {
 	return out;
 }
 
+/**
+ * What `edit` offers to change, with what each holds now: the name, the type's fields (set or
+ * not), the custom fields, notes and tags.
+ */
+export function editableFields(entry: Entry): { field: string; value: string }[] {
+	const own = (FIELDS[entry.type] ?? []).map((f) => (f === "totp" ? "totp-secret" : f));
+	const custom = (entry.customFields ?? []).map((f) => f.key);
+	return ["name", ...own, ...custom, "notes", "tags"].map((field) => ({
+		field,
+		value: fieldValue(entry, field) ?? "",
+	}));
+}
+
 /** The entry for `--json`: its fields by name, and none of what the vault keeps for itself. */
 export function entryJson(entry: Entry): Record<string, unknown> {
 	const fields: Record<string, string> = {};

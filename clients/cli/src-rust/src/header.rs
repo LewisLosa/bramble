@@ -1,9 +1,10 @@
-//! The interactive mode's look: "Bramble" in a gradient of Bramble's pink over the picker, as `vp`
-//! heads its own, and the same pink for the row that is chosen. The colours are Old rose from
-//! packages/theme/theme.css, the tint the apps use when no vault colour applies.
+//! The interactive mode's look, after `vp` (Vite+): a header line in a gradient of Bramble's pink
+//! over the command menu, the pickers and `--help`, and the same pink for the row that is chosen.
+//! The colours are Old rose from packages/theme/theme.css, the tint the apps use when no vault
+//! colour applies.
 //!
-//! Plain text when NO_COLOR is set; the nearest of 256 colours where the terminal doesn't say it
-//! takes 24-bit colour.
+//! Plain text when NO_COLOR is set or TERM is unset or `dumb`; the nearest of 256 colours where the
+//! terminal doesn't say it takes 24-bit colour.
 
 use crossterm::style::{Attribute, Color, Stylize};
 
@@ -46,6 +47,11 @@ pub fn palette() -> Palette {
     if std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()) {
         return Palette::None;
     }
+    // As clap decides for `--help`, so the menu and the help agree: a terminal says what it is.
+    #[cfg(unix)]
+    if matches!(std::env::var("TERM").as_deref(), Err(_) | Ok("dumb")) {
+        return Palette::None;
+    }
     match std::env::var("COLORTERM").as_deref() {
         Ok("truecolor") | Ok("24bit") => Palette::TrueColor,
         _ => Palette::Ansi256,
@@ -54,7 +60,7 @@ pub fn palette() -> Palette {
 
 /// The nearest colour in the 6x6x6 cube of the 256-colour palette, whose levels aren't evenly
 /// spaced.
-fn ansi256((r, g, b): (u8, u8, u8)) -> u8 {
+pub fn ansi256((r, g, b): (u8, u8, u8)) -> u8 {
     const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
     let step = |v: u8| {
         (0..6u8)
@@ -87,22 +93,31 @@ pub fn at(t: f64) -> (u8, u8, u8) {
     )
 }
 
-/// "Bramble", bold, one shade of the gradient per letter, then the version, dim.
-pub fn wordmark(version: &str, palette: Palette) -> String {
+/// What the header says after the name.
+pub const TAGLINE: &str = "Your passwords, on the command line";
+
+/// "Bramble" in bold, in the gradient's first shade, then the tagline running through the rest of
+/// it to Old rose, one shade per character: `vp`'s header, in our pink.
+pub fn banner(palette: Palette) -> String {
     let word = "Bramble";
+    let rest = format!(" - {TAGLINE}");
     if palette == Palette::None {
-        return format!("{word} v{version}");
+        return format!("{word}{rest}");
     }
-    let n = word.chars().count() as f64 - 1.0;
-    let mut out = String::new();
-    for (i, ch) in word.chars().enumerate() {
-        let styled = ch.to_string().attribute(Attribute::Bold);
-        out += &match color(at(i as f64 / n), palette) {
-            Some(c) => styled.with(c).to_string(),
-            None => ch.to_string(),
-        };
+    let paint = |ch: char, t: f64| match color(at(t), palette) {
+        Some(c) => ch
+            .to_string()
+            .with(c)
+            .attribute(Attribute::Bold)
+            .to_string(),
+        None => ch.to_string(),
+    };
+    let mut out: String = word.chars().map(|ch| paint(ch, 0.0)).collect();
+    let n = (rest.chars().count() as f64 - 1.0).max(1.0);
+    for (i, ch) in rest.chars().enumerate() {
+        out += &paint(ch, i as f64 / n);
     }
-    out + &format!(" v{version}").attribute(Attribute::Dim).to_string()
+    out
 }
 
 /// The chosen row, in Old rose.
@@ -113,14 +128,12 @@ pub fn accent(text: &str) -> String {
     }
 }
 
-/// A row with everything after its first `cols` characters dimmed: the detail beside the label.
-pub fn dim_after(text: &str, cols: usize) -> String {
-    if palette() == Palette::None {
+/// The pointer, the hint and the detail beside a label: grey, as `vp` shows them.
+pub fn dim(text: &str) -> String {
+    if palette() == Palette::None || text.is_empty() {
         return text.to_string();
     }
-    let head: String = text.chars().take(cols).collect();
-    let tail: String = text.chars().skip(cols).collect();
-    format!("{head}{}", tail.attribute(Attribute::Dim))
+    text.attribute(Attribute::Dim).to_string()
 }
 
 #[cfg(test)]
@@ -146,11 +159,23 @@ mod tests {
     }
 
     #[test]
-    fn the_wordmark_is_plain_without_colour_and_one_colour_per_letter_with_it() {
-        assert_eq!(wordmark("0.1.0", Palette::None), "Bramble v0.1.0");
-        let colored = wordmark("0.1.0", Palette::TrueColor);
-        assert_eq!(colored.matches("38;2;").count(), 7, "{colored:?}");
-        assert!(colored.contains("38;2;206;100;137") && colored.contains("38;2;240;177;183"));
+    fn the_banner_is_plain_without_colour_and_runs_the_gradient_with_it() {
+        assert_eq!(
+            banner(Palette::None),
+            "Bramble - Your passwords, on the command line"
+        );
+        let colored = banner(Palette::TrueColor);
+        let shades = colored.matches("38;2;").count();
+        assert_eq!(
+            shades,
+            "Bramble - Your passwords, on the command line".len()
+        );
+        // The name in the first shade, the line ending in Old rose.
+        assert!(
+            colored.starts_with("\u{1b}[38;2;206;100;137m"),
+            "{colored:?}"
+        );
+        assert!(colored.contains("38;2;240;177;183"));
         assert_eq!(ansi256((240, 177, 183)), 217);
     }
 }

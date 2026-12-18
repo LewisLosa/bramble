@@ -1,45 +1,137 @@
 //! The command line: every command, its flags and short forms, and the request each one sends to
 //! the agent. See docs/cli.md, "Commands (v1)".
 
-use std::path::PathBuf;
+use std::{ffi::OsString, path::PathBuf};
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{
+    builder::styling::{Ansi256Color, Color, RgbColor, Style, Styles},
+    Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum,
+};
 use serde_json::{json, Value};
 
-use crate::protocol::Request;
+use crate::{
+    header::{self, Palette},
+    protocol::Request,
+};
 
 #[derive(Parser)]
 #[command(
     name = "bramble",
     version,
-    about = "Bramble password manager, on the command line"
+    about = "Your passwords, on the command line",
+    disable_help_subcommand = true
 )]
 pub struct Cli {
-    /// Print one JSON object: {"success": true, ...} or {"success": false, "error": ...}.
+    /// Print the result as one JSON object, {"success": true, ...} or {"success": false, ...}
     #[arg(long, global = true)]
     pub json: bool,
 
-    /// The vault for this command (a name, the start of one, or an id), instead of the selected one.
+    /// Use this vault (a name, the start of one, or an id) instead of the selected one
     #[arg(long, global = true, value_name = "VAULT")]
     pub vault: Option<String>,
 
-    /// The master password, for scripts. Visible to other users in `ps` on most systems: prefer
-    /// --master-password-stdin or BRAMBLE_MASTER_PASSWORD.
+    /// For scripts; shows in `ps`, so prefer BRAMBLE_MASTER_PASSWORD or the option below
     #[arg(
         long,
         global = true,
         value_name = "PASSWORD",
         env = "BRAMBLE_MASTER_PASSWORD",
-        hide_env_values = true
+        hide_env = true
     )]
     pub master_password: Option<String>,
 
-    /// Read the master password from the first line of standard input.
+    /// Read the master password from the first line of standard input
     #[arg(long, global = true, conflicts_with = "master_password")]
     pub master_password_stdin: bool,
 
+    /// Left out in a terminal, the command menu; otherwise this help.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
+}
+
+/// The commands as `--help` groups them and the command menu lists them, in that order.
+pub const GROUPS: &[(&str, &[&str])] = &[
+    (
+        "Entries",
+        &[
+            "get", "totp", "search", "list", "add", "edit", "rm", "generate",
+        ],
+    ),
+    (
+        "Vaults",
+        &["unlock", "lock", "status", "select", "init", "vault"],
+    ),
+];
+
+/// Old rose for headings, bold names, as `vp` styles its help; plain where colour is off.
+fn styles(palette: Palette) -> Styles {
+    let (r, g, b) = header::at(1.0);
+    let rose = match palette {
+        Palette::None => None,
+        Palette::Ansi256 => Some(Color::Ansi256(Ansi256Color(header::ansi256((r, g, b))))),
+        Palette::TrueColor => Some(Color::Rgb(RgbColor(r, g, b))),
+    };
+    let heading = Style::new().bold().fg_color(rose);
+    Styles::styled()
+        .header(heading)
+        .usage(heading)
+        .literal(Style::new().bold())
+        .placeholder(Style::new())
+}
+
+/// `bramble --help`: the header, then the commands in their groups with their short forms beside
+/// them, then the options, as `vp` lays out its own.
+fn help_template(command: &clap::Command, styles: &Styles, palette: Palette) -> String {
+    let (h, name) = (styles.get_header(), styles.get_literal());
+    let mut out = format!(
+        "{}\n\n{{usage-heading}} {{usage}}\n\n",
+        header::banner(palette)
+    );
+    for (title, names) in GROUPS {
+        out += &format!("{h}{title}:{h:#}\n");
+        let rows: Vec<(String, String)> = names
+            .iter()
+            .map(|n| {
+                let sub = command
+                    .find_subcommand(n)
+                    .unwrap_or_else(|| panic!("GROUPS names {n}, which isn't a command"));
+                let names: Vec<&str> = std::iter::once(*n)
+                    .chain(sub.get_visible_aliases())
+                    .collect();
+                let about = sub.get_about().map(|a| a.to_string()).unwrap_or_default();
+                (names.join(", "), about)
+            })
+            .collect();
+        let width = rows.iter().map(|(n, _)| n.len()).max().unwrap_or(0);
+        for (names, about) in rows {
+            let pad = " ".repeat(width - names.len());
+            out += &format!("  {name}{names}{name:#}{pad}  {about}\n");
+        }
+        out += "\n";
+    }
+    out += &format!(
+        "Run {name}bramble{name:#} on its own in a terminal to pick a command.\n\
+         Run {name}bramble <COMMAND> --help{name:#} for a command's options.\n\n"
+    );
+    out + &format!("{h}Options:{h:#}\n{{options}}{{after-help}}")
+}
+
+/// The command line as clap reads it, with the styles and the help this terminal gets.
+pub fn command() -> clap::Command {
+    let palette = header::palette();
+    let styles = styles(palette);
+    let base = Cli::command().styles(styles.clone());
+    let template = help_template(&base, &styles, palette);
+    base.help_template(template)
+}
+
+pub fn parse_from<I, T>(args: I) -> Result<Cli, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let mut matches = command().try_get_matches_from(args)?;
+    Cli::from_arg_matches_mut(&mut matches)
 }
 
 #[derive(Subcommand)]
@@ -51,7 +143,7 @@ pub enum Command {
     #[command(subcommand)]
     Vault(VaultCommand),
 
-    /// Choose the vault later commands use (pick one in a terminal when left out)
+    /// Choose the vault later commands use
     Select { vault: Option<String> },
 
     /// Unlock a vault: the one named, or the selected one
@@ -73,7 +165,8 @@ pub enum Command {
     /// Search entries by name, username, address, notes or #tag
     #[command(visible_alias = "find")]
     Search {
-        query: String,
+        /// Asked for in a terminal when left out
+        query: Option<String>,
         #[arg(long = "type", value_enum)]
         kind: Option<EntryType>,
     },
@@ -101,8 +194,9 @@ pub enum Command {
     /// Change an entry's fields
     Edit {
         entry: Option<String>,
-        /// field=value; repeat for more. A name that isn't one of the type's fields sets a custom field.
-        #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
+        /// field=value; repeat for more. A name that isn't one of the type's fields sets a custom
+        /// field. Left out in a terminal, you pick the field and type its value.
+        #[arg(long = "set", value_name = "FIELD=VALUE")]
         set: Vec<String>,
     },
 
@@ -140,6 +234,7 @@ pub enum Command {
 }
 
 #[derive(Subcommand)]
+#[command(disable_help_subcommand = true)]
 pub enum VaultCommand {
     /// Create a vault, or one from a backup file
     Create(CreateArgs),
@@ -168,9 +263,10 @@ pub struct CreateArgs {
 
 #[derive(Args)]
 pub struct AddArgs {
+    /// Left out in a terminal, with the name, `add` asks for each field
     #[arg(value_enum)]
-    pub kind: AddType,
-    pub name: String,
+    pub kind: Option<AddType>,
+    pub name: Option<String>,
     #[arg(long, short)]
     pub username: Option<String>,
     /// Repeat for more than one
@@ -266,7 +362,7 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
         Command::Add(a) => (
             "add".into(),
             json!({
-                "type": match a.kind { AddType::Login => "login", AddType::Note => "note" },
+                "type": a.kind.map(|k| match k { AddType::Login => "login", AddType::Note => "note" }),
                 "name": a.name,
                 "username": a.username,
                 "urls": a.url,

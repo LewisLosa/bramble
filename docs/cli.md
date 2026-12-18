@@ -131,6 +131,10 @@ through its old name, `storage::ops`.
   `config` will set the idle lock too.
 - Hardening in the agent: no core dumps; not dumpable on Linux (so other programs of the same user
   can't read its memory); no debugger attach on macOS; the vault key is wiped on lock.
+- The agent starts with nothing open but `/dev/null` on its standard streams: the client marks
+  every other descriptor it inherited close-on-exec before starting it. Otherwise a pipe that
+  whatever ran the client leaked (a CI runner, `expect`) would stay open as long as the agent ran,
+  and the program reading it would wait.
 - What this does not stop: a program running as you can still ask the unlocked agent for a
   secret, or replace the `bramble` command. The idle lock and the record of callers narrow it.
   Later: an allow-list of programs that may ask.
@@ -277,14 +281,15 @@ the other's half-written temp file into place.
 ```
 bramble vault ... | init | select  see Vaults
 bramble pair <code> | --invite     see Pairing
+bramble                            the command menu (Interactive mode)
 bramble unlock [vault] | lock | status
 bramble list [--type T]            also: ls
-bramble search <query>             also: find
-bramble get <entry> [--field F]    also: show
-bramble totp <entry>
-bramble add <type> <name> [--username U] [--url U] [--password P | --generate]   also: new
-bramble edit <entry> [--set F=value ...]
-bramble rm <entry> [--yes]         also: remove, delete
+bramble search [query]             also: find
+bramble get [entry] [--field F]    also: show
+bramble totp [entry]
+bramble add [type] [name] [--username U] [--url U] [--password P | --generate]   also: new
+bramble edit [entry] [--set F=value ...]
+bramble rm [entry] [--yes]         also: remove, delete
 bramble generate [--length N] [--words N] [--no-symbols]   also: gen
 bramble import <format> <file>
 bramble export <file> [--format F]
@@ -295,13 +300,51 @@ bramble completions <shell>
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
-when it is locked.
+when it is locked. An argument in brackets is asked for in a terminal when left out (Interactive
+mode); without one, leaving it out is an error that names it.
+
+`--help` groups the commands as `vp --help` does: the header, the usage line, "Entries" and
+"Vaults" with each command's short forms beside it, then the options. The groups are `GROUPS` in
+`cli.rs`, which the menu shares; a test fails if a command is in neither.
 
 ## Interactive mode
 
-In a terminal, leaving out an argument a command needs shows a picker instead of an error, as
-`vp` (Vite+) does: `get`, `totp`, `edit` and `rm` with no entry; `unlock`, `select` and
-`vault rm` with no vault when there is more than one; a name that matches several entries.
+After `vp` (Vite+), whose command line people like: in a terminal, nothing has to be remembered.
+
+`bramble` on its own opens the command menu, on the whole screen under the header, as `vp` does:
+
+```
+Bramble - Your passwords, on the command line
+
+Select a command (↑/↓, Enter to run, type to search):
+
+  › get: Print an entry's password, or another field
+    totp
+    search
+    list
+    ...
+    vault remove
+```
+
+- The commands in the `--help` order, `vault` as its three and `init` left out (it is
+  `vault create`). Only the selected one shows what it does. Typing matches the start of a name, a
+  word in it or a short form (`ls` finds `list` and `vault list`), not fuzzily: a menu of fifteen
+  wants the exact few. Enter leaves the menu, which leaves nothing behind, and runs the command as
+  if typed after whatever flags came first (`bramble --vault Work` then `get`).
+- Without a terminal, `bramble` alone prints the help and exits 2; with `--json`, the usual
+  failure, "Name a command".
+
+Leaving out an argument a command needs asks for it instead of failing:
+
+- `get`, `totp`, `edit` and `rm` with no entry, `unlock`, `select` and `vault rm` with no vault
+  when there is more than one, and a name that matches several entries: a picker.
+- `search` with no query: "Search for:".
+- `add` with no name: the type (a picker), the name, then for a login the username, the address
+  and the password, where empty generates one; for a note, its text.
+- `edit` with no `--set`: the entry, then the field (a picker of the type's fields, the custom
+  fields, name, notes, tags and "New custom field"), then its value. Secrets are typed without
+  echo; an empty new password generates one.
+- `vault create` (and `init`) with no `--name`: the name, where empty keeps the apps' "Vault N".
 
 ```
 $ bramble get
@@ -313,22 +356,27 @@ Select an entry (↑/↓, Enter to choose, type to search): git
 Tip: run this directly with `bramble get GitHub`
 ```
 
-- Typing filters fuzzily (the name counts for more than the detail beside it); ↑/↓, Tab,
-  Ctrl+P/N and Page Up/Down move; Esc clears the search; Ctrl+C cancels with exit code 130 and
-  does nothing. The tip names the command to type next time, quoted for a shell.
-- With nothing named, the picker shows even when one entry would do: a password manager shouldn't
-  print a secret nobody chose. A name that matches exactly one entry needs no picker. `totp` offers
-  only the logins that have a code.
-- Over the first picker, "Bramble" in bold, one shade per letter from `oklch(64% 0.14 0)` to Old
-  rose, `oklch(82% 0.075 12)` (packages/theme/theme.css), then the version, dimmed; the chosen row
-  in Old rose. 24-bit colour where `COLORTERM` says so, the nearest of 256 otherwise, plain with
-  `NO_COLOR`.
+- In a picker, typing filters fuzzily (the name counts for more than the detail beside it). In
+  both, ↑/↓, Tab, Ctrl+P/N and Page Up/Down move, "↑ more" and "↓ more" say the list goes on, Esc
+  clears the search, and Ctrl+C cancels with exit code 130 and does nothing.
+- Each run ends with a tip: the line that does the same next time, quoted for a shell. A secret
+  never goes in it, so never into the scrollback: `--set password=<value>`, `--notes <text>`, and
+  `--generate` where one was generated.
+- With nothing named, the entry picker shows even when one entry would do: a password manager
+  shouldn't print a secret nobody chose. A name that matches exactly one entry needs no picker.
+  `totp` offers only the logins that have a code.
+- The header, over the menu, the first picker and `--help`: "Bramble" in bold in
+  `oklch(64% 0.14 0)`, then " - Your passwords, on the command line" running from there to Old
+  rose, `oklch(82% 0.075 12)` (packages/theme/theme.css), one shade per character, as `vp` runs
+  its blue to violet. The chosen row's name is Old rose, the pointer and details grey, the help's
+  headings Old rose. 24-bit colour where `COLORTERM` says so, the nearest of 256 otherwise (macOS
+  Terminal), plain with `NO_COLOR`, with `TERM` unset or `dumb`, or into a pipe.
 - Never without a terminal or with `--json`: those keep the error that names what to pass.
-- Drawn on the terminal, with the result on standard output, so `bramble get | pbcopy` picks and
-  copies.
-- The picker is a question the TypeScript side asks (`select`, with the choices), like the
-  password and confirmation; the Rust client draws it with crossterm. Command logic stays in
-  TypeScript.
+- Drawn on the terminal (standard error), with the result on standard output, so
+  `bramble get | pbcopy` picks and copies.
+- The pickers and prompts are questions the TypeScript side asks (`select`, with the choices),
+  like the password and confirmation; the Rust client draws them with crossterm. The menu is the
+  client's own, since it runs before there is a request. Command logic stays in TypeScript.
 
 ## Testing
 

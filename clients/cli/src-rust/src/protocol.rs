@@ -7,12 +7,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// One row of a picker: what it shows, and what choosing it answers.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Choice {
     pub label: String,
     #[serde(default)]
     pub detail: String,
     pub value: String,
+    /// Other words that find it as its label does: a command's short forms.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<String>,
 }
 
 /// Client to agent.

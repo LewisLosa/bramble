@@ -12,19 +12,35 @@ export function shellWord(word: string): string {
 	return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
-async function tip(ctx: Context, line: string): Promise<void> {
+export async function tip(ctx: Context, line: string): Promise<void> {
 	await ctx.ui.say(`Tip: run this directly with \`${line}\``);
 }
 
 /**
+ * What a command was run without, typed at the terminal in the interactive mode. Otherwise `error`,
+ * which says what to pass.
+ */
+export async function askFor(ctx: Context, prompt: string, error: string): Promise<string> {
+	if (!ctx.ui.pickers) throw new Error(error);
+	return ctx.ui.text(prompt, error);
+}
+
+/** How a tip names `entry`: by name when that is unambiguous, else by id. */
+export function entryWord(entries: Entry[], entry: Entry): string {
+	return shellWord(matchEntries(entries, entry.name).length === 1 ? entry.name : entry.id);
+}
+
+/**
  * The entry `query` names, or the one picked from `entries` (all of them, or those it matched).
- * `command` is how the tip shows the line to type next time, with the entry in place of `%`.
+ * `command` is how the tip shows the line to type next time, with the entry in place of `%`; a
+ * command that asks more after this shows its own tip at the end instead (`tip: false`).
  */
 export async function pickEntry(
 	ctx: Context,
 	entries: Entry[],
 	query: string | undefined,
 	command: string,
+	{ tip: showTip = true } = {},
 ): Promise<Entry> {
 	if (query !== undefined && !ctx.ui.pickers) return findEntry(entries, query);
 	const among = query === undefined ? entries : matchEntries(entries, query);
@@ -41,9 +57,7 @@ export async function pickEntry(
 	});
 	const id = await ctx.ui.select("Select an entry", choices, "an entry's name");
 	const entry = among.find((e) => e.id === id) as Entry;
-	// By name when that is unambiguous, else by id.
-	const word = matchEntries(entries, entry.name).length === 1 ? entry.name : entry.id;
-	await tip(ctx, command.replace("%", shellWord(word)));
+	if (showTip) await tip(ctx, command.replace("%", entryWord(entries, entry)));
 	return entry;
 }
 

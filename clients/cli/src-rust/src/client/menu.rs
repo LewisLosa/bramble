@@ -1,0 +1,122 @@
+//! `bramble` on its own, in a terminal: the command menu, as `vp` (Vite+) shows its own. Choosing
+//! a command runs it as if typed, so whatever it is missing is asked for next. See docs/cli.md,
+//! "Interactive mode".
+
+use std::io;
+
+use super::picker::{self, Choice};
+use crate::{cli, header};
+
+/// The menu's rows, in the order `--help` groups them: `vault` as its three, and `init` left out,
+/// being `vault create` too. A row's value is the command's words, space-separated.
+pub fn choices(command: &clap::Command) -> Vec<Choice> {
+    let row = |words: String, sub: &clap::Command, aliases: Vec<String>| Choice {
+        label: words.clone(),
+        detail: sub.get_about().map(|a| a.to_string()).unwrap_or_default(),
+        value: words,
+        keywords: aliases,
+    };
+    let mut rows = vec![];
+    for name in cli::GROUPS.iter().flat_map(|(_, names)| names.iter()) {
+        let Some(sub) = command.find_subcommand(name) else {
+            continue;
+        };
+        if *name == "init" {
+            continue;
+        }
+        if sub.has_subcommands() {
+            for inner in sub.get_subcommands().filter(|c| !c.is_hide_set()) {
+                let words = format!("{name} {}", inner.get_name());
+                let aliases = inner
+                    .get_visible_aliases()
+                    .map(|a| format!("{name} {a}"))
+                    .collect();
+                rows.push(row(words, inner, aliases));
+            }
+        } else {
+            let aliases = sub.get_visible_aliases().map(String::from).collect();
+            rows.push(row(name.to_string(), sub, aliases));
+        }
+    }
+    rows
+}
+
+/// The chosen command's words, or None when cancelled with Ctrl+C.
+pub fn run() -> io::Result<Option<Vec<String>>> {
+    let rows = choices(&cli::command());
+    let banner = header::banner(header::palette());
+    Ok(
+        picker::run("Select a command", rows, picker::MENU, &banner)?
+            .map(|choice| choice.value.split(' ').map(String::from).collect()),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_every_command_once_in_the_help_order() {
+        let rows = choices(&cli::command());
+        let labels: Vec<&str> = rows.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "get",
+                "totp",
+                "search",
+                "list",
+                "add",
+                "edit",
+                "rm",
+                "generate",
+                "unlock",
+                "lock",
+                "status",
+                "select",
+                "vault create",
+                "vault list",
+                "vault remove",
+            ]
+        );
+        let list = rows.iter().find(|c| c.label == "list").unwrap();
+        assert_eq!(list.keywords, ["ls"]);
+        assert_eq!(list.detail, "List entries");
+        let vault_rm = rows.iter().find(|c| c.label == "vault remove").unwrap();
+        assert_eq!(vault_rm.keywords, ["vault rm"]);
+    }
+
+    #[test]
+    fn every_row_runs_as_typed() {
+        for row in choices(&cli::command()) {
+            let words = std::iter::once("bramble").chain(row.value.split(' '));
+            let parsed = cli::parse_from(words).unwrap_or_else(|e| panic!("{}: {e}", row.value));
+            assert!(parsed.command.is_some(), "{}", row.value);
+        }
+    }
+
+    fn typed(query: &str) -> Vec<String> {
+        let mut state = picker::State::menu(choices(&cli::command()), 20);
+        for c in query.chars() {
+            state.key(picker::Key::Char(c));
+        }
+        state
+            .matches
+            .iter()
+            .map(|&i| state.choice(i).label.clone())
+            .collect()
+    }
+
+    #[test]
+    fn typing_matches_the_start_of_a_name_or_a_short_form_as_vp_does() {
+        assert_eq!(typed("g"), ["get", "generate"]);
+        assert_eq!(typed("show"), ["get"]);
+        assert_eq!(typed("ls"), ["list", "vault list"]);
+        // A word inside a name counts, after the names it starts (`rm` is also `remove`).
+        assert_eq!(typed("re"), ["rm", "vault remove"]);
+        assert_eq!(typed("cr"), ["vault create"]);
+        assert_eq!(typed("rm"), ["rm", "vault remove"]);
+        assert_eq!(typed("vault l"), ["vault list"]);
+        assert!(typed("x").is_empty());
+    }
+}

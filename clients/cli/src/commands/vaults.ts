@@ -23,7 +23,10 @@ export const createArgs = z.object({
 });
 
 export async function create(ctx: Context, args: z.infer<typeof createArgs>): Promise<Result> {
-	const name = args.name ?? "";
+	// In the interactive mode a name left out is asked for; empty keeps the apps' "Vault N".
+	const name =
+		args.name ??
+		(ctx.ui.pickers ? (await ctx.ui.text("Vault name (optional):", "--name")).trim() : "");
 	if (args.backupFile) {
 		const source = await openFile(args.backupFile);
 		const password = await masterPassword(ctx, "Master password the backup was made with:");

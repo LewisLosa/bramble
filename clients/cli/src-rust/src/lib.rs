@@ -7,6 +7,7 @@ pub mod cli;
 pub mod client;
 pub mod commands;
 pub mod engine;
+pub mod header;
 pub mod paths;
 pub mod protocol;
 pub mod web;

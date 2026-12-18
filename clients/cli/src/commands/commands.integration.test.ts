@@ -59,12 +59,12 @@ describe("vaults", () => {
 	});
 
 	it("asks for the password twice on a terminal, and names the flag without one", async () => {
-		const ui = scriptedUi([PW, PW]);
+		const ui = scriptedUi(["Work", PW, PW]);
 		const { run } = setup(ui);
-		await run("vault.create", {});
-		expect(ui.asked).toEqual(["New master password:", "Type it again:"]);
+		expect(await run("vault.create", {})).toMatchObject({ vault: { name: "Work" } });
+		expect(ui.asked).toEqual(["Vault name (optional):", "New master password:", "Type it again:"]);
 		await expect(setup().run("vault.create", {})).rejects.toThrow(/--master-password/);
-		await expect(setup(scriptedUi([PW, "other"])).run("vault.create", {})).rejects.toThrow(
+		await expect(setup(scriptedUi(["", PW, "other"])).run("vault.create", {})).rejects.toThrow(
 			/didn't match/,
 		);
 	});
@@ -238,7 +238,9 @@ describe("entries", () => {
 
 	it("rejects malformed arguments before doing anything", async () => {
 		const { run } = await withVault();
-		await expect(run("add", { type: "login" })).rejects.toThrow(/Bad arguments for add/);
+		await expect(run("add", { type: "card", name: "Visa" })).rejects.toThrow(
+			/Bad arguments for add/,
+		);
 		await expect(run("nope")).rejects.toThrow(/Unknown command/);
 	});
 });
@@ -301,6 +303,74 @@ describe("the interactive mode", () => {
 		await expect(run("get", { entry: "serv" }, { ui: json })).rejects.toThrow(
 			/More than one entry/,
 		);
+		await expect(run("search", {})).rejects.toThrow("`bramble search <text>`");
+		await expect(run("add", { type: "login" })).rejects.toThrow(
+			"Name the entry: `bramble add <login|note> <name>`.",
+		);
+		await expect(run("edit", { entry: "GitHub" }, { ui: json })).rejects.toThrow(
+			"Name a change: `bramble edit <entry> --set field=value`.",
+		);
+	});
+
+	it("asks what to search for", async () => {
+		const ui = scriptedUi(["git"]);
+		const { run } = await withEntries(ui);
+		expect(await run("search", {})).toMatchObject({ entries: [{ name: "GitHub" }] });
+		expect(ui.asked).toEqual(["Search for:"]);
+	});
+
+	it("asks for a new entry's type, name and fields, then shows the line without the password", async () => {
+		const ui = scriptedUi(["Login", "Mail", "me@example.com", "mail.example.com", ""]);
+		const { run } = await withEntries(ui);
+		const added = (await run("add", {})).entry as { fields: { password: string } };
+		expect(added).toMatchObject({
+			name: "Mail",
+			urls: ["mail.example.com"],
+			fields: { username: "me@example.com" },
+		});
+		expect(added.fields.password.length).toBeGreaterThanOrEqual(16);
+		expect(ui.asked).toEqual([
+			"Select a type",
+			"Name:",
+			"Username (optional):",
+			"Address (optional):",
+			"Password (leave empty to generate one):",
+		]);
+		expect(ui.said).toEqual([
+			"Tip: run this directly with `bramble add login Mail -u me@example.com --url mail.example.com --generate`",
+		]);
+
+		const note = scriptedUi(["Wifi", "the code is 1234"]);
+		const made = (await run("add", { type: "note" }, { ui: note })).entry;
+		expect(made).toMatchObject({ name: "Wifi", fields: { notes: "the code is 1234" } });
+		expect(note.said).toEqual([
+			"Tip: run this directly with `bramble add note Wifi --notes <text>`",
+		]);
+	});
+
+	it("asks which field to change and its value, keeping a secret out of the tip", async () => {
+		const ui = scriptedUi(["GitHub", "username", "new-me"]);
+		const { run } = await withEntries(ui);
+		expect(await run("edit", {})).toMatchObject({ changed: ["username"] });
+		expect(ui.asked).toEqual(["Select an entry", "Select a field", "New username:"]);
+		expect(ui.said).toEqual([
+			"Tip: run this directly with `bramble edit GitHub --set username=new-me`",
+		]);
+
+		const pw = scriptedUi(["password", ""]);
+		await run("edit", { entry: "GitHub" }, { ui: pw });
+		expect(pw.said).toEqual([
+			"Tip: run this directly with `bramble edit GitHub --set password=<value>`",
+		]);
+		const now = await run("get", { entry: "GitHub" }, { ui: scriptedUi() });
+		expect(now.value).not.toBe("gh-pw");
+		expect((now.value as string).length).toBeGreaterThanOrEqual(16);
+
+		const custom = scriptedUi(["New custom field", "pin", "4321"]);
+		await run("edit", { entry: "Bank" }, { ui: custom });
+		expect(await run("get", { entry: "Bank", field: "pin" }, { ui: scriptedUi() })).toMatchObject({
+			value: "4321",
+		});
 	});
 
 	it("picks a vault for unlock when several have none selected, and for vault rm", async () => {
