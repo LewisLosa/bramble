@@ -400,7 +400,8 @@ bramble completions [shell]        bash, zsh, fish, powershell, elvish; $SHELL's
 the commands: every command and short form, the values of `--from`, `--format` and `--type`, and
 file names where a file goes. The hidden `agent` and `selftest` are left out, and so is the
 menu's row for it. Printed to a terminal, a line on standard error says where to save it; the
-packages (phase 5) will install it.
+packages (phase 5) will install it. Entry and vault names aren't completed: that would mean asking
+the agent at every Tab, which was weighed and left out.
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
