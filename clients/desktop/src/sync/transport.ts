@@ -1,31 +1,10 @@
-// Device sync: enrollment and the live roster session.
-//
-// The host runs in THIS webview rather than a separate one. The extension needs an offscreen
-// document because MV3's service worker has no DOM; mobile has one webview and so does the
-// desktop, so @core's transport, relay client and merge engine run in-process. macOS WKWebView
-// exposes RTCPeerConnection, RTCDataChannel and WebSocket, which is what makes that possible
-// without a native bridge. See docs/desktop-port.md.
-//
-// The crypto still comes from the Rust side (`desktopSyncCrypto`), because the VEK lives there
-// and never crosses into the webview. That is the only structural difference from mobile.
+// Device sync: enrollment's host half, core's (docs/sync-host.md), wired here to the desktop's
+// adapters. It runs in THIS webview, as @core's transport, relay client and merge engine do: macOS
+// WKWebView exposes RTCPeerConnection, RTCDataChannel and WebSocket. The crypto comes from the Rust
+// side (`desktopSyncCrypto`), because the VEK lives there and never crosses into the webview. What
+// is the desktop's own is the invite over the browser link.
 
-import type {
-	EnrollApproval,
-	EntriesPayload,
-	RosterEntry,
-	RosterPayload,
-	WireRecoverySlot,
-} from "@core/index";
-import type { AdmissionRecord } from "@core/sync/admission";
-import type { ShortCode } from "@core/sync/short-code";
-import { startEnroll } from "@core/sync/transport/enroll-host";
-import {
-	type InviteAdmission,
-	inviterJudge,
-	joinerRoster,
-} from "@core/sync/transport/enroll-judge";
-import type { MeshSession } from "@core/sync/transport/peer-session";
-import { claimShortCode as claimOverRelay } from "@core/sync/transport/short-code-courier";
+import { createEnrollmentHost, type InviteOptions } from "@core/sync/host/enrollment-host";
 import { listen } from "@tauri-apps/api/event";
 import { desktopCrypto } from "../adapters/crypto";
 import { onVaultStateChange } from "../adapters/vault-session";
@@ -41,290 +20,54 @@ import {
 	syncTargetVaultId,
 } from "./roster";
 
-type Admission = InviteAdmission;
+const host = createEnrollmentHost({
+	crypto: desktopCrypto,
+	syncCrypto: desktopSyncCrypto,
+	deviceKeypair: () => deviceKeypair(),
+	syncAdmissionSign: (password, saltB64, canonical) =>
+		syncAdmissionSign(password, saltB64, canonical),
+	clearSyncIdentity: () => clearSyncIdentity(),
+	onVaultStateChange: (cb) => onVaultStateChange(cb),
+	bus: { report: (s) => report(s), emit: (e) => emit(e) },
+	roster: {
+		syncTargetVaultId: () => syncTargetVaultId(),
+		addToLocalRoster: (vaultId, added) => addToLocalRoster(vaultId, added),
+		maybeStartRosterSync: () => maybeStartRosterSync(),
+		stopRosterSync: () => stopRosterSync(),
+		clearGroupState: () => clearGroupState(),
+	},
+});
+
+export const {
+	approveEnrollment,
+	getPendingEnrollApproval,
+	startEnrollJoin,
+	claimShortCode,
+	stopEnrollInvite,
+	endInviteOnLock,
+	stopSync,
+	resetSyncState,
+} = host;
 
 /**
- * Add a freshly joined device, already admission-signed by the host if it could be, to this vault's
- * roster, in the process that ran the enrollment rather than in the window that started it.
- *
- * The window can be closed the moment the code is handed over, and on desktop closing it does not
- * end the process, so the UI's own copy of this write is the half that can go missing. Losing it
- * leaves the joiner rejected as "not in roster" when it comes back for ongoing sync, which reads
- * as a pairing that worked and then silently didn't. Idempotent with the UI write: the roster merge
- * is a union.
- *
- * Failure is reported, not thrown: the enrollment itself succeeded, and the UI may still land its
- * own write. See docs/p2p-sync-revocation-hardening.md.
+ * Open an invite. With `viaLink`, it is delivered to a browser over the link: the copy runs on the
+ * link, only with the browser that paired in this dialog, and needs no second check. Rust binds the
+ * invite to the first browser that links while it is armed; nothing starts until then. Never set
+ * for a phone's invite.
  */
-async function addJoiner(vaultId: string, entryJson: string): Promise<void> {
-	try {
-		const added = joinerRoster(entryJson);
-		if (!added) throw new Error("not a device introduction");
-		await addToLocalRoster(vaultId, added);
-	} catch (e) {
-		report(`sync: could not add the new device to the roster (${(e as Error).message})`);
-	}
-}
-
-// ---- the enrollment approval ----
-
-let session: MeshSession | null = null;
-/** Stops listening for the browser a link invite was bound to. */
-let stopLinkPaired: (() => void) | null = null;
-/** Where this device's invite stands: waiting for a device (or for the user's answer), or sending a
- * vault the user let go. Null while no invite is open. */
-let invite: "waiting" | "sending" | null = null;
-
-/**
- * The approval the host is parked on. Held at module scope rather than in a component because
- * the joiner is sitting on an open channel with nothing sent yet, and the window that has to
- * answer can be closed and reopened before it does. Closing the vault window does not end the
- * process here, which makes that more likely, not less.
- */
-let pendingApproval: {
-	sas: string;
-	sasEmoji: number[];
-	label: string;
-	settle: (ok: boolean) => void;
-} | null = null;
-
-function settleApproval(approved: boolean): void {
-	const pending = pendingApproval;
-	pendingApproval = null;
-	pending?.settle(approved);
-}
-
-/** Answer the prompt: true releases the vault to the joiner, false burns the invite. */
-export async function approveEnrollment(approved: boolean): Promise<void> {
-	settleApproval(approved);
-}
-
-/** The prompt still outstanding, for a window that mounted after it was raised. */
-export async function getPendingEnrollApproval(): Promise<EnrollApproval | null> {
-	if (!pendingApproval) return null;
-	const { sas, sasEmoji, label } = pendingApproval;
-	return { sas, sasEmoji, label };
-}
-
-// ---- enrollment ----
-
-export async function startEnrollInvite(opts: {
-	relayUrl: string;
-	iceUrl?: string;
-	groupKeyB64: string;
-	psk: string;
-	roster: RosterPayload;
-	entries: EntriesPayload;
-	passwordCheck?: { saltB64: string; slotIdB64: string; verifierB64: string };
-	recoverySlots?: WireRecoverySlot[];
-	/** Lets this process admit the joiner itself rather than relying on the window. See admitJoiner. */
-	admission?: Admission;
-	/** Delivered to a browser over the link: the copy runs on the link, only with the browser
-	 * that paired in this dialog, and needs no second check. Never set for a phone's invite. */
-	viaLink?: boolean;
-	/** Served over the relay only: a browser over the link already has the full code. */
-	shortCode?: { code: ShortCode; pairingCode: string };
-}): Promise<void> {
-	const { privateKey, publicKey } = await deviceKeypair();
-	// Pinned now, for the same reason the VEK is: an invite stays open as long as the code is on
-	// screen, and the roster this enrollment writes to must be the one the user is sharing, not
-	// whichever vault they switched to before the joiner arrived.
-	const vaultId = await syncTargetVaultId();
-	// Captured now, while the user is demonstrably in the vault they are sharing. The VEK is
-	// process-global and an invite stays open as long as the code is on screen, so reading it
-	// at send time would ship whichever vault they had switched to by then, handing the joiner
-	// something it could never open.
-	const vekB64 = await desktopCrypto.exportVek();
-
-	session?.stop();
-	// A new invite supersedes any prompt left over from the last one.
-	settleApproval(false);
-	const { admission } = opts;
-
-	/** Start the copy: over the link with no second check for a browser that linked by emoji, or
-	 * over the relay behind the emoji prompt for a phone. */
-	const begin = async (overLink: boolean, boundPeer?: string) => {
-		session = await startEnroll("inviter", {
-			vekB64,
-			admission,
-			judge: admission
-				? inviterJudge(
-						admission,
-						opts.roster,
-						async (key, message, sig) =>
-							Boolean(await desktopSyncCrypto.roster_verify(key, message, sig)),
-						syncAdmissionSign,
-					)
-				: undefined,
-			devicePubB64: publicKey,
-			devicePrivB64: privateKey,
-			peerSource: overLink ? linkPeerSourceFor("enroll", () => boundPeer) : undefined,
-			// Park the transfer on the user's answer: authenticated is not authorized. An emoji link
-			// was already answered on both screens, and only that browser can hold its key.
-			approve: overLink
-				? async () => {
-						invite = "sending";
-						return true;
-					}
-				: (sas, label) =>
-						new Promise<boolean>((resolve) => {
-							const settle = (approved: boolean) => {
-								if (approved) invite = "sending";
-								resolve(approved);
-							};
-							pendingApproval = { sas: sas.digits, sasEmoji: sas.emoji, label, settle };
-							emit({ kind: "enroll-approval", sas: sas.digits, sasEmoji: sas.emoji, label });
-						}),
-			// The window closed: refuse anything parked on the prompt, and say so rather than
-			// leaving a dead prompt on screen.
-			onInviteExpired: () => {
-				invite = null;
-				settleApproval(false);
-				emit({ kind: "enroll-expired" });
-			},
-			onEnrollFailed: (message) => {
-				invite = null;
-				emit({ kind: "enroll-failed", message });
-			},
-			onEnrollAttemptFailed: (message) => emit({ kind: "enroll-attempt-failed", message }),
-			shortCode: overLink ? undefined : opts.shortCode,
-			onShortCodeWrongTry: (triesLeft) => emit({ kind: "short-code-wrong-try", triesLeft }),
-			onShortCodeWithdrawn: () => emit({ kind: "short-code-withdrawn" }),
-			onShortCodeEnded: () => emit({ kind: "short-code-ended" }),
-			// Write the roster here FIRST, then tell the UI. It does the same write, so ordering the
-			// two makes its read see this one rather than racing it.
-			onEnrolled: (entryJson) => {
-				invite = null;
-				void (async () => {
-					if (vaultId) await addJoiner(vaultId, entryJson);
-					emit({ kind: "enrolled", entryJson });
-					// Sync starts on unlock, and only for a vault already in a group. A first pairing
-					// makes the group, so start it now that the new device is in the roster.
-					await maybeStartRosterSync();
-				})();
-			},
-			relayUrl: opts.relayUrl,
-			iceUrl: opts.iceUrl,
-			groupKeyB64: opts.groupKeyB64,
-			psk: opts.psk,
-			roster: opts.roster,
-			entries: opts.entries,
-			passwordCheck: opts.passwordCheck,
-			recoverySlots: opts.recoverySlots,
-			wasm: desktopSyncCrypto,
-			report,
-		});
-	};
-
-	stopLinkPaired?.();
-	stopLinkPaired = null;
-	invite = "waiting";
-	if (!opts.viaLink) return begin(false);
-	// Rust binds the invite to the first browser that links while it is armed. Nothing starts
-	// until then.
-	let started = false;
-	stopLinkPaired = await listen<{ peerId: string }>("link-paired", (e) => {
-		if (started) return;
-		started = true;
-		void begin(true, e.payload.peerId);
+export function startEnrollInvite(
+	opts: Omit<InviteOptions, "link"> & { viaLink?: boolean },
+): Promise<void> {
+	const { viaLink, ...invite } = opts;
+	return host.startEnrollInvite({
+		...invite,
+		link: viaLink
+			? {
+					arm: (start) =>
+						listen<{ peerId: string }>("link-paired", (e) =>
+							start(linkPeerSourceFor("enroll", () => e.payload.peerId)),
+						),
+				}
+			: undefined,
 	});
-}
-
-export async function startEnrollJoin(opts: {
-	relayUrl: string;
-	iceUrl?: string;
-	groupKeyB64: string;
-	psk: string;
-	inviterPub: string;
-	ownEntry: RosterEntry;
-	ownRecord?: AdmissionRecord;
-	password?: string;
-	requirePasswordExchange?: boolean;
-}): Promise<void> {
-	const { privateKey } = await deviceKeypair();
-	session?.stop();
-	invite = null;
-
-	session = await startEnroll("joiner", {
-		relayUrl: opts.relayUrl,
-		iceUrl: opts.iceUrl,
-		groupKeyB64: opts.groupKeyB64,
-		psk: opts.psk,
-		inviterPub: opts.inviterPub,
-		ownEntry: opts.ownEntry,
-		ownRecord: opts.ownRecord,
-		password: opts.password,
-		requirePasswordExchange: opts.requirePasswordExchange,
-		devicePrivB64: privateKey,
-		wasm: desktopSyncCrypto,
-		report,
-		onSas: (sas) => emit({ kind: "sas", sas: sas.digits, sasEmoji: sas.emoji }),
-		onJoined: (r) => emit({ kind: "joined", vaultBlobB64: r.vaultBlobB64, roster: r.roster }),
-		onJoinError: (message) => emit({ kind: "join-error", message }),
-	});
-}
-
-/** Fetch the full pairing code from the device showing this short one. */
-export function claimShortCode(code: ShortCode): Promise<string> {
-	return claimOverRelay({ code, wasm: desktopSyncCrypto, report });
-}
-
-/**
- * Tear down only the enrollment window, leaving any ongoing sync alone.
- *
- * The pairing code is a bearer credential, so the host must stop listening the moment the
- * dialog closes. But a device adding a third one must not lose its live sync to do it, which
- * is what a full stop would cost.
- */
-export async function stopEnrollInvite(): Promise<void> {
-	closeInvite("invite closed");
-}
-
-function closeInvite(line: string): void {
-	settleApproval(false);
-	session?.stop();
-	session = null;
-	invite = null;
-	stopLinkPaired?.();
-	stopLinkPaired = null;
-	report(line);
-}
-
-/**
- * End an invite still waiting when the vault locks. It holds the vault key, the entries and the
- * typed password, which a lock must not leave behind. A device on the approval prompt is refused,
- * and the session ends itself once it has told that device. A vault the user approved finishes
- * sending. Call once at boot; returns an unsubscribe.
- */
-export function endInviteOnLock(): () => void {
-	return onVaultStateChange((locked) => {
-		if (!locked || invite !== "waiting") return;
-		if (!pendingApproval) return closeInvite("invite closed: the vault locked");
-		invite = null;
-		settleApproval(false);
-		report("invite closed: the vault locked");
-	});
-}
-
-/** Full teardown: enrollment and the ongoing roster session both. */
-export async function stopSync(): Promise<void> {
-	settleApproval(false);
-	session?.stop();
-	session = null;
-	invite = null;
-	stopRosterSync();
-	report("disconnected");
-}
-
-/**
- * Wipe every trace of sync from this device, for new-vault creation. @core's createVault calls
- * this through the shell.
- *
- * Order matters: stop the mesh before the keys it authenticates with are gone, or the session
- * keeps running against a group this device can no longer prove membership of.
- */
-export async function resetSyncState(): Promise<void> {
-	await stopSync();
-	await clearGroupState();
-	await clearSyncIdentity();
 }

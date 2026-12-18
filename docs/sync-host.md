@@ -81,8 +81,10 @@ A host is made with what the platform provides:
 ## Order
 
 1. The host in core, from the desktop's code (the newer side, and its 1,700 lines of tests pin the
-   behaviour), with the drift choices above. Desktop then uses it, its tests moved to core where
-   they test the host and kept where they test the link.
+   behaviour). **Done:** `sync/host/{bus,roster-host,enrollment-host,device-keys}.ts`; the
+   desktop's `sync/{bus,keys,roster,transport}.ts` are its wiring, with the same exports, and its
+   tests run unchanged against core's code (one mock now targets `@core/sync/apply-remote`, where
+   the host imports the merge from). The desktop's error wording is kept until mobile moves over.
 2. The bug fixes above, one commit each.
 3. Mobile onto the host; its tests of key rules stay with its store adapter.
 4. The CLI: its key store, `pair`, `sync`, `devices`.
