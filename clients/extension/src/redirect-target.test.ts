@@ -7,13 +7,17 @@ type Listener = (d: Record<string, unknown>) => void;
 
 const h = vi.hoisted(() => {
 	const listeners = new Set<(d: Record<string, unknown>) => void>();
+	const filters: unknown[] = [];
 	const webRequest = {
 		onHeadersReceived: {
-			addListener: (fn: (d: Record<string, unknown>) => void) => listeners.add(fn),
+			addListener: (fn: (d: Record<string, unknown>) => void, filter: unknown) => {
+				listeners.add(fn);
+				filters.push(filter);
+			},
 			removeListener: (fn: (d: Record<string, unknown>) => void) => listeners.delete(fn),
 		},
 	};
-	return { listeners, webRequest };
+	return { listeners, filters, webRequest };
 });
 
 vi.mock("./platform-api", () => ({ api: { webRequest: h.webRequest } }));
@@ -38,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	h.listeners.clear();
+	h.filters.length = 0;
 });
 
 describe("watchRedirect", () => {
@@ -47,6 +52,14 @@ describe("watchRedirect", () => {
 		expect(await watch.location(10)).toBe("https://shop.example/en/");
 		watch.stop();
 		expect(h.listeners.size).toBe(0);
+	});
+
+	// So the listener is handed nothing from the rest of the browser's traffic.
+	it("listens only to fetches to the address's host, with no port in the pattern", () => {
+		watchRedirect("https://cdn.shop.example:8443/i.png?v=2", h.webRequest as never).stop();
+		expect(h.filters).toEqual([
+			{ urls: ["https://cdn.shop.example/*"], types: ["xmlhttprequest"] },
+		]);
 	});
 
 	it("waits for an event that comes after the reply, as Firefox's can", async () => {

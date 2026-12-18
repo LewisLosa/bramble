@@ -33,8 +33,15 @@ export function watchRedirect(url: string, webRequest = api.webRequest) {
 		}
 		wake();
 	};
-	// A port in a match pattern never matches in Firefox, so the address is compared above.
-	webRequest.onHeadersReceived.addListener(listener, { urls: ["<all_urls>"] }, ["responseHeaders"]);
+	// Only requests made with fetch to the icon's host reach the listener, not the rest of the
+	// browser's traffic. The pattern names no port, which would never match in Firefox, so the
+	// address itself is compared above.
+	const { protocol, hostname } = new URL(url);
+	webRequest.onHeadersReceived.addListener(
+		listener,
+		{ urls: [`${protocol}//${hostname}/*`], types: ["xmlhttprequest"] },
+		["responseHeaders"],
+	);
 	return {
 		async location(waitMs = EVENT_WAIT_MS): Promise<string | null> {
 			if (found === null) {
