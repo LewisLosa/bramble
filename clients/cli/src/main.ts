@@ -2,9 +2,11 @@
 // first, so it exists before any core module's top-level code runs. See docs/cli.md.
 
 import "./web/globals";
+import { setProcessWriteLock } from "@core/vault/write-lock";
 import { cliCrypto } from "./adapters/crypto";
 import { cliStorage } from "./adapters/storage";
 import { runCommand } from "./commands";
+import { invoke } from "./host";
 import { selftest } from "./selftest";
 import { VaultSession } from "./session/session";
 import { terminalUi } from "./ui";
@@ -24,6 +26,17 @@ interface Request {
 /** The agent's one session: one open vault at a time, its key in Rust. */
 const session = new VaultSession(cliStorage, cliCrypto);
 
+// The desktop app may share these vault files: core's write lock also takes the one across
+// processes, for the whole read-merge-write. See docs/cli.md, "Sharing the desktop app's vaults".
+setProcessWriteLock({
+	acquire: async () => {
+		const token = await invoke<number>("storage_hold_writes");
+		return async () => {
+			await invoke<null>("storage_release_writes", { token });
+		};
+	},
+});
+
 /**
  * Resolves to `{ data, text, unlocked }`, or `{ error, unlocked }` when the command failed: the agent
  * follows `unlocked` either way, since a command can fail after it unlocked the vault.
@@ -42,6 +55,8 @@ async function handle(requestJson: string): Promise<string> {
 			// Null and absent both mean "not given".
 			vault: request.vault ?? undefined,
 			password: request.password ?? undefined,
+			changedElsewhere: () => invoke<boolean>("storage_changed_elsewhere"),
+			where: () => invoke<{ dataDir: string; sharedWithDesktop: boolean }>("storage_where"),
 		});
 		return JSON.stringify({ ...result, unlocked: session.open !== undefined });
 	} catch (e) {

@@ -167,6 +167,12 @@ export class VaultSession {
 		return true;
 	}
 
+	/** Reads the open vault again: another process (the desktop app) wrote it since. */
+	async reload(): Promise<void> {
+		const open = this.#open;
+		if (open) await this.#opened(open.vault);
+	}
+
 	async lock(): Promise<void> {
 		this.#open = undefined;
 		await this.crypto.lock();

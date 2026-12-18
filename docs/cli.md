@@ -26,8 +26,8 @@ device of its own, so it works where the desktop app isn't installed.
 
 - Passkeys, autofill, security keys, biometrics, cloud backups, key rotation.
 - Attachments: they move peer to peer over WebRTC, which the CLI doesn't have (see Sync).
-- Opening the desktop app's files. Two programs writing one vault file have no lock between them
-  (`vault/write-lock.ts` is in-process only), so the CLI keeps its own.
+- A second copy of a vault on a machine that has the desktop app: the CLI shares the desktop's
+  files instead (Sharing the desktop app's vaults).
 - Syncing while locked. Merging needs the vault key, and the device keys that authenticate to the
   group are sealed under it.
 
@@ -222,12 +222,42 @@ bramble unlock [vault] [--master-password P]           the selected vault when n
 
 ## Data
 
-- Its own data dir: `~/Library/Application Support/app.bramble.cli` on macOS,
-  `$XDG_DATA_HOME/bramble-cli` on Linux, `%APPDATA%\Bramble CLI` on Windows;
-  `BRAMBLE_CLI_HOME` overrides it (tests use this).
+- With the desktop app installed, the CLI uses the desktop's folder and vaults: one copy of each
+  vault per machine, edits in either app seen by the other, no pairing a computer with itself.
+  Otherwise a folder of its own: `~/Library/Application Support/app.bramble.cli` on macOS,
+  `$XDG_DATA_HOME/bramble-cli` on Linux, `%APPDATA%\Bramble CLI` on Windows. `BRAMBLE_CLI_HOME`
+  overrides both (tests use this).
 - The vault files are the same format as every app, through `packages/vault-store`.
 - Sync private keys are sealed under the vault key, as the extension does
   (`docs/sync-keys-at-rest.md`), so the CLI needs no OS keychain.
+
+## Sharing the desktop app's vaults
+
+Users with the desktop app expect `bramble ls` to show the vault they already use, so the CLI
+shares the desktop's files rather than keeping a second copy. Two processes writing one vault need
+a lock between them; without one, two saves in the same instant lose one of them, or one renames
+the other's half-written temp file into place.
+
+- **One writer at a time, across processes.** `packages/vault-store` takes an operating-system
+  file lock on `vault-write.lock` in the data dir around every write, and core's
+  `withVaultWriteLock` takes the same lock for the whole read-merge-write through the platform's
+  `setProcessWriteLock` (`storage_hold_writes` / `storage_release_writes` on the desktop and in the
+  CLI). Every thread of a process shares one hold: the desktop runs commands on its main thread,
+  which a held section needs for its next write. The operating system releases the lock if its
+  holder dies. Temp file names are unique to each process too. A test with two agents writing one
+  vault at once loses entries without the lock and none with it.
+- **Seeing the other app's changes.** `vault-store` notes each vault file as this process last
+  read or wrote it; `changed_elsewhere` says when another process has replaced it since. The
+  desktop asks when its window comes forward and reloads the open vault, as after a sync merge.
+  The CLI asks before each command.
+- **Only a desktop that takes the lock.** The desktop records `storage.sharedWrites` in its
+  meta.json at startup. Until the CLI sees it, it keeps to its own folder, so a desktop from
+  before the lock is never written under. Vaults already made in the CLI's own folder stay there.
+- **One sync.** With the desktop's folder in use, the desktop does the syncing (its sync keys are
+  in the OS credential store); the CLI's edits go out the next time the app runs. Phase 3 keeps
+  the CLI's sync off there.
+- The agent's own files (socket, lock, log) go in `cli/` inside the data dir, apart from the
+  desktop's. `bramble status` says which folder is in use.
 
 ## Sync
 
@@ -266,6 +296,32 @@ bramble completions <shell>
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
 when it is locked.
+
+## Interactive mode
+
+In a terminal, leaving out an argument a command needs shows a picker instead of an error, as
+`vp` (Vite+) does: `get`, `totp`, `edit` and `rm` with no entry; `unlock`, `select` and
+`vault rm` with no vault when there is more than one; a name that matches several entries.
+
+```
+$ bramble get
+Select an entry (↑/↓, Enter to choose, type to search): git
+
+  › GitHub    me@example.com     github.com
+    GitLab    work@example.com   gitlab.com
+
+Tip: run this directly with `bramble get GitHub`
+```
+
+- Typing filters fuzzily; Esc clears the search; Ctrl+C cancels with exit code 130 and does
+  nothing. The tip names the command to type next time.
+- A header with Bramble's name in a pink gradient over the picker, like `vp`'s.
+- Never without a terminal or with `--json`: those keep the error that names what to pass.
+- Drawn on the terminal, with the result on standard output, so `bramble get | pbcopy` picks and
+  copies.
+- The picker is a question the TypeScript side asks (`select`, with the choices), like the
+  password and confirmation; the Rust client draws it with crossterm. Command logic stays in
+  TypeScript.
 
 ## Testing
 
@@ -311,7 +367,8 @@ Homebrew and Nix. The command is `bramble`.
 
 ## Dependencies added
 
-Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url, libc (Unix), and
+Rust (new crate only): rquickjs, tokio, clap, serde, serde_json, rpassword, url, libc (Unix),
+crossterm (the interactive mode), and
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
 desktop). TypeScript: none new; the conformance harness uses chai and `@vitest/expect`, already
@@ -328,7 +385,9 @@ in the lockfile through vitest.
    questions, path grants, peer checks, idle lock, exit when locked, hardening); `vault
    create|list|remove` (with `--backup-file`), `init`, `select`, `unlock`, `lock`, `status`, `list`,
    `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, with `--json` and the
-   non-interactive flags. Left: `import`, `export`, `config`, `completions`.
+   non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
+   `vault-store`, core and the desktop). Left: `import`, `export`, `config`, `completions`, and
+   the interactive mode (below).
 3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
    the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
    mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync

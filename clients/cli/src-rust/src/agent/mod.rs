@@ -74,6 +74,12 @@ pub fn run() -> Result<(), String> {
     let data_dir = paths::data_dir()?;
     std::fs::create_dir_all(&data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
     vault_store::restrict_dir(&data_dir)?;
+    // The agent's own files, apart from the vaults (and from the desktop app's files, when the data
+    // dir is the desktop's).
+    let own = paths::lock_path(&data_dir);
+    let own = own.parent().ok_or("no agent folder")?;
+    std::fs::create_dir_all(own).map_err(|e| format!("{}: {e}", own.display()))?;
+    vault_store::restrict_dir(own)?;
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)

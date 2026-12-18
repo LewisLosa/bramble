@@ -122,10 +122,13 @@ export async function lock(ctx: Context): Promise<Result> {
 export async function status(ctx: Context): Promise<Result> {
 	const open = ctx.session.open ?? null;
 	const selected = await chooseVault(ctx.storage).catch(() => undefined);
+	const where = await ctx.where?.();
+	const lines = [
+		open ? `${open.name} is unlocked.` : `Locked.${selected ? ` Selected: ${selected.name}.` : ""}`,
+		...(where?.sharedWithDesktop ? ["Using the desktop app's vaults."] : []),
+	];
 	return {
-		data: { unlocked: open, selected: selected ?? null },
-		text: open
-			? `${open.name} is unlocked.`
-			: `Locked.${selected ? ` Selected: ${selected.name}.` : ""}`,
+		data: { unlocked: open, selected: selected ?? null, ...where },
+		text: lines.join("\n"),
 	};
 }

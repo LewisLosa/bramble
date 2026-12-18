@@ -108,7 +108,7 @@ impl Home {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.data().join("agent.log")).unwrap_or_default()
+        std::fs::read_to_string(self.data().join("cli/agent.log")).unwrap_or_default()
     }
 }
 
@@ -123,7 +123,7 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 /// Lock on the way out, so this test's agent exits (after BRAMBLE_CLI_EXIT_AFTER_SECONDS).
 impl Drop for Home {
     fn drop(&mut self) {
-        if self.data().join("agent.sock").exists() {
+        if self.data().join("cli/agent.sock").exists() {
             let _ = self.command(&["lock"]).output();
         }
     }
@@ -322,7 +322,7 @@ fn an_idle_vault_locks_and_a_locked_agent_exits() {
     let quick = Home::new();
     quick.ok(&["init", "--master-password", PW]);
     quick.ok(&["lock"]);
-    let socket = quick.data().join("agent.sock");
+    let socket = quick.data().join("cli/agent.sock");
     wait_for("the agent to exit", || !socket.exists());
 }
 
@@ -346,7 +346,14 @@ fn the_data_dir_is_owner_only() {
     h.ok(&["init", "--master-password", PW]);
     let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&h.data()), 0o700);
-    for name in ["agent.sock", "agent.lock", "agent.log", "meta.json"] {
+    assert_eq!(mode(&h.data().join("cli")), 0o700);
+    for name in [
+        "cli/agent.sock",
+        "cli/agent.lock",
+        "cli/agent.log",
+        "meta.json",
+        "vault-write.lock",
+    ] {
         assert_eq!(mode(&h.data().join(name)), 0o600, "{name}");
     }
 }
@@ -359,4 +366,48 @@ fn usage_errors_are_json_too() {
     assert_eq!(v["success"], false);
     assert!(v["error"].as_str().unwrap().contains("<ENTRY>"));
     assert!(!h.data().exists(), "a usage error starts no agent");
+}
+
+#[test]
+fn two_processes_writing_one_vault_lose_nothing_and_each_sees_the_others() {
+    // A second agent on the same data dir, with its own socket and lock: the desktop app's place.
+    let h = Home::with(&[("BRAMBLE_CLI_IDLE_LOCK_SECONDS", "60")]);
+    h.ok(&["init", "--name", "Shared", "--master-password", PW]);
+    let second_dir = h.dir.path().join("second");
+    let second = |args: &[&str]| {
+        let mut c = h.command(args);
+        c.env("BRAMBLE_CLI_AGENT_DIR", &second_dir);
+        Home::parse(c.output().unwrap())
+    };
+    let (code, v) = second(&["unlock", "--master-password", PW]);
+    assert_eq!(code, 0, "{v}");
+
+    const EACH: usize = 12;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for i in 0..EACH {
+                h.ok(&["add", "note", &format!("first {i}")]);
+            }
+        });
+        s.spawn(|| {
+            for i in 0..EACH {
+                let (code, v) = second(&["add", "note", &format!("second {i}")]);
+                assert_eq!(code, 0, "{v}");
+            }
+        });
+    });
+
+    let count = |v: &Value| v["entries"].as_array().unwrap().len();
+    assert_eq!(
+        count(&h.ok(&["ls"])),
+        2 * EACH,
+        "the first agent lost or missed entries"
+    );
+    let (_, v) = second(&["ls"]);
+    assert_eq!(
+        count(&v),
+        2 * EACH,
+        "the second agent lost or missed entries"
+    );
+    let _ = second(&["lock"]);
 }

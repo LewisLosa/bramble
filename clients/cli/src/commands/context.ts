@@ -13,6 +13,10 @@ export interface Context {
 	vault?: string;
 	/** `--master-password` (or its stdin and environment forms), when given. */
 	password?: string;
+	/** Whether another process (the desktop app) wrote a vault since this one last read it. */
+	changedElsewhere?: () => Promise<boolean>;
+	/** The data dir in use, and whether it is the desktop app's. */
+	where?: () => Promise<{ dataDir: string; sharedWithDesktop: boolean }>;
 }
 
 /** `data` is what `--json` prints after `"success": true`; `text` is what a person reads. */
@@ -34,7 +38,11 @@ export async function masterPassword(ctx: Context, prompt: string): Promise<stri
 /** The vault this command acts on, unlocked: asks for its master password when it isn't open. */
 export async function openVault(ctx: Context) {
 	const vault = await chooseVault(ctx.storage, ctx.vault);
-	if (ctx.session.open?.id === vault.id) return vault;
+	if (ctx.session.open?.id === vault.id) {
+		// The desktop app may have written it while it sat open here.
+		if (await ctx.changedElsewhere?.()) await ctx.session.reload();
+		return vault;
+	}
 	const tries = ctx.password === undefined && ctx.ui.interactive ? TRIES : 1;
 	for (let i = 0; i < tries; i++) {
 		const password = await masterPassword(ctx, `Master password for ${vault.name}:`);

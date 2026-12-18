@@ -31,6 +31,11 @@ struct Key {
 }
 
 #[derive(Deserialize)]
+struct Token {
+    token: u64,
+}
+
+#[derive(Deserialize)]
 struct KeyValue {
     key: String,
     value: Value,
@@ -76,6 +81,17 @@ pub fn dispatch(host: &Host, name: &str, raw: Value, bytes: Option<Vec<u8>>) -> 
             ops::remove_meta(root, &args::<Key>(raw)?.key)?;
             Ok(Reply::unit())
         }
+        // Core's withVaultWriteLock across processes: the desktop app may share these files.
+        "hold_writes" => Reply::json(ops::hold_writes(root)?),
+        "release_writes" => {
+            ops::release_writes(args::<Token>(raw)?.token)?;
+            Ok(Reply::unit())
+        }
+        "changed_elsewhere" => Reply::json(ops::changed_elsewhere(root)?),
+        "where" => Ok(Reply::Json(serde_json::json!({
+            "dataDir": root,
+            "sharedWithDesktop": crate::paths::is_desktop_dir(root),
+        }))),
         other => Err(format!("unknown command storage_{other}")),
     }
 }
