@@ -196,6 +196,8 @@ fn a_vault_is_made_used_and_changed_without_a_terminal() {
         "GitHub"
     );
 
+    // Left out without a terminal: no picker, and the error says what to pass.
+    h.fails(&["get"], "Name an entry");
     h.fails(&["rm", "GitHub"], "--yes");
     h.ok(&["delete", "GitHub", "-y"]);
     assert_eq!(h.ok(&["list"])["entries"].as_array().unwrap().len(), 1);
@@ -361,10 +363,10 @@ fn the_data_dir_is_owner_only() {
 #[test]
 fn usage_errors_are_json_too() {
     let h = Home::new();
-    let (code, v) = h.run(&["get"]);
+    let (code, v) = h.run(&["add", "login"]);
     assert_eq!(code, 2);
     assert_eq!(v["success"], false);
-    assert!(v["error"].as_str().unwrap().contains("<ENTRY>"));
+    assert!(v["error"].as_str().unwrap().contains("<NAME>"), "{v}");
     assert!(!h.data().exists(), "a usage error starts no agent");
 }
 

@@ -27,7 +27,7 @@ use tokio::{
 };
 
 use crate::{
-    commands::{Asker, Host, Scope},
+    commands::{Asker, Host, Question, Scope},
     engine::{Engine, Log},
     paths,
     protocol::{Handled, Request, ToAgent, ToClient},
@@ -205,14 +205,15 @@ struct SocketAsker {
 }
 
 impl Asker for SocketAsker {
-    fn ask(
-        &self,
-        kind: String,
-        prompt: String,
-    ) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
+    fn ask(&self, q: Question) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
         let (reader, writer) = (self.reader.clone(), self.writer.clone());
         Box::pin(async move {
-            send(&writer, &ToClient::Ask { kind, prompt }).await?;
+            let ask = ToClient::Ask {
+                kind: q.kind,
+                prompt: q.prompt,
+                choices: q.choices,
+            };
+            send(&writer, &ask).await?;
             match receive(&reader).await? {
                 ToAgent::Answer { answer } => Ok(answer),
                 ToAgent::Request(_) => Err("the client sent a request instead of an answer".into()),
@@ -230,7 +231,7 @@ impl Asker for SocketAsker {
 struct Nobody;
 
 impl Asker for Nobody {
-    fn ask(&self, _: String, _: String) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
+    fn ask(&self, _: Question) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
         Box::pin(async { Err("nobody to ask".to_string()) })
     }
     fn say(&self, _: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {
@@ -297,6 +298,7 @@ async fn serve_connection(
         "interactive": request.interactive,
         "vault": request.vault,
         "password": request.password,
+        "pickers": request.pickers,
     }))
     .to_string();
     let outcome = engine.call("__brambleHandle", &call).await;

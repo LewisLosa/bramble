@@ -42,14 +42,16 @@ pub struct Request {
     pub bytes: Option<Vec<u8>>,
 }
 
+/// A command's question: "secret", "confirm", "text", or "select" from `choices`.
+pub struct Question {
+    pub kind: String,
+    pub prompt: String,
+    pub choices: Vec<crate::protocol::Choice>,
+}
+
 /// Answers a command's questions: the client on the other end of the agent's socket.
 pub trait Asker {
-    /// `kind` is "secret", "confirm" or "text".
-    fn ask(
-        &self,
-        kind: String,
-        prompt: String,
-    ) -> Pin<Box<dyn Future<Output = Result<String, String>>>>;
+    fn ask(&self, question: Question) -> Pin<Box<dyn Future<Output = Result<String, String>>>>;
     fn say(&self, line: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>>;
 }
 

@@ -3,7 +3,11 @@
 
 import { NeedsTerminal, type Ui } from "../ui";
 
-export function scriptedUi(answers: string[] = []): Ui & { asked: string[]; said: string[] } {
+/** A select is answered by a choice's label. `pickers: false` plays a terminal with `--json`. */
+export function scriptedUi(
+	answers: string[] = [],
+	{ pickers = true }: { pickers?: boolean } = {},
+): Ui & { asked: string[]; said: string[] } {
 	const asked: string[] = [];
 	const said: string[] = [];
 	const interactive = answers.length > 0;
@@ -16,8 +20,17 @@ export function scriptedUi(answers: string[] = []): Ui & { asked: string[]; said
 	};
 	return {
 		interactive,
+		pickers: interactive && pickers,
 		asked,
 		said,
+		select: async (prompt, choices, flag) => {
+			if (!(interactive && pickers)) throw new NeedsTerminal(prompt, flag);
+			const label = await next(prompt, flag);
+			const choice = choices.find((c) => c.label === label);
+			if (!choice)
+				throw new Error(`no choice "${label}" among ${choices.map((c) => c.label).join(", ")}`);
+			return choice.value;
+		},
 		secret: next,
 		text: next,
 		confirm: async (prompt, flag) => /^y/i.test(await next(prompt, flag)),

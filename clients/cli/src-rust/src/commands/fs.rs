@@ -65,16 +65,12 @@ pub fn dispatch(host: &Host, name: &str, raw: Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{Asker, Scope};
+    use crate::commands::{Asker, Question, Scope};
     use std::{future::Future, pin::Pin, rc::Rc};
 
     struct Silent;
     impl Asker for Silent {
-        fn ask(
-            &self,
-            _: String,
-            _: String,
-        ) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
+        fn ask(&self, _: Question) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
             Box::pin(async { Err("no".into()) })
         }
         fn say(&self, _: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {

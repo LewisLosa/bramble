@@ -3,12 +3,15 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::{args, CmdResult, Host, Reply};
+use super::{args, CmdResult, Host, Question, Reply};
+use crate::protocol::Choice;
 
 #[derive(Deserialize)]
 struct Ask {
     kind: String,
     prompt: String,
+    #[serde(default)]
+    choices: Vec<Choice>,
 }
 
 #[derive(Deserialize)]
@@ -21,10 +24,19 @@ pub async fn dispatch(host: &Host, name: &str, raw: Value) -> CmdResult {
     match name {
         "ask" => {
             let a: Ask = args(raw)?;
-            if !matches!(a.kind.as_str(), "secret" | "confirm" | "text") {
+            if !matches!(a.kind.as_str(), "secret" | "confirm" | "text" | "select") {
                 return Err(format!("no question kind {}", a.kind));
             }
-            let answer = asker.ask(a.kind, a.prompt).await?;
+            if a.kind == "select" && a.choices.is_empty() {
+                return Err("nothing to choose from".into());
+            }
+            let answer = asker
+                .ask(Question {
+                    kind: a.kind,
+                    prompt: a.prompt,
+                    choices: a.choices,
+                })
+                .await?;
             Ok(Reply::Json(json!({ "answer": answer })))
         }
         "say" => {

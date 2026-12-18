@@ -255,3 +255,70 @@ describe("generate", () => {
 		).toBeGreaterThanOrEqual(8);
 	});
 });
+
+describe("the interactive mode", () => {
+	async function withEntries(ui: Ui) {
+		const s = setup(ui, { password: PW });
+		await s.run("vault.create", { name: "V" }, { ui: scriptedUi() });
+		const quiet = { ui: scriptedUi() };
+		await s.run("add", { type: "login", name: "GitHub", username: "me", password: "gh-pw" }, quiet);
+		await s.run(
+			"add",
+			{ type: "login", name: "Bank", password: "x", totp: "JBSWY3DPEHPK3PXP" },
+			quiet,
+		);
+		await s.run("add", { type: "note", name: "Server A", notes: "a" }, quiet);
+		await s.run("add", { type: "note", name: "Server B", notes: "b" }, quiet);
+		return s;
+	}
+
+	it("picks an entry left out, then shows the line to type next time", async () => {
+		const ui = scriptedUi(["GitHub"]);
+		const { run } = await withEntries(ui);
+		expect(await run("get", {})).toMatchObject({ value: "gh-pw" });
+		expect(ui.asked).toEqual(["Select an entry"]);
+		expect(ui.said).toEqual(["Tip: run this directly with `bramble get GitHub`"]);
+	});
+
+	it("picks among the entries an ambiguous name matched, quoting the tip for a shell", async () => {
+		const ui = scriptedUi(["Server B"]);
+		const { run } = await withEntries(ui);
+		expect(await run("get", { entry: "serv", field: "notes" })).toMatchObject({ value: "b" });
+		expect(ui.said).toEqual(["Tip: run this directly with `bramble get 'Server B' --field notes`"]);
+	});
+
+	it("offers only the logins with a 2FA code for totp", async () => {
+		const ui = scriptedUi(["GitHub"]);
+		const { run } = await withEntries(ui);
+		await expect(run("totp", {})).rejects.toThrow(/no choice "GitHub" among Bank/);
+	});
+
+	it("never picks without a terminal, or with --json, and says what to pass", async () => {
+		const { run } = await withEntries(scriptedUi());
+		await expect(run("get", {})).rejects.toThrow("Name an entry: `bramble get <entry>`.");
+		const json = scriptedUi(["GitHub"], { pickers: false });
+		await expect(run("get", {}, { ui: json })).rejects.toThrow(/Name an entry/);
+		await expect(run("get", { entry: "serv" }, { ui: json })).rejects.toThrow(
+			/More than one entry/,
+		);
+	});
+
+	it("picks a vault for unlock when several have none selected, and for vault rm", async () => {
+		const ui = scriptedUi(["Beta", "Alpha", "Alpha"]);
+		const { run, storage } = setup(ui, { password: PW });
+		const quiet = { ui: scriptedUi() };
+		await run("vault.create", { name: "Alpha" }, quiet);
+		await run("vault.create", { name: "Beta" }, quiet);
+		await run("lock", {}, quiet);
+		await storage.removeMeta("active-vault");
+		expect(await run("unlock", {})).toMatchObject({ vault: { name: "Beta" } });
+		await run("vault.remove", {});
+		expect(ui.asked).toEqual([
+			"Select a vault",
+			"Select a vault",
+			"Type the vault's name to confirm (Alpha):",
+		]);
+		expect(ui.said).toContain("Tip: run this directly with `bramble unlock Beta`");
+		expect(await run("vault.list", {}, quiet)).toMatchObject({ vaults: [{ name: "Beta" }] });
+	});
+});

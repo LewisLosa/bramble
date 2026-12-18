@@ -51,8 +51,8 @@ pub enum Command {
     #[command(subcommand)]
     Vault(VaultCommand),
 
-    /// Choose the vault later commands use
-    Select { vault: String },
+    /// Choose the vault later commands use (pick one in a terminal when left out)
+    Select { vault: Option<String> },
 
     /// Unlock a vault: the one named, or the selected one
     Unlock { vault: Option<String> },
@@ -81,8 +81,8 @@ pub enum Command {
     /// Print an entry's password, or another field
     #[command(visible_alias = "show")]
     Get {
-        /// A name, the start of one, or an id
-        entry: String,
+        /// A name, the start of one, or an id (pick one in a terminal when left out)
+        entry: Option<String>,
         /// username, url, notes, totp, a custom field's name, ...
         #[arg(long, short)]
         field: Option<String>,
@@ -92,7 +92,7 @@ pub enum Command {
     },
 
     /// Print an entry's current 2FA code
-    Totp { entry: String },
+    Totp { entry: Option<String> },
 
     /// Add an entry
     #[command(visible_alias = "new")]
@@ -100,7 +100,7 @@ pub enum Command {
 
     /// Change an entry's fields
     Edit {
-        entry: String,
+        entry: Option<String>,
         /// field=value; repeat for more. A name that isn't one of the type's fields sets a custom field.
         #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
         set: Vec<String>,
@@ -109,7 +109,7 @@ pub enum Command {
     /// Delete an entry
     #[command(visible_aliases = ["remove", "delete"])]
     Rm {
-        entry: String,
+        entry: Option<String>,
         /// Don't ask
         #[arg(long, short)]
         yes: bool,
@@ -149,7 +149,7 @@ pub enum VaultCommand {
     /// Remove a vault from this device (other devices keep it)
     #[command(visible_alias = "rm")]
     Remove {
-        vault: String,
+        vault: Option<String>,
         /// Don't ask for the vault's name
         #[arg(long, short)]
         yes: bool,
@@ -321,6 +321,7 @@ pub fn to_request(
     vault: Option<String>,
     password: Option<String>,
     interactive: bool,
+    json: bool,
 ) -> Result<Request, String> {
     let (command, args, grants) = request(command)?;
     Ok(Request {
@@ -330,5 +331,7 @@ pub fn to_request(
         vault,
         password,
         grants,
+        // As `vp` does: a picker only for a person at a terminal, never for `--json`.
+        pickers: interactive && !json,
     })
 }

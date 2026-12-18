@@ -2,8 +2,9 @@
 
 import type { StorageAdapter } from "@core/adapters/storage";
 import { type VaultSession, WrongPasswordError } from "../session/session";
-import { chooseVault } from "../session/vaults";
+import { findVault, readVaults, selectedVault } from "../session/vaults";
 import type { Ui } from "../ui";
+import { pickVault } from "./pick";
 
 export interface Context {
 	session: VaultSession;
@@ -35,9 +36,16 @@ export async function masterPassword(ctx: Context, prompt: string): Promise<stri
 	return ctx.password ?? (await ctx.ui.secret(prompt, PASSWORD_FLAG));
 }
 
+/** The vault `--vault` names, else the selected one, else one picked (or the error saying how). */
+export async function vaultFor(ctx: Context, named = ctx.vault, command = "bramble select %") {
+	const vaults = await readVaults(ctx.storage);
+	if (named) return findVault(vaults, named);
+	return (await selectedVault(ctx.storage)) ?? pickVault(ctx, vaults, undefined, command);
+}
+
 /** The vault this command acts on, unlocked: asks for its master password when it isn't open. */
 export async function openVault(ctx: Context) {
-	const vault = await chooseVault(ctx.storage, ctx.vault);
+	const vault = await vaultFor(ctx);
 	if (ctx.session.open?.id === vault.id) {
 		// The desktop app may have written it while it sat open here.
 		if (await ctx.changedElsewhere?.()) await ctx.session.reload();

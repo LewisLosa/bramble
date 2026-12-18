@@ -1,6 +1,8 @@
 //! `bramble` as people run it: sends one request to the agent (starting it if it isn't running),
 //! answers its questions on the terminal, and prints the result. Never touches the data dir.
 
+pub mod header;
+pub mod picker;
 pub mod prompt;
 
 use std::{path::Path, process::ExitCode, time::Duration};
@@ -108,9 +110,17 @@ async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcom
         {
             ToClient::Accepted => accepted = true,
             ToClient::Say { line } => eprintln!("{line}"),
-            ToClient::Ask { kind, prompt } => {
+            ToClient::Ask {
+                kind,
+                prompt,
+                choices,
+            } => {
                 // Blocking is fine: there is nothing else for the client to do while someone types.
-                let answer = prompt::ask(&kind, &prompt)?;
+                let answer = if kind == "select" {
+                    pick(&prompt, choices)
+                } else {
+                    prompt::ask(&kind, &prompt)?
+                };
                 write
                     .write_all(send(&ToAgent::Answer { answer }).as_bytes())
                     .await
@@ -118,6 +128,28 @@ async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcom
             }
             ToClient::Done { data, text } => return Ok(Some(Outcome::Done { data, text })),
             ToClient::Error { message } => return Ok(Some(Outcome::Failed(message))),
+        }
+    }
+}
+
+/// The picker, under the header the first time one shows. Ctrl+C there ends this client at once,
+/// with the exit code a cancelled command has (130); the agent sees it go and runs nothing.
+fn pick(prompt: &str, choices: Vec<picker::Choice>) -> String {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static HEADED: AtomicBool = AtomicBool::new(false);
+    if !HEADED.swap(true, Ordering::Relaxed) {
+        eprintln!(
+            "{}
+",
+            header::wordmark(env!("CARGO_PKG_VERSION"), header::palette())
+        );
+    }
+    match picker::run(prompt, choices) {
+        Ok(Some(choice)) => choice.value,
+        Ok(None) => std::process::exit(130),
+        Err(e) => {
+            eprintln!("bramble: the picker failed: {e}");
+            std::process::exit(1);
         }
     }
 }

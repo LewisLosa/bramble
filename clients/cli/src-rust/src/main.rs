@@ -71,7 +71,7 @@ fn run_command(
         password
     };
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-    match cli::to_request(command, vault, password, interactive) {
+    match cli::to_request(command, vault, password, interactive, json) {
         Ok(request) => client::run(request, json),
         Err(e) => fail(json, &e),
     }

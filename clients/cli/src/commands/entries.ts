@@ -8,7 +8,6 @@ import {
 	entryJson,
 	entrySummary,
 	fieldValue,
-	findEntry,
 	primaryField,
 	SECRET_FIELDS,
 	searchEntries,
@@ -16,6 +15,7 @@ import {
 	withField,
 } from "../entries";
 import { type Context, openVault, type Result } from "./context";
+import { pickEntry, shellWord } from "./pick";
 
 const TYPES = ["all", "login", "card", "note", "ssh-key", "identity"] as const;
 
@@ -43,14 +43,15 @@ export async function search(ctx: Context, args: z.infer<typeof searchArgs>): Pr
 }
 
 export const getArgs = z.object({
-	entry: z.string(),
+	entry: z.string().optional(),
 	field: z.string().optional(),
 	full: z.boolean().optional(),
 });
 
 export async function get(ctx: Context, args: z.infer<typeof getArgs>): Promise<Result> {
 	await openVault(ctx);
-	const entry = findEntry(ctx.session.entries(), args.entry);
+	const flags = args.full ? " --full" : args.field ? ` --field ${shellWord(args.field)}` : "";
+	const entry = await pickEntry(ctx, ctx.session.entries(), args.entry, `bramble get %${flags}`);
 	if (args.full) {
 		const lines = [
 			entry.name,
@@ -64,11 +65,14 @@ export async function get(ctx: Context, args: z.infer<typeof getArgs>): Promise<
 	return { data: { entry: { id: entry.id, name: entry.name }, field, value }, text: value };
 }
 
-export const entryArg = z.object({ entry: z.string() });
+export const entryArg = z.object({ entry: z.string().optional() });
 
 export async function totp(ctx: Context, args: z.infer<typeof entryArg>): Promise<Result> {
 	await openVault(ctx);
-	const entry = findEntry(ctx.session.entries(), args.entry);
+	const all = ctx.session.entries();
+	// Picking, only the logins with a code; named, any entry, so one without a code says so.
+	const among = args.entry === undefined ? all.filter((e) => totpCode(e) !== null) : all;
+	const entry = await pickEntry(ctx, among, args.entry, "bramble totp %");
 	const now = totpCode(entry);
 	if (!now) throw new Error(`${entry.name} has no 2FA code.`);
 	return {
@@ -129,13 +133,14 @@ export async function add(ctx: Context, args: z.infer<typeof addArgs>): Promise<
 }
 
 export const editArgs = z.object({
-	entry: z.string(),
+	entry: z.string().optional(),
 	set: z.array(z.string()).min(1),
 });
 
 export async function edit(ctx: Context, args: z.infer<typeof editArgs>): Promise<Result> {
 	await openVault(ctx);
-	const entry = findEntry(ctx.session.entries(), args.entry);
+	const sets = args.set.map((pair) => ` --set ${shellWord(pair)}`).join("");
+	const entry = await pickEntry(ctx, ctx.session.entries(), args.entry, `bramble edit %${sets}`);
 	let data: EntryData = entry;
 	const changed: string[] = [];
 	for (const pair of args.set) {
@@ -153,11 +158,11 @@ export async function edit(ctx: Context, args: z.infer<typeof editArgs>): Promis
 	};
 }
 
-export const rmArgs = z.object({ entry: z.string(), yes: z.boolean().optional() });
+export const rmArgs = z.object({ entry: z.string().optional(), yes: z.boolean().optional() });
 
 export async function rm(ctx: Context, args: z.infer<typeof rmArgs>): Promise<Result> {
 	await openVault(ctx);
-	const entry = findEntry(ctx.session.entries(), args.entry);
+	const entry = await pickEntry(ctx, ctx.session.entries(), args.entry, "bramble rm %");
 	if (!args.yes && !(await ctx.ui.confirm(`Delete ${entry.name}? [y/N]`, "--yes"))) {
 		return { data: { deleted: false }, text: "Nothing was deleted." };
 	}

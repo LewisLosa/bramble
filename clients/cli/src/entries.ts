@@ -11,17 +11,18 @@ import type { CustomField, Entry, EntryData } from "@core/hooks/useVault";
 import { parseTotp, totpAt } from "@core/util/totp";
 import { tagKey } from "@core/vault/tags";
 
-/**
- * An entry by id, by name (ignoring case), or by the start of a unique name. Ambiguity is an
- * error listing what matched, with ids, so a script never acts on a guess.
- */
-export function findEntry(entries: Entry[], query: string): Entry {
+/** An entry by id; else by name, ignoring case; else by the start of a name. Every match. */
+export function matchEntries(entries: Entry[], query: string): Entry[] {
 	const byId = entries.find((e) => e.id === query);
-	if (byId) return byId;
+	if (byId) return [byId];
 	const q = query.trim().toLowerCase();
 	const exact = entries.filter((e) => e.name.toLowerCase() === q);
-	const matches =
-		exact.length > 0 ? exact : entries.filter((e) => e.name.toLowerCase().startsWith(q));
+	return exact.length > 0 ? exact : entries.filter((e) => e.name.toLowerCase().startsWith(q));
+}
+
+/** Exactly one match, or an error listing what matched, with ids, so a script never acts on a guess. */
+export function findEntry(entries: Entry[], query: string): Entry {
+	const matches = matchEntries(entries, query);
 	if (matches.length === 1) return matches[0] as Entry;
 	if (matches.length === 0) throw new Error(`No entry called "${query}".`);
 	const list = matches.map((e) => `  ${e.name} (${e.id})`).join("\n");

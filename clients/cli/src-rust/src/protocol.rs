@@ -6,6 +6,15 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// One row of a picker: what it shows, and what choosing it answers.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Choice {
+    pub label: String,
+    #[serde(default)]
+    pub detail: String,
+    pub value: String,
+}
+
 /// Client to agent.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -31,6 +40,9 @@ pub struct Request {
     /// Absolute paths named on this command, the only files it may read.
     #[serde(default)]
     pub grants: Vec<PathBuf>,
+    /// A missing argument may be chosen from a picker: a terminal, and not `--json`.
+    #[serde(default)]
+    pub pickers: bool,
 }
 
 /// Agent to client.
@@ -40,10 +52,13 @@ pub enum ToClient {
     /// The agent took the request. A client that loses the connection before this may send it
     /// again; after it, the command may have run.
     Accepted,
-    /// A question; the client answers with `ToAgent::Answer`.
+    /// A question; the client answers with `ToAgent::Answer`. A "select" carries its choices and
+    /// is answered with the chosen one's value.
     Ask {
         kind: String,
         prompt: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        choices: Vec<Choice>,
     },
     /// A line to show while the command goes on.
     Say {
@@ -84,6 +99,7 @@ mod tests {
         let line = serde_json::to_string(&ToClient::Ask {
             kind: "secret".into(),
             prompt: "Master password:".into(),
+            choices: vec![],
         })
         .unwrap();
         assert_eq!(

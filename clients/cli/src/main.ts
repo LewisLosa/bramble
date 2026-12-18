@@ -17,6 +17,8 @@ interface Request {
 	args?: unknown;
 	/** Whether the client has a terminal to answer questions on. */
 	interactive?: boolean;
+	/** A missing argument may be picked from a list (a terminal, and not `--json`). */
+	pickers?: boolean;
 	/** `--vault`. */
 	vault?: string | null;
 	/** `--master-password`, from the flag, standard input or the environment. */
@@ -51,7 +53,7 @@ async function handle(requestJson: string): Promise<string> {
 		const result = await runCommand(request.command, request.args, {
 			session,
 			storage: cliStorage,
-			ui: terminalUi(request.interactive === true),
+			ui: terminalUi(request.interactive === true, request.pickers === true),
 			// Null and absent both mean "not given".
 			vault: request.vault ?? undefined,
 			password: request.password ?? undefined,

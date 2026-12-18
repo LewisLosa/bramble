@@ -3,8 +3,8 @@
 Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
 no GUI. Issues #114 and #390.
 
-Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) mostly; phases at the
-foot, each lands on main when its checks pass.
+Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) all but import,
+export, config and completions; phases at the foot, each lands on main when its checks pass.
 
 ## Why
 
@@ -313,9 +313,16 @@ Select an entry (↑/↓, Enter to choose, type to search): git
 Tip: run this directly with `bramble get GitHub`
 ```
 
-- Typing filters fuzzily; Esc clears the search; Ctrl+C cancels with exit code 130 and does
-  nothing. The tip names the command to type next time.
-- A header with Bramble's name in a pink gradient over the picker, like `vp`'s.
+- Typing filters fuzzily (the name counts for more than the detail beside it); ↑/↓, Tab,
+  Ctrl+P/N and Page Up/Down move; Esc clears the search; Ctrl+C cancels with exit code 130 and
+  does nothing. The tip names the command to type next time, quoted for a shell.
+- With nothing named, the picker shows even when one entry would do: a password manager shouldn't
+  print a secret nobody chose. A name that matches exactly one entry needs no picker. `totp` offers
+  only the logins that have a code.
+- Over the first picker, "Bramble" in bold, one shade per letter from `oklch(64% 0.14 0)` to Old
+  rose, `oklch(82% 0.075 12)` (packages/theme/theme.css), then the version, dimmed; the chosen row
+  in Old rose. 24-bit colour where `COLORTERM` says so, the nearest of 256 otherwise, plain with
+  `NO_COLOR`.
 - Never without a terminal or with `--json`: those keep the error that names what to pass.
 - Drawn on the terminal, with the result on standard output, so `bramble get | pbcopy` picks and
   copies.
@@ -386,8 +393,8 @@ in the lockfile through vitest.
    create|list|remove` (with `--backup-file`), `init`, `select`, `unlock`, `lock`, `status`, `list`,
    `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, with `--json` and the
    non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
-   `vault-store`, core and the desktop). Left: `import`, `export`, `config`, `completions`, and
-   the interactive mode (below).
+   `vault-store`, core and the desktop); the interactive mode. Left: `import`, `export`, `config`,
+   `completions`.
 3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
    the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
    mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync

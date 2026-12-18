@@ -3,8 +3,19 @@
 
 import { invoke } from "./host";
 
+/** One row of a picker: what it shows, and what choosing it answers. */
+export interface Choice {
+	label: string;
+	detail?: string;
+	value: string;
+}
+
 export interface Ui {
 	readonly interactive: boolean;
+	/** Whether a missing argument may be picked from a list: a terminal, and not `--json`. */
+	readonly pickers: boolean;
+	/** The interactive mode's picker (docs/cli.md, "Interactive mode"). Resolves with a value. */
+	select(prompt: string, choices: Choice[], flag: string): Promise<string>;
 	/** Typed without echo: the master password. */
 	secret(prompt: string, flag: string): Promise<string>;
 	confirm(prompt: string, flag: string): Promise<boolean>;
@@ -19,13 +30,25 @@ export class NeedsTerminal extends Error {
 	}
 }
 
-export function terminalUi(interactive: boolean): Ui {
+export function terminalUi(interactive: boolean, pickers = false): Ui {
 	const ask = async (kind: "secret" | "confirm" | "text", prompt: string, flag: string) => {
 		if (!interactive) throw new NeedsTerminal(prompt.replace(/[:?]\s*$/, ""), flag);
 		return (await invoke<{ answer: string }>("ui_ask", { kind, prompt })).answer;
 	};
 	return {
 		interactive,
+		pickers: interactive && pickers,
+		select: async (prompt, choices, flag) => {
+			if (!(interactive && pickers)) throw new NeedsTerminal(prompt, flag);
+			const shown = choices.map((c) => ({
+				label: c.label,
+				detail: c.detail ?? "",
+				value: c.value,
+			}));
+			return (
+				await invoke<{ answer: string }>("ui_ask", { kind: "select", prompt, choices: shown })
+			).answer;
+		},
 		secret: (prompt, flag) => ask("secret", prompt, flag),
 		confirm: async (prompt, flag) => /^y(es)?$/i.test((await ask("confirm", prompt, flag)).trim()),
 		text: (prompt, flag) => ask("text", prompt, flag),

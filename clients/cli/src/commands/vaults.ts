@@ -4,8 +4,9 @@ import type { RandomAccessSource } from "@core/backup/zip";
 import { z } from "@core/zod";
 import { invoke } from "../host";
 import { WrongPasswordError } from "../session/session";
-import { chooseVault, findVault, readVaults, setActiveVault } from "../session/vaults";
-import { type Context, masterPassword, PASSWORD_FLAG, type Result } from "./context";
+import { chooseVault, readVaults, setActiveVault } from "../session/vaults";
+import { type Context, masterPassword, PASSWORD_FLAG, type Result, vaultFor } from "./context";
+import { pickVault } from "./pick";
 
 /** A file the client named for this one request; the agent refuses any other (docs/cli.md, Vaults). */
 async function openFile(path: string): Promise<RandomAccessSource> {
@@ -75,10 +76,15 @@ export async function list(ctx: Context): Promise<Result> {
 	return { data: { vaults: rows }, text };
 }
 
-export const removeArgs = z.object({ vault: z.string(), yes: z.boolean().optional() });
+export const removeArgs = z.object({ vault: z.string().optional(), yes: z.boolean().optional() });
 
 export async function remove(ctx: Context, args: z.infer<typeof removeArgs>): Promise<Result> {
-	const vault = findVault(await readVaults(ctx.storage), args.vault);
+	const vault = await pickVault(
+		ctx,
+		await readVaults(ctx.storage),
+		args.vault,
+		"bramble vault rm %",
+	);
 	if (!args.yes) {
 		await ctx.ui.say(
 			`This removes ${vault.name} from this device. Other devices in its sync group keep it.`,
@@ -90,10 +96,10 @@ export async function remove(ctx: Context, args: z.infer<typeof removeArgs>): Pr
 	return { data: { vault }, text: `Removed ${vault.name} from this device.` };
 }
 
-export const vaultArg = z.object({ vault: z.string() });
+export const vaultArg = z.object({ vault: z.string().optional() });
 
 export async function select(ctx: Context, args: z.infer<typeof vaultArg>): Promise<Result> {
-	const vault = findVault(await readVaults(ctx.storage), args.vault);
+	const vault = await pickVault(ctx, await readVaults(ctx.storage), args.vault, "bramble select %");
 	await setActiveVault(ctx.storage, vault.id);
 	return { data: { vault }, text: `${vault.name} is selected.` };
 }
@@ -101,7 +107,7 @@ export async function select(ctx: Context, args: z.infer<typeof vaultArg>): Prom
 export const unlockArgs = z.object({ vault: z.string().optional() });
 
 export async function unlock(ctx: Context, args: z.infer<typeof unlockArgs>): Promise<Result> {
-	const vault = await chooseVault(ctx.storage, args.vault ?? ctx.vault);
+	const vault = await vaultFor(ctx, args.vault ?? ctx.vault, "bramble unlock %");
 	if (ctx.session.open?.id === vault.id) {
 		return { data: { vault }, text: `${vault.name} is already unlocked.` };
 	}

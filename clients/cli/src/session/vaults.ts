@@ -64,9 +64,16 @@ export async function setActiveVault(storage: StorageAdapter, id: string): Promi
 	await storage.setMeta(ACTIVE_VAULT_KEY, id);
 }
 
+/** The vault chosen with `select` (or last created or unlocked), else the only one; else none. */
+export async function selectedVault(storage: StorageAdapter): Promise<VaultSummary | undefined> {
+	const vaults = await readVaults(storage);
+	const active = await storage.getMeta<string>(ACTIVE_VAULT_KEY);
+	return vaults.find((v) => v.id === active) ?? (vaults.length === 1 ? vaults[0] : undefined);
+}
+
 /**
- * The vault a command uses: the one it names, else the one chosen with `select` (or last
- * created or unlocked), else the only one there is.
+ * The vault a command uses: the one it names, else the selected one. Fails with what to do when
+ * there is none, or several and none selected.
  */
 export async function chooseVault(storage: StorageAdapter, named?: string): Promise<VaultSummary> {
 	const vaults = await readVaults(storage);
@@ -74,9 +81,7 @@ export async function chooseVault(storage: StorageAdapter, named?: string): Prom
 		throw new Error("There's no vault on this device yet. Create one with `bramble init`.");
 	}
 	if (named) return findVault(vaults, named);
-	const active = await storage.getMeta<string>(ACTIVE_VAULT_KEY);
-	const chosen =
-		vaults.find((v) => v.id === active) ?? (vaults.length === 1 ? vaults[0] : undefined);
+	const chosen = await selectedVault(storage);
 	if (!chosen) {
 		const list = vaults.map((v) => `  ${v.name}`).join("\n");
 		throw new Error(
