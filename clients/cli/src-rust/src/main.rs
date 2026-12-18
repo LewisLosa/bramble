@@ -4,6 +4,7 @@ use bramble_cli::{
     cli::{self, Cli, Command},
     commands::Host,
     engine::{Engine, Stderr},
+    protocol::Handled,
     BUNDLE,
 };
 use clap::{error::ErrorKind, Parser};
@@ -112,11 +113,16 @@ fn run_selftest() -> ExitCode {
         .enable_time()
         .build()
         .expect("tokio runtime");
-    match runtime.block_on(selftest()) {
-        Ok(report) => {
-            println!("{report}");
+    // The command reports a failure as data, so read it: a build that can't pass must exit non-zero.
+    let outcome = runtime
+        .block_on(selftest())
+        .and_then(|json| serde_json::from_str::<Handled>(&json).map_err(|e| e.to_string()));
+    match outcome {
+        Ok(Handled::Done { data, .. }) => {
+            println!("{data}");
             ExitCode::SUCCESS
         }
+        Ok(Handled::Failed { error, .. }) => fail(false, &error),
         Err(e) => fail(false, &e),
     }
 }
