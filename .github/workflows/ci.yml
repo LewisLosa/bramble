@@ -294,6 +294,50 @@ jobs:
   # maintainer's machine (scripts/build-linux.ts), which is what sets the glibc floor and which
   # webkit2gtk the AppImage carries. This runner is Ubuntu and its bundles are thrown away, so
   # treat a green job as "it builds", never as "this is what ships".
+  cli:
+    name: CLI (engine and conformance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+
+      - name: Cache Rust deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients/cli/src-rust
+
+      - name: Install JS deps
+        run: pnpm install --frozen-lockfile
+
+      # The TypeScript half and core, as the binary embeds them; then core's sync and merge tests and
+      # the web layer's tests, bundled to run inside the binary's own engine (docs/cli.md, "Testing").
+      - name: Bundle
+        run: |
+          pnpm --filter @vault/platform-cli run build
+          pnpm --filter @vault/platform-cli run build:conformance
+
+      # The Rust unit tests, then the conformance run: QuickJS with the Rust primitives must merge
+      # exactly as every other app does.
+      - name: Test
+        run: cd clients/cli/src-rust && cargo test
+
+      - name: Selftest a release build
+        run: |
+          cd clients/cli/src-rust
+          cargo build --release
+          ./target/release/bramble selftest
+
   desktop-linux:
     name: Desktop (Linux .deb)
     runs-on: ubuntu-latest

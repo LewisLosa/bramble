@@ -1,0 +1,18 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"paths": {
+			"@core/*": ["../../packages/core/src/*"]
+		},
+		"types": ["vite/client", "node"]
+	},
+	"include": [
+		"src/**/*",
+		"conformance/**/*",
+		"scripts/**/*",
+		"vite.config.ts",
+		"../../packages/core/src/**/*"
+	]
+}

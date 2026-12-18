@@ -1,0 +1,50 @@
+[package]
+name = "bramble-cli"
+version = "0.1.0"
+description = "Bramble password manager, on the command line"
+authors = ["Bramble <support@bramble.sh>"]
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "bramble"
+path = "src/main.rs"
+
+[dependencies]
+# The same crypto core every app uses, linked natively as the desktop app does. See docs/cli.md.
+vault-crypto = { path = "../../../packages/core-rust", default-features = false, features = ["native"] }
+# The vault files and meta.json, shared with the desktop app.
+vault-store = { path = "../../../packages/vault-store" }
+# QuickJS-NG, which runs the TypeScript half (core included). `futures` turns Rust futures into
+# promises and back; `array-buffer` passes bytes as Uint8Array instead of JSON.
+rquickjs = { version = "0.15", default-features = false, features = ["std", "futures", "array-buffer"] }
+tokio = { version = "1", features = ["rt", "time", "macros", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4.6", features = ["derive"] }
+# The web layer's crypto.subtle, URL and TextDecoder, from the crates core-rust already uses.
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+aes-gcm = "0.10"
+getrandom = "0.2"
+url = "2.5"
+zeroize = { version = "1.8", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+# Paused clocks, so timer tests take no real time.
+tokio = { version = "1", features = ["rt", "time", "macros", "sync", "test-util"] }
+
+# Dependencies optimized even in debug builds, as in core-rust and the desktop: an unoptimized
+# Argon2 makes every unlock in a test take seconds.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Speed over size: QuickJS is an interpreter, and it runs core.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

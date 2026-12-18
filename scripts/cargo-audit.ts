@@ -17,6 +17,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const LOCKS = {
 	core: "packages/core-rust/Cargo.lock",
 	desktop: "clients/desktop/src-tauri/Cargo.lock",
+	cli: "clients/cli/src-rust/Cargo.lock",
 } as const;
 export type Lock = keyof typeof LOCKS;
 
@@ -31,22 +32,22 @@ export interface Accepted {
 export const ACCEPTED: Accepted[] = [
 	{
 		id: "RUSTSEC-2026-0387",
-		locks: ["core", "desktop"],
+		locks: ["core", "desktop", "cli"],
 		why: "crypto-bigint 0.5.5 timing, under p256/p384/p521/k256 0.13. Measuring it takes code on the device doing the signing. Clears with p256/k256 0.14 (the RustCrypto 2026 crates).",
 	},
 	{
 		id: "RUSTSEC-2026-0620",
-		locks: ["core", "desktop"],
+		locks: ["core", "desktop", "cli"],
 		why: "curve25519-dalek 4.1.3's AVX-512 backend, which 4.x builds only on nightly; Bramble builds on stable (rust-toolchain.toml). Clears with curve25519-dalek 5.1.",
 	},
 	{
 		id: "RUSTSEC-2026-0194",
-		locks: ["core", "desktop"],
+		locks: ["core", "desktop", "cli"],
 		why: "quick-xml 0.37.5: CPU time quadratic in one tag's attribute count, from its duplicate-name check. Bramble's only attribute reads (kdbx.rs) turn that check off with with_checks(false), the advisory's own workaround. Clears with quick-xml 0.41.",
 	},
 	{
 		id: "RUSTSEC-2026-0195",
-		locks: ["core", "desktop"],
+		locks: ["core", "desktop", "cli"],
 		why: "quick-xml 0.37.5's NsReader, which Bramble never uses. Clears with quick-xml 0.41.",
 	},
 	{

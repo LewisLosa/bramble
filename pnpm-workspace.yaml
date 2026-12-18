@@ -5,6 +5,7 @@ packages:
   - clients/extension
   - clients/mobile
   - clients/desktop
+  - clients/cli
   - website
   - services/nostr-relay/cf-worker
   - services/site-router

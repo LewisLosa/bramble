@@ -1,0 +1,117 @@
+// CryptoAdapter backed by the Rust half (src-rust/src/commands/crypto.rs), as the desktop's is by
+// its shell: the vault key lives in Rust and never enters this context, except while pairing.
+// Mirrors clients/desktop/src/adapters/crypto.ts.
+
+import type {
+	CryptoAdapter,
+	EncryptedPayload,
+	PasswordSlotBlob,
+	UnwrapPasswordSlotInput,
+	VekEncrypted,
+	VerifyPasswordSlotInput,
+	WrapPasswordSlotInput,
+} from "@core/adapters/crypto";
+import type { PortableVaultBlob } from "@core/wasm";
+import { invoke } from "../host";
+
+/** What the command-line app leaves out (docs/cli.md, "Non-goals"). Throws, so nothing pretends. */
+function notHere(what: string): never {
+	throw new Error(`${what} isn't available in the command-line app`);
+}
+
+const lockListeners = new Set<() => void>();
+const changeListeners = new Set<() => void>();
+
+export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
+	generateVek: async () => {
+		await invoke<null>("crypto_generate_vek");
+	},
+	unlockWithVek: async (vekB64) => {
+		await invoke<null>("crypto_unlock_with_vek", { vekB64 });
+	},
+	exportVek: () => invoke<string>("crypto_export_vek"),
+	rotateVek: () => notHere("Rotating the vault key"),
+	lock: async () => {
+		await invoke<null>("crypto_lock");
+		for (const cb of lockListeners) cb();
+	},
+	isLocked: () => invoke<boolean>("crypto_is_locked"),
+
+	onExternalLock(cb) {
+		lockListeners.add(cb);
+		return () => lockListeners.delete(cb);
+	},
+	onExternalChange(cb) {
+		changeListeners.add(cb);
+		return () => changeListeners.delete(cb);
+	},
+	notifyExternalChange() {
+		for (const cb of changeListeners) cb();
+	},
+
+	generateSalt: () => invoke<string>("crypto_generate_salt"),
+	generateSlotId: () => invoke<string>("crypto_generate_slot_id"),
+
+	wrapVekPassword: (input: WrapPasswordSlotInput) =>
+		invoke<PasswordSlotBlob>("crypto_wrap_vek_password", {
+			password: input.password,
+			saltB64: input.saltB64,
+			slotIdB64: input.slotIdB64,
+			magicVersion: Array.from(input.magicVersion),
+		}),
+	// A wrong password is false, not an error.
+	unwrapVekPassword: (input: UnwrapPasswordSlotInput) =>
+		invoke<boolean>("crypto_unwrap_vek_password", {
+			password: input.password,
+			saltB64: input.saltB64,
+			slotIdB64: input.slotIdB64,
+			verifierB64: input.verifierB64,
+			wrapIvB64: input.wrapIvB64,
+			wrappedVekB64: input.wrappedVekB64,
+			magicVersion: Array.from(input.magicVersion),
+		}),
+	verifyPasswordSlot: (input: VerifyPasswordSlotInput) =>
+		invoke<boolean>("crypto_verify_password_slot", {
+			password: input.password,
+			saltB64: input.saltB64,
+			slotIdB64: input.slotIdB64,
+			verifierB64: input.verifierB64,
+			magicVersion: Array.from(input.magicVersion),
+		}),
+
+	wrapVekWebauthn: () => notHere("Security keys"),
+	unwrapVekWebauthn: () => notHere("Security keys"),
+	verifyWebauthnSlot: () => notHere("Security keys"),
+
+	encryptEntry: (plaintextJson) =>
+		invoke<EncryptedPayload>("crypto_encrypt_entry", { plaintextJson }),
+	decryptEntry: (payload) => invoke<string>("crypto_decrypt_entry", { payload }),
+	// One call for the whole vault, not one per entry.
+	decryptEntries: (payloads) => invoke<(string | null)[]>("crypto_decrypt_entries", { payloads }),
+	encryptWithVek: (plaintext) => invoke<VekEncrypted>("crypto_encrypt_with_vek", { plaintext }),
+	decryptWithVek: (iv, ciphertext) => invoke<string>("crypto_decrypt_with_vek", { iv, ciphertext }),
+	mailboxId: (groupKeyB64) => invoke<string>("crypto_mailbox_id", { groupKeyB64 }),
+	mailboxSeal: (groupKeyB64, aad, plaintext) =>
+		invoke<string>("crypto_mailbox_seal", { groupKeyB64, aad, plaintext }),
+	mailboxOpen: (groupKeyB64, aad, sealedB64) =>
+		invoke<string>("crypto_mailbox_open", { groupKeyB64, aad, sealedB64 }),
+
+	sealPortableVault: (input) =>
+		invoke<PortableVaultBlob>("crypto_seal_portable_vault", {
+			entriesJson: input.entriesJson,
+			password: input.password,
+			magicVersion: Array.from(input.magicVersion),
+		}),
+	openPortableVault: (input) =>
+		invoke<string | null>("crypto_open_portable_vault", {
+			password: input.password,
+			file: input.file,
+			magicVersion: Array.from(input.magicVersion),
+		}),
+
+	passkeyMakeCredential: () => notHere("Passkeys"),
+	passkeyGetAssertion: () => notHere("Passkeys"),
+	passkeyPrfEval: () => notHere("Passkeys"),
+	passkeyImportPkcs8: () => notHere("Passkeys"),
+	openKdbx: () => notHere("KeePass import"),
+};
