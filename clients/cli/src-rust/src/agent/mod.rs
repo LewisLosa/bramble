@@ -112,6 +112,12 @@ pub fn run() -> Result<(), String> {
         return Ok(());
     }
     harden::harden();
+    // Everything the agent creates is owner-only from the start: the vaults, its log, and an
+    // export, whose temporary file a writer elsewhere (core-rust's KeePass) creates itself.
+    // SAFETY: a plain syscall on this process.
+    unsafe {
+        libc::umask(0o077);
+    }
     let log_file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -176,7 +182,7 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
                     break;
                 }
                 let lock = json!({ "command": "lock", "interactive": false }).to_string();
-                *host.scope.borrow_mut() = Some(Scope { asker: Rc::new(Nobody), grants: vec![] });
+                *host.scope.borrow_mut() = Some(Scope { asker: Rc::new(Nobody), grants: vec![], writes: vec![] });
                 let locked = engine.call("__brambleHandle", &lock).await;
                 *host.scope.borrow_mut() = None;
                 if let Err(e) = locked {
@@ -295,7 +301,7 @@ async fn serve_connection(
             return None;
         }
     };
-    if let Err(message) = check_grants(&request.grants) {
+    if let Err(message) = check_grants(&request.grants).and(check_grants(&request.writes)) {
         let _ = send(&writer, &ToClient::Error { message }).await;
         return None;
     }
@@ -310,6 +316,7 @@ async fn serve_connection(
             writer: writer.clone(),
         }),
         grants: request.grants.clone(),
+        writes: request.writes.clone(),
     });
     // Absent, not null, when not given: the TypeScript side reads a missing field as "ask".
     let call = crate::cli::without_nulls(json!({

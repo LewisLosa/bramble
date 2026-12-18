@@ -60,7 +60,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     (
         "Vaults",
         &[
-            "vaults", "unlock", "lock", "status", "select", "init", "vault",
+            "vaults", "unlock", "lock", "status", "select", "init", "vault", "import", "export",
         ],
     ),
     ("Setup", &["config"]),
@@ -238,6 +238,12 @@ pub enum Command {
         avoid_ambiguous: bool,
     },
 
+    /// Add the entries from another password manager's export, or a Bramble or KeePass file
+    Import(ImportArgs),
+
+    /// Save the vault as a backup file, or as a KeePass database
+    Export(ExportArgs),
+
     /// Show or change this app's settings: `config`, `config idle-lock`, `config idle-lock 30`
     Config {
         /// A setting's name (idle-lock)
@@ -308,6 +314,116 @@ pub struct AddArgs {
     pub tag: Vec<String>,
 }
 
+#[derive(Args)]
+pub struct ImportArgs {
+    /// The export file. Asked for in a terminal when left out
+    pub file: Option<PathBuf>,
+    /// The app it came from; told by the file's name where it can be (.1pux, .kdbx, .bramble),
+    /// picked from a list in a terminal otherwise
+    #[arg(long, value_enum)]
+    pub from: Option<ImportFrom>,
+    /// A KeePass database's key file
+    #[arg(long, value_name = "FILE")]
+    pub key_file: Option<PathBuf>,
+    /// The password a KeePass or Bramble file was saved with. Shows in `ps`: prefer being asked,
+    /// or BRAMBLE_FILE_PASSWORD
+    #[arg(
+        long,
+        value_name = "PASSWORD",
+        env = "BRAMBLE_FILE_PASSWORD",
+        hide_env_values = true
+    )]
+    pub file_password: Option<String>,
+    /// Also add entries that look like ones already here (the same login in another shape),
+    /// which are otherwise left out
+    #[arg(long)]
+    pub include_similar: bool,
+}
+
+#[derive(Args)]
+pub struct ExportArgs {
+    /// Where to save it. Asked for in a terminal when left out
+    pub file: Option<PathBuf>,
+    /// bramble: a backup, opened with the vault's master password (the default). kdbx: a
+    /// KeePass database under a password chosen for it (the default for a .kdbx name)
+    #[arg(long, value_enum)]
+    pub format: Option<ExportFormat>,
+    /// Replace the file if it exists
+    #[arg(long, short)]
+    pub force: bool,
+    /// The KeePass file's password. Shows in `ps`: prefer being asked, or BRAMBLE_FILE_PASSWORD
+    #[arg(
+        long,
+        value_name = "PASSWORD",
+        env = "BRAMBLE_FILE_PASSWORD",
+        hide_env_values = true
+    )]
+    pub file_password: Option<String>,
+}
+
+/// Where an import comes from: core's import providers (packages/core/src/import), by the names
+/// people know them by.
+#[derive(Clone, Copy, ValueEnum)]
+pub enum ImportFrom {
+    Bitwarden,
+    #[value(name = "1password")]
+    OnePassword,
+    ProtonPass,
+    Lastpass,
+    Dashlane,
+    Enpass,
+    Roboform,
+    Msecure,
+    Aliasvault,
+    /// A KeePass database (.kdbx)
+    Keepass,
+    /// KeePass's XML export
+    KeepassXml,
+    Apple,
+    Google,
+    Firefox,
+    /// A Bramble export or backup (.bramble)
+    Bramble,
+}
+
+impl ImportFrom {
+    /// The TypeScript side's provider id.
+    pub fn name(self) -> &'static str {
+        match self {
+            ImportFrom::Bitwarden => "bitwarden",
+            ImportFrom::OnePassword => "onepassword",
+            ImportFrom::ProtonPass => "protonpass",
+            ImportFrom::Lastpass => "lastpass",
+            ImportFrom::Dashlane => "dashlane",
+            ImportFrom::Enpass => "enpass",
+            ImportFrom::Roboform => "roboform",
+            ImportFrom::Msecure => "msecure",
+            ImportFrom::Aliasvault => "aliasvault",
+            ImportFrom::Keepass => "keepass-kdbx",
+            ImportFrom::KeepassXml => "keepass",
+            ImportFrom::Apple => "apple",
+            ImportFrom::Google => "google",
+            ImportFrom::Firefox => "firefox",
+            ImportFrom::Bramble => "bramble",
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum ExportFormat {
+    Bramble,
+    Kdbx,
+}
+
+impl ExportFormat {
+    fn name(self) -> &'static str {
+        match self {
+            ExportFormat::Bramble => "bramble",
+            ExportFormat::Kdbx => "kdbx",
+        }
+    }
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub enum EntryType {
     Login,
@@ -336,7 +452,19 @@ pub enum AddType {
 }
 
 /// What the client sends for a command other than `agent` and `selftest`.
-pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String> {
+/// The files a command may touch, by absolute path: the only ones its JavaScript can reach.
+#[derive(Default)]
+pub struct Files {
+    pub reads: Vec<PathBuf>,
+    /// Created or replaced: `export`'s file.
+    pub writes: Vec<PathBuf>,
+}
+
+fn absolute(path: &std::path::Path) -> Result<PathBuf, String> {
+    std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn request(command: Command) -> Result<(String, Value, Files), String> {
     let none = json!({});
     Ok(match command {
         Command::Init(args)
@@ -349,41 +477,46 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
                 ),
                 None => None,
             };
-            let grants = backup.iter().cloned().collect();
+            let reads = backup.iter().cloned().collect();
             (
                 "vault.create".into(),
                 json!({ "name": args.name, "backupFile": backup }),
-                grants,
+                Files {
+                    reads,
+                    ..Files::default()
+                },
             )
         }
-        Command::Vaults | Command::Vault { command: None } => ("vault.list".into(), none, vec![]),
+        Command::Vaults | Command::Vault { command: None } => {
+            ("vault.list".into(), none, Files::default())
+        }
         Command::Vault {
             command: Some(VaultCommand::Remove { vault, yes }),
         } => (
             "vault.remove".into(),
             json!({ "vault": vault, "yes": yes }),
-            vec![],
+            Files::default(),
         ),
-        Command::Select { vault } => ("select".into(), json!({ "vault": vault }), vec![]),
-        Command::Unlock { vault } => ("unlock".into(), json!({ "vault": vault }), vec![]),
-        Command::Lock => ("lock".into(), none, vec![]),
-        Command::Status => ("status".into(), none, vec![]),
+        Command::Select { vault } => ("select".into(), json!({ "vault": vault }), Files::default()),
+        Command::Unlock { vault } => ("unlock".into(), json!({ "vault": vault }), Files::default()),
+        Command::Lock => ("lock".into(), none, Files::default()),
+        Command::Status => ("status".into(), none, Files::default()),
         Command::List { kind } => (
             "list".into(),
             json!({ "type": kind.map(EntryType::name) }),
-            vec![],
+            Files::default(),
         ),
         Command::Search { query, kind } => (
             "search".into(),
             json!({ "query": query, "type": kind.map(EntryType::name) }),
-            vec![],
+            Files::default(),
         ),
         Command::Get { entry, field, full } => (
             "get".into(),
             json!({ "entry": entry, "field": field, "full": full }),
-            vec![],
+            Files::default(),
         ),
-        Command::Totp { entry } => ("totp".into(), json!({ "entry": entry }), vec![]),
+        Command::Totp { entry } => ("totp".into(), json!({ "entry": entry }), Files::default()),
         Command::Add(a) => (
             "add".into(),
             json!({
@@ -397,12 +530,18 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
                 "totp": a.totp,
                 "tags": a.tag,
             }),
-            vec![],
+            Files::default(),
         ),
-        Command::Edit { entry, set } => {
-            ("edit".into(), json!({ "entry": entry, "set": set }), vec![])
-        }
-        Command::Rm { entry, yes } => ("rm".into(), json!({ "entry": entry, "yes": yes }), vec![]),
+        Command::Edit { entry, set } => (
+            "edit".into(),
+            json!({ "entry": entry, "set": set }),
+            Files::default(),
+        ),
+        Command::Rm { entry, yes } => (
+            "rm".into(),
+            json!({ "entry": entry, "yes": yes }),
+            Files::default(),
+        ),
         Command::Generate {
             length,
             words,
@@ -416,14 +555,98 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
                 "symbols": if no_symbols { Some(false) } else { None },
                 "avoidAmbiguous": avoid_ambiguous.then_some(true),
             }),
-            vec![],
+            Files::default(),
         ),
         Command::Config { key, value } => (
             "config".into(),
             json!({ "key": key, "value": value }),
-            vec![],
+            Files::default(),
         ),
+        Command::Import(a) => {
+            let file = absolute(a.file.as_deref().ok_or("no file named")?)?;
+            let key = a.key_file.as_deref().map(absolute).transpose()?;
+            let reads = std::iter::once(file.clone()).chain(key.clone()).collect();
+            (
+                "import".into(),
+                json!({
+                    "file": file,
+                    "from": a.from.map(ImportFrom::name),
+                    "keyFile": key,
+                    "filePassword": a.file_password,
+                    "similar": a.include_similar,
+                }),
+                Files {
+                    reads,
+                    ..Files::default()
+                },
+            )
+        }
+        Command::Export(a) => {
+            let file = absolute(a.file.as_deref().ok_or("no file named")?)?;
+            (
+                "export".into(),
+                json!({
+                    "file": file,
+                    "format": a.format.map(ExportFormat::name),
+                    "force": a.force,
+                    "filePassword": a.file_password,
+                }),
+                Files {
+                    writes: vec![file],
+                    ..Files::default()
+                },
+            )
+        }
         Command::Agent | Command::Selftest => return Err("not a request".into()),
+    })
+}
+
+/// A path as typed at a prompt, as a shell would take it: `~/` for home, and the quotes or
+/// backslashes a terminal adds to a dragged-in file's path with spaces.
+pub fn typed_path(typed: &str) -> PathBuf {
+    let t = typed.trim();
+    let unquoted = ['\'', '"']
+        .iter()
+        .find_map(|q| t.strip_prefix(*q).and_then(|r| r.strip_suffix(*q)))
+        .map(str::to_string)
+        .unwrap_or_else(|| t.replace("\\ ", " "));
+    match unquoted.strip_prefix("~/") {
+        Some(rest) => std::env::var_os("HOME")
+            .map_or(PathBuf::from(&unquoted), |h| PathBuf::from(h).join(rest)),
+        None => PathBuf::from(unquoted),
+    }
+}
+
+/// `import` and `export` name their file on the command line: the agent may touch only what the
+/// request grants. Left out at a terminal it is asked for here, before the request goes, with
+/// `ask`; otherwise it is an error that says what to pass.
+pub fn with_file(
+    command: Command,
+    pickers: bool,
+    ask: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<Command, String> {
+    let (prompt, usage) = match &command {
+        Command::Import(a) if a.file.is_none() => ("File to import:", "bramble import <file>"),
+        Command::Export(a) if a.file.is_none() => ("Save to:", "bramble export <file>"),
+        _ => return Ok(command),
+    };
+    if !pickers {
+        return Err(format!("Name the file: `{usage}`."));
+    }
+    let path = typed_path(&ask(prompt)?);
+    if path.as_os_str().is_empty() {
+        return Err("No file was named.".into());
+    }
+    Ok(match command {
+        Command::Import(mut a) => {
+            a.file = Some(path);
+            Command::Import(a)
+        }
+        Command::Export(mut a) => {
+            a.file = Some(path);
+            Command::Export(a)
+        }
+        other => other,
     })
 }
 
@@ -449,15 +672,69 @@ pub fn to_request(
     interactive: bool,
     json: bool,
 ) -> Result<Request, String> {
-    let (command, args, grants) = request(command)?;
+    let (command, args, files) = request(command)?;
     Ok(Request {
         command,
         args: without_nulls(args),
         interactive,
         vault,
         password,
-        grants,
+        grants: files.reads,
+        writes: files.writes,
         // As `vp` does: a picker only for a person at a terminal, never for `--json`.
         pickers: interactive && !json,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_path_reads_as_a_shell_would() {
+        let home = std::env::var("HOME").unwrap();
+        assert_eq!(
+            typed_path("  ~/Downloads/a.csv "),
+            PathBuf::from(format!("{home}/Downloads/a.csv"))
+        );
+        assert_eq!(
+            typed_path("'/tmp/my export.csv'"),
+            PathBuf::from("/tmp/my export.csv")
+        );
+        assert_eq!(
+            typed_path("\"/tmp/my export.csv\""),
+            PathBuf::from("/tmp/my export.csv")
+        );
+        assert_eq!(
+            typed_path("/tmp/my\\ export.csv"),
+            PathBuf::from("/tmp/my export.csv")
+        );
+        assert_eq!(typed_path("plain.json"), PathBuf::from("plain.json"));
+    }
+
+    #[test]
+    fn a_file_left_out_is_asked_for_at_a_terminal_and_named_otherwise() {
+        let parse = |line: &[&str]| {
+            parse_from(std::iter::once("bramble").chain(line.iter().copied()))
+                .unwrap()
+                .command
+                .unwrap()
+        };
+        let asked = with_file(parse(&["import"]), true, |prompt| {
+            assert_eq!(prompt, "File to import:");
+            Ok("/tmp/bw.json".into())
+        })
+        .unwrap();
+        let (_, args, files) = request(asked).unwrap();
+        assert_eq!(args["file"], "/tmp/bw.json");
+        assert_eq!(files.reads, [PathBuf::from("/tmp/bw.json")]);
+        let err = with_file(parse(&["export"]), false, |_| unreachable!())
+            .err()
+            .unwrap();
+        assert_eq!(err, "Name the file: `bramble export <file>`.");
+        // Named already: nothing asked, and an export's file is granted for writing only.
+        let named = with_file(parse(&["export", "/tmp/v.kdbx"]), true, |_| unreachable!()).unwrap();
+        let (_, _, files) = request(named).unwrap();
+        assert!(files.reads.is_empty() && files.writes == [PathBuf::from("/tmp/v.kdbx")]);
+    }
 }

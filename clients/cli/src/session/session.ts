@@ -4,6 +4,7 @@
 
 import type { CryptoAdapter } from "@core/adapters/crypto";
 import type { StorageAdapter } from "@core/adapters/storage";
+import { buildBackup } from "@core/backup/archive";
 import {
 	checkBackupPassword,
 	commitRestore,
@@ -12,9 +13,12 @@ import {
 } from "@core/backup/restore";
 import type { RandomAccessSource } from "@core/backup/zip";
 import type { Entry, EntryData } from "@core/hooks/useVault";
+import { openBrambleFile } from "@core/import/bramble";
+import type { ImportParserContext, ImportResult } from "@core/import/types";
 import { emptyEntriesPayload, type HybridClock } from "@core/sync";
 import { DEVICE_ID_KEY, ensureDeviceId, makeClock } from "@core/sync/device-clock";
 import { syncKeyFor } from "@core/sync/sync-keys";
+import { liveFiles } from "@core/sync/vault-merge";
 import { bytesToBase64 } from "@core/util/bytes";
 import { buildVaultBytes, wrapPasswordSlot, wrapRecoverySlot } from "@core/vault/build-vault";
 import {
@@ -42,6 +46,9 @@ interface Open {
 	vault: VaultSummary;
 	state: VaultEntries;
 	mutations: EntryMutations;
+	/** Its live attachments when opened. This app keeps none, so what would read the whole vault
+	 * refuses rather than leave them out. */
+	attachments: number;
 }
 
 export interface RestoreReport {
@@ -212,6 +219,70 @@ export class VaultSession {
 		open.state = await open.mutations.remove(open.state, id);
 	}
 
+	/** Entries from an import, in one write, as the apps' importEntries makes them. */
+	async importMany(items: EntryData[]): Promise<void> {
+		const open = this.#require();
+		open.state = await open.mutations.importMany(open.state, items);
+	}
+
+	/** What core's importers ask of the platform: turning another manager's passkey into ours. */
+	importContext(): ImportParserContext {
+		return { passkeyImportPkcs8: (pkcs8) => this.crypto.passkeyImportPkcs8(pkcs8) };
+	}
+
+	/**
+	 * A Bramble export or backup, opened to merge into the open vault, as the apps' Import does.
+	 * Null for a wrong password. Its attachments come back described by nothing: this app keeps
+	 * none, so they are only counted.
+	 */
+	async openBramble(source: RandomAccessSource, password: string): Promise<ImportResult | null> {
+		const open = this.#require();
+		return openBrambleFile(
+			{
+				crypto: this.crypto,
+				describe: async () => ({ name: "attachment", mime: "application/octet-stream" }),
+				held: new Set(open.state.entries.map((e) => e.id)),
+			},
+			source,
+			password,
+		);
+	}
+
+	/** The open vault's live attachments (see `Open.attachments`). */
+	attachments(): number {
+		return this.#require().attachments;
+	}
+
+	/**
+	 * The open vault as a backup file, as the apps' Export writes one: its sealed bytes, under its
+	 * master password. Only for a vault without attachments, which this app can't add.
+	 */
+	async backup(): Promise<Uint8Array> {
+		const open = this.#require();
+		const { storage } = this.#reader(open.vault.id);
+		const { body } = await buildBackup({
+			vault: await storage.readVaultBlob(),
+			blobs: null,
+			decryptWithVek: (iv, ct) => this.crypto.decryptWithVek(iv, ct),
+		});
+		return body.read(0, body.size);
+	}
+
+	/** Whether `password` is the open vault's master password, as the apps check it again before
+	 * an export that leaves it. */
+	async checkPassword(password: string): Promise<boolean> {
+		const { readDecodedBlob } = this.#reader(this.#require().vault.id);
+		const slot = findPasswordSlot((await readDecodedBlob()).blob);
+		if (!slot) return false;
+		return this.crypto.verifyPasswordSlot({
+			password,
+			saltB64: bytesToBase64(slot.salt),
+			slotIdB64: bytesToBase64(slot.slotId),
+			verifierB64: bytesToBase64(slot.verifier),
+			magicVersion: verifierPrefix(),
+		});
+	}
+
 	#reader(vaultId: string) {
 		const scoped = makeVaultScopedStorage(this.storage, vaultId);
 		// No slot marks: there is no protected store to keep them in, so the guard keeps none.
@@ -248,7 +319,8 @@ export class VaultSession {
 			readDecodedBlob,
 			clock: async () => clock,
 		});
-		this.#open = { vault, state: { ...base, diskSeen: opened.diskSeen }, mutations };
+		const attachments = opened.payload ? liveFiles(opened.payload).length : 0;
+		this.#open = { vault, state: { ...base, diskSeen: opened.diskSeen }, mutations, attachments };
 		await selectVault(this.storage, vault.id);
 	}
 }

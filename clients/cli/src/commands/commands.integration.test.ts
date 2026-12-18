@@ -5,8 +5,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { CryptoAdapter } from "@core/adapters/crypto";
 import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
+import { sealPortableVaultFile } from "@core/export/portable-vault";
 import type { VaultCrypto } from "@core/wasm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Host, setHost } from "../host";
 import { VaultSession, WrongPasswordError } from "../session/session";
 import { SELECTED_VAULT_KEY } from "../session/vaults";
@@ -311,6 +312,194 @@ describe("config", () => {
 		await expect(run("config", { key: "constructor" })).rejects.toThrow(
 			'There\'s no setting called "constructor". Settings: idle-lock.',
 		);
+	});
+});
+
+/** The agent's file commands, over files held here: only these paths exist, as only granted ones
+ * reach the TypeScript side. */
+function fakeFiles(files: Map<string, Uint8Array>, calls: { command: string; args: never }[] = []) {
+	setHost({
+		invoke: async (command: string, argsJson: string, bytes?: Uint8Array) => {
+			const args = JSON.parse(argsJson);
+			calls.push({ command, args: args as never });
+			const file = files.get(args.path);
+			const write = (content: Uint8Array) => {
+				if (files.has(args.path) && !args.replace) throw new Error(`${args.path} already exists`);
+				files.set(args.path, content);
+				return JSON.stringify({ size: content.length });
+			};
+			switch (command) {
+				case "fs_stat":
+					if (!file) throw new Error("not granted");
+					return JSON.stringify({ size: file.length });
+				case "fs_read":
+					if (!file) throw new Error("not granted");
+					return file.subarray(args.offset, args.offset + args.length);
+				case "fs_exists":
+					return JSON.stringify({ exists: files.has(args.path) });
+				case "fs_write":
+					return write(bytes as Uint8Array);
+				case "fs_save_kdbx":
+					return write(new Uint8Array([1]));
+			}
+			throw new Error(command);
+		},
+	} as unknown as Host);
+}
+
+describe("import and export", () => {
+	const text = (s: string) => new TextEncoder().encode(s);
+	const bitwarden = (items: unknown[]) => text(JSON.stringify({ encrypted: false, items }));
+	const login = (name: string, uri: string, username: string, password: string) => ({
+		type: 1,
+		name,
+		login: { uris: [{ uri }], username, password },
+	});
+
+	async function withVault(ui: Ui = scriptedUi()) {
+		const s = setup(ui, { password: PW });
+		await s.run("vault.create", { name: "V" }, { ui: scriptedUi() });
+		return s;
+	}
+
+	afterEach(() => setHost(undefined));
+
+	it("imports another manager's export, tagged with the day, leaving out what is already there", async () => {
+		fakeFiles(
+			new Map([
+				[
+					"/in/bw.json",
+					bitwarden([
+						login("GitHub", "https://github.com", "me", "pw1"),
+						{ type: 2, name: "Wifi", notes: "the code", secureNote: { type: 0 } },
+					]),
+				],
+			]),
+		);
+		const { run } = await withVault();
+		const first = await run("import", { file: "/in/bw.json", from: "bitwarden" });
+		expect(first).toMatchObject({
+			from: "bitwarden",
+			imported: 2,
+			byType: { login: 1, note: 1 },
+			alreadyThere: 0,
+		});
+		expect(first.tag).toMatch(/^imported-\d{4}-\d\d-\d\d-\d{4}$/);
+		expect(await run("search", { query: `#${first.tag}` })).toMatchObject({
+			entries: [{ name: "GitHub" }, { name: "Wifi" }],
+		});
+		const repeat = await run("import", { file: "/in/bw.json", from: "bitwarden" });
+		expect(repeat).toMatchObject({ imported: 0, alreadyThere: 2, tag: null });
+	});
+
+	it("holds back a look-alike unless asked for, and asks a terminal", async () => {
+		fakeFiles(
+			new Map([
+				["/in/bw.json", bitwarden([login("Old GitHub", "https://github.com/login", "me", "pw1")])],
+			]),
+		);
+		const existing = { type: "login", name: "GitHub", username: "me", password: "pw1" };
+		const quiet = await withVault();
+		await quiet.run("add", { ...existing, urls: ["https://github.com"] });
+		expect(await quiet.run("import", { file: "/in/bw.json", from: "bitwarden" })).toMatchObject({
+			imported: 0,
+			similarLeftOut: 1,
+		});
+		expect(
+			await quiet.run("import", { file: "/in/bw.json", from: "bitwarden", similar: true }),
+		).toMatchObject({ imported: 1, similarLeftOut: 0 });
+
+		const ui = scriptedUi(["y"]);
+		const asked = await withVault(ui);
+		await asked.run("add", { ...existing, urls: ["https://github.com"] }, { ui: scriptedUi() });
+		expect(await asked.run("import", { file: "/in/bw.json", from: "bitwarden" })).toMatchObject({
+			imported: 1,
+		});
+		expect(ui.asked).toEqual([
+			"1 entry looks like one already in V, in another app's shape. Add it too? [y/N]",
+		]);
+	});
+
+	it("tells the app by the file's name, picks it at a terminal, and says what to pass without one", async () => {
+		const csv =
+			"url,username,password,httpRealm,formActionOrigin,guid,timeCreated,timeLastUsed,timePasswordChanged\nhttps://example.com,me,pw,,,{1},1,1,1\n";
+		fakeFiles(new Map([["/in/logins.csv", text(csv)]]));
+		const { run } = await withVault();
+		await expect(run("import", { file: "/in/logins.csv" })).rejects.toThrow(
+			"`bramble import <file> --from <app>`",
+		);
+		const ui = scriptedUi(["Firefox"]);
+		expect(await run("import", { file: "/in/logins.csv" }, { ui })).toMatchObject({
+			from: "firefox",
+			imported: 1,
+		});
+		expect(ui.asked).toEqual(["Which app is it from?"]);
+		expect(ui.said).toEqual([
+			"Tip: run this directly with `bramble import /in/logins.csv --from firefox`",
+		]);
+	});
+
+	it("imports a Bramble export with the password it was saved under", async () => {
+		const shared = [
+			{ type: "note" as const, name: "Shared", notes: "x", createdAt: 1, updatedAt: 1 },
+		];
+		fakeFiles(new Map([["/in/x.bramble", await sealPortableVaultFile(crypto, shared, "file pw")]]));
+		const { run } = await withVault();
+		await expect(run("import", { file: "/in/x.bramble", filePassword: "nope" })).rejects.toThrow(
+			"That password didn't open the file.",
+		);
+		expect(await run("import", { file: "/in/x.bramble", filePassword: "file pw" })).toMatchObject({
+			from: "bramble",
+			imported: 1,
+		});
+		expect(await run("get", { entry: "Shared" })).toMatchObject({ value: "x" });
+	});
+
+	it("saves a backup that makes the same vault again, never over a file unasked", async () => {
+		const files = new Map<string, Uint8Array>();
+		fakeFiles(files);
+		const { run } = await withVault();
+		await run("add", { type: "note", name: "kept", notes: "in the backup" });
+		expect(await run("export", { file: "/out/v.bramble" })).toMatchObject({
+			format: "bramble",
+			entries: 1,
+		});
+		await expect(run("export", { file: "/out/v.bramble" })).rejects.toBeInstanceOf(NeedsTerminal);
+		await run("export", { file: "/out/v.bramble", force: true });
+		const again = setup(scriptedUi(), { password: PW });
+		await again.run("vault.create", { name: "Again", backupFile: "/out/v.bramble" });
+		expect(await again.run("get", { entry: "kept" })).toMatchObject({ value: "in the backup" });
+	});
+
+	it("exports to KeePass after the master password again, under the file's own password", async () => {
+		const calls: { command: string; args: never }[] = [];
+		fakeFiles(new Map(), calls);
+		const s = await withVault();
+		await s.run("add", { type: "note", name: "n", notes: "secret" });
+		const saved = () => calls.filter((c) => c.command === "fs_save_kdbx");
+		await expect(
+			s.run("export", { file: "/out/v.kdbx", filePassword: "fp" }, { password: "wrong" }),
+		).rejects.toBeInstanceOf(WrongPasswordError);
+		expect(saved()).toHaveLength(0);
+
+		const ui = scriptedUi([PW, "fp", "fp"]);
+		expect(
+			await s.run("export", { file: "/out/v.kdbx" }, { ui, password: undefined }),
+		).toMatchObject({
+			format: "kdbx",
+			entries: 1,
+		});
+		expect(ui.asked).toEqual([
+			"Master password for V, to export it:",
+			"Password for the KeePass file:",
+			"Type it again:",
+		]);
+		const call = saved()[0]?.args as unknown as {
+			password: string;
+			entries: { strings: { value: string }[] }[];
+		};
+		expect(call.password).toBe("fp");
+		expect(call.entries[0]?.strings.some((f) => f.value === "secret")).toBe(true);
 	});
 });
 

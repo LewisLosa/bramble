@@ -171,6 +171,20 @@ pub fn open_kdbx4(
     })
 }
 
+/// A database's entries, and the size of each attachment, which are dropped (zeroed) rather than
+/// written anywhere: for the command-line app, which keeps no attachments and counts the ones an
+/// import leaves out (docs/cli.md, "Import").
+#[cfg(any(feature = "ffi", feature = "native"))]
+pub fn open_kdbx4_entries(
+    file: &[u8],
+    password: &str,
+    keyfile: Option<&[u8]>,
+) -> Result<(Vec<OutEntry>, Vec<u64>), crate::CryptoError> {
+    let (entries, attachments) =
+        open_full(file, password, keyfile).map_err(|e| crate::err(e.code()))?;
+    Ok((entries, attachments.iter().map(|a| a.len() as u64).collect()))
+}
+
 /// A database opened natively: its entries, and its attachments as files the entries refer to
 /// by index.
 #[cfg(any(feature = "ffi", feature = "native"))]

@@ -77,6 +77,8 @@ mod tests {
                 "select",
                 "vault create",
                 "vault remove",
+                "import",
+                "export",
                 "config",
             ]
         );

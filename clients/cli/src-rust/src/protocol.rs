@@ -43,6 +43,9 @@ pub struct Request {
     /// Absolute paths named on this command, the only files it may read.
     #[serde(default)]
     pub grants: Vec<PathBuf>,
+    /// Absolute paths named on this command that it may create or replace: `export`'s file.
+    #[serde(default)]
+    pub writes: Vec<PathBuf>,
     /// A missing argument may be chosen from a picker: a terminal, and not `--json`.
     #[serde(default)]
     pub pickers: bool,

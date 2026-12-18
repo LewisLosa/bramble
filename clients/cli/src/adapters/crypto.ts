@@ -5,6 +5,8 @@
 import type {
 	CryptoAdapter,
 	EncryptedPayload,
+	OpenedVaultBackup,
+	PasskeyImportResult,
 	PasswordSlotBlob,
 	UnwrapPasswordSlotInput,
 	VekEncrypted,
@@ -112,6 +114,18 @@ export const cliCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 	passkeyMakeCredential: () => notHere("Passkeys"),
 	passkeyGetAssertion: () => notHere("Passkeys"),
 	passkeyPrfEval: () => notHere("Passkeys"),
-	passkeyImportPkcs8: () => notHere("Passkeys"),
-	openKdbx: () => notHere("KeePass import"),
+	// A full backup merged into the open vault (`import` from a .bramble). Null for a wrong password.
+	openVaultBackup: (input) =>
+		invoke<OpenedVaultBackup | null>("crypto_open_vault_backup", {
+			password: input.password,
+			file: input.file,
+			magicVersion: Array.from(input.magicVersion),
+			entries: input.entries,
+			files: input.files,
+		}),
+	// Another manager's passkey, so an import keeps it.
+	passkeyImportPkcs8: (pkcs8B64) =>
+		invoke<PasskeyImportResult>("crypto_passkey_import_pkcs8", { pkcs8B64 }),
+	// `import` opens a KeePass file in Rust from its path (fs_open_kdbx), never as bytes here.
+	openKdbx: () => notHere("Opening KeePass bytes"),
 };

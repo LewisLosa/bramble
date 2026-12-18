@@ -1,21 +1,11 @@
 // vaults (and `vault` alone), vault create (and init), vault remove, select, unlock, lock, status.
 
-import type { RandomAccessSource } from "@core/backup/zip";
 import { z } from "@core/zod";
-import { invoke } from "../host";
 import { WrongPasswordError } from "../session/session";
 import { chooseVault, readVaults, selectVault, type VaultSummary } from "../session/vaults";
 import { type Context, masterPassword, PASSWORD_FLAG, type Result, vaultFor } from "./context";
+import { openFile } from "./files";
 import { pickVault } from "./pick";
-
-/** A file the client named for this one request; the agent refuses any other (docs/cli.md, Vaults). */
-async function openFile(path: string): Promise<RandomAccessSource> {
-	const { size } = await invoke<{ size: number }>("fs_stat", { path });
-	return {
-		size,
-		read: (offset, length) => invoke<Uint8Array>("fs_read", { path, offset, length }),
-	};
-}
 
 export const createArgs = z.object({
 	name: z.string().optional(),

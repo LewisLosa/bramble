@@ -6,7 +6,9 @@ import { z } from "@core/zod";
 import { config, configArgs } from "./config";
 import type { Context, Result } from "./context";
 import * as entries from "./entries";
+import { exportArgs, exportVault } from "./export";
 import { generate, generateArgs } from "./generate";
+import { importArgs, importFile } from "./import";
 import * as vaults from "./vaults";
 
 interface Command {
@@ -33,6 +35,8 @@ export const COMMANDS: Record<string, Command> = {
 	rm: { args: entries.rmArgs, run: entries.rm },
 	generate: { args: generateArgs, run: generate },
 	config: { args: configArgs, run: config },
+	import: { args: importArgs, run: importFile },
+	export: { args: exportArgs, run: exportVault },
 };
 
 export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {

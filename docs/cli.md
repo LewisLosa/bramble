@@ -3,8 +3,8 @@
 Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
 no GUI. Issues #114 and #390.
 
-Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) all but import,
-export, config and completions; phases at the foot, each lands on main when its checks pass.
+Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) all but shell
+completions; phases at the foot, each lands on main when its checks pass.
 
 ## Why
 
@@ -233,6 +233,57 @@ $ bramble vaults
   from the CLI would point them at a vault the app isn't in. With nothing selected here, the CLI
   starts from the app's open vault (read only), else the only vault.
 
+## Import and export
+
+```
+bramble import <file> [--from APP] [--file-password P] [--key-file F] [--include-similar]
+bramble export <file> [--format bramble|kdbx] [--file-password P] [--force]
+```
+
+**Import** adds a file's entries to the vault in use, as the apps' Import screen does, through the
+same core code (`packages/core/src/import`):
+
+- From every app the Import screen reads: `bitwarden`, `1password`, `proton-pass`, `lastpass`,
+  `dashlane`, `enpass`, `roboform`, `msecure`, `aliasvault`, `keepass` (a .kdbx), `keepass-xml`,
+  `apple`, `google`, `firefox`, and `bramble` (a Bramble export or backup). The file comes first
+  and `--from` names its app, which the file's name settles for .1pux, .1pif, .kdbx, .xml and
+  .bramble. A .csv, .json or .zip could be several apps', so in a terminal a picker asks (then the
+  tip shows the line with `--from`); a script gets an error listing the names. A file left out is
+  asked for in a terminal, before the request goes, since the request must grant it.
+- A KeePass or Bramble file's password: asked in a terminal, `--file-password` or
+  `BRAMBLE_FILE_PASSWORD` otherwise. A KeePass key file: `--key-file`, granted with the database.
+  The database is opened in Rust from its path (`fs_open_kdbx`), so it never crosses into
+  JavaScript whole.
+- Exact copies of entries already in the vault (or repeated in the file) are left out, counted.
+  The same login in another app's shape is held back as the Import screen holds it back: a
+  terminal is asked whether to add those too, a script adds them with `--include-similar`.
+  Running the same import twice adds nothing the second time.
+- What comes in is tagged `#imported-<day>-<time>` (#209), as the apps tag it, so
+  `bramble search '#imported-2026-12-18'` finds it.
+- Attachments are counted and left out: the CLI has no attachment store yet. KeePass attachments
+  are dropped in Rust without being written anywhere (core-rust `open_kdbx4_entries`). The result
+  says how many, and that the desktop app keeps them.
+- Files are capped at 50 MB as in the apps, except a Bramble backup, which is read a piece at a
+  time.
+
+**Export** writes the vault in use to a file, as the apps' Export does:
+
+- `--format bramble` (the default): a backup, the vault's sealed bytes under its master password,
+  which any Bramble app restores and `bramble vault create --backup-file` makes a vault from.
+- `--format kdbx` (the default for a .kdbx name): a KeePass database under a password chosen for
+  the file, asked twice in a terminal or `--file-password`. The entries leave under a password of
+  the holder's choosing, so the master password is asked again first, as the apps ask, unless the
+  same command has just unlocked the vault with it.
+- Only the file the command names is written: the client grants it for writing (`writes` in the
+  request, beside the read `grants`), and the agent writes it beside the name and renames it into
+  place once whole. The agent runs with an owner-only file mask, so the export and its temporary
+  file are 0600 from the start.
+- An existing file is replaced only with `--force`, or once a terminal says yes.
+- A vault with attachments (one in the desktop app's folder) isn't exported from the CLI: the
+  export would be missing them, and the apps' rule is a backup whole or not at all. The error says
+  to export it from the desktop app.
+- No plain-text export (CSV, JSON): the apps have none either.
+
 ## Config
 
 ```
@@ -338,8 +389,8 @@ bramble add [type] [name] [--username U] [--url U] [--password P | --generate]  
 bramble edit [entry] [--set F=value ...]
 bramble rm [entry] [--yes]         also: remove, delete
 bramble generate [--length N] [--words N] [--no-symbols]   also: gen
-bramble import <format> <file>
-bramble export <file> [--format F]
+bramble import [file] [--from APP]  see Import and export
+bramble export [file] [--format F]
 bramble sync [--now] | devices
 bramble config [key] [value]
 bramble completions <shell>
@@ -485,11 +536,11 @@ in the lockfile through vitest.
 2. **Local vault.** Done: `openEntries`, `readDecodedBlob`, `eraseVaultData` and
    `makeVaultScopedStorage` into core; the headless session; the agent (socket, protocol with
    questions, path grants, peer checks, idle lock, exit when locked, hardening); `vault
-   create|list|remove` (with `--backup-file`), `init`, `select`, `unlock`, `lock`, `status`, `list`,
+   create` (with `--backup-file`), `vault remove`, `vaults`, `init`, `select`, `unlock`, `lock`, `status`, `list`,
    `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, with `--json` and the
    non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
-   `vault-store`, core and the desktop); the interactive mode. Left: `import`, `export`, `config`,
-   `completions`.
+   `vault-store`, core and the desktop); the interactive mode; `import`, `export`, `config`.
+   Left: `completions`.
 3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
    the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
    mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync

@@ -43,7 +43,7 @@ mod passkey;
 // crate root (`handshake` and `nostr` are public for the same reason). Re-exported instead
 // of publishing the modules, so the surface stays the entry points and their records.
 #[cfg(any(feature = "ffi", feature = "native"))]
-pub use kdbx::{open_kdbx4, OutBinary, OutEntry, OutString};
+pub use kdbx::{open_kdbx4, open_kdbx4_entries, OutBinary, OutEntry, OutString};
 #[cfg(any(feature = "ffi", feature = "native"))]
 pub use kdbx::{save_to_path, KdbxAttachmentFile, KdbxExportFile, OpenedKdbx, SaveEntry};
 #[cfg(any(feature = "ffi", feature = "native"))]

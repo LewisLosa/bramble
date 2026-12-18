@@ -55,12 +55,15 @@ pub trait Asker {
     fn say(&self, line: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>>;
 }
 
-/// What the request being served brings: who to ask, and the only files it may read.
+/// What the request being served brings: who to ask, and the only files it may touch.
 #[derive(Clone)]
 pub struct Scope {
     pub asker: Rc<dyn Asker>,
-    /// Absolute paths the client named on this command (`--backup-file`). See docs/cli.md, Vaults.
+    /// Absolute paths the client named on this command to read (`--backup-file`, `import`'s
+    /// file). See docs/cli.md, Vaults.
     pub grants: Vec<PathBuf>,
+    /// Absolute paths it named to create or replace (`export`'s file).
+    pub writes: Vec<PathBuf>,
 }
 
 /// What every command can reach.
@@ -101,7 +104,7 @@ pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
         return crypto::dispatch(name, args);
     }
     if let Some(name) = command.strip_prefix("fs_") {
-        return fs::dispatch(host, name, args);
+        return fs::dispatch(host, name, args, bytes);
     }
     if let Some(name) = command.strip_prefix("ui_") {
         return ui::dispatch(host, name, args).await;

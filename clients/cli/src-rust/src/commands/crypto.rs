@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::Value;
-use vault_crypto::{CryptoError, EncryptedPayload, PortableVault};
+use vault_crypto::{CryptoError, EncryptedPayload, PortableVault, WrappedFileKey};
 use zeroize::Zeroizing;
 
 use super::{args, CmdResult, Reply};
@@ -122,6 +122,22 @@ struct OpenPortable {
     magic_version: Vec<u8>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenBackup {
+    password: Zeroizing<String>,
+    file: PortableVault,
+    magic_version: Vec<u8>,
+    entries: Vec<EncryptedPayload>,
+    files: Vec<WrappedFileKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Pkcs8 {
+    pkcs8_b64: Zeroizing<String>,
+}
+
 pub fn dispatch(name: &str, raw: Value) -> CmdResult {
     match name {
         "is_locked" => Reply::json(vault_crypto::is_locked()),
@@ -227,6 +243,23 @@ pub fn dispatch(name: &str, raw: Value) -> CmdResult {
                 a.file,
                 a.magic_version,
             ))
+        }
+        // A full backup merged into the open vault, as `import` from a .bramble does. None for a
+        // wrong password.
+        "open_vault_backup" => {
+            let a: OpenBackup = args(raw)?;
+            map(vault_crypto::open_vault_backup(
+                a.password.to_string(),
+                a.file,
+                a.magic_version,
+                a.entries,
+                a.files,
+            ))
+        }
+        // A passkey from another manager's export, so an import keeps it rather than dropping it.
+        "passkey_import_pkcs8" => {
+            let a: Pkcs8 = args(raw)?;
+            map(vault_crypto::passkey_import_pkcs8(a.pkcs8_b64.to_string()))
         }
         other => Err(format!("unknown command crypto_{other}")),
     }

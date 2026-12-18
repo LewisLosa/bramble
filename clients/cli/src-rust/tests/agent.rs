@@ -441,6 +441,113 @@ fn the_agent_keeps_nothing_open_that_its_client_was_handed() {
 }
 
 #[test]
+fn a_vault_goes_out_as_a_backup_and_a_keepass_file_and_comes_back_in() {
+    let h = Home::new();
+    h.ok(&["init", "--name", "Work", "--master-password", PW]);
+    h.ok(&[
+        "add",
+        "login",
+        "GitHub",
+        "-u",
+        "me",
+        "-p",
+        "gh-pw",
+        "--url",
+        "https://github.com",
+    ]);
+    h.ok(&["add", "note", "Wifi", "--notes", "the code"]);
+
+    // A backup, owner-only, which makes the same vault again.
+    let backup = h.dir.path().join("work.bramble");
+    let out = h.ok(&["export", backup.to_str().unwrap()]);
+    assert_eq!(out["format"], "bramble");
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    h.fails(&["export", backup.to_str().unwrap()], "--force");
+    h.ok(&["export", backup.to_str().unwrap(), "--force"]);
+    let restored = Home::new();
+    restored.ok(&[
+        "vault",
+        "create",
+        "--backup-file",
+        backup.to_str().unwrap(),
+        "--master-password",
+        PW,
+    ]);
+    assert_eq!(restored.ok(&["get", "GitHub"])["value"], "gh-pw");
+
+    // KeePass: the master password again, then the file's own; then into another vault from it.
+    let kdbx = h.dir.path().join("work.kdbx");
+    let file = kdbx.to_str().unwrap();
+    h.fails(
+        &[
+            "export",
+            file,
+            "--file-password",
+            "fp",
+            "--master-password",
+            "wrong",
+        ],
+        "Incorrect",
+    );
+    assert!(!kdbx.exists());
+    h.ok(&[
+        "export",
+        file,
+        "--file-password",
+        "fp",
+        "--master-password",
+        PW,
+    ]);
+    assert_eq!(
+        std::fs::metadata(&kdbx).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let other = Home::new();
+    other.ok(&["init", "--name", "Other", "--master-password", PW]);
+    other.fails(
+        &["import", file, "--file-password", "nope"],
+        "Wrong master password or key file",
+    );
+    let imported = other.ok(&["import", file, "--file-password", "fp"]);
+    assert_eq!(imported["from"], "keepass");
+    assert_eq!(imported["imported"], 2);
+    assert_eq!(other.ok(&["get", "GitHub"])["value"], "gh-pw");
+    let again = other.ok(&["import", file, "--file-password", "fp"]);
+    assert_eq!(again["imported"], 0);
+    assert_eq!(again["alreadyThere"], 2);
+}
+
+#[test]
+fn another_managers_export_comes_in_from_the_app_named() {
+    let h = Home::new();
+    h.ok(&["init", "--master-password", PW]);
+    let bw = h.dir.path().join("bitwarden.json");
+    std::fs::write(
+        &bw,
+        r#"{"encrypted":false,"items":[{"type":1,"name":"Bank","login":{"uris":[{"uri":"https://bank.example"}],"username":"me","password":"b-pw","totp":"JBSWY3DPEHPK3PXP"}}]}"#,
+    )
+    .unwrap();
+    let csv = h.dir.path().join("logins.csv");
+    std::fs::write(
+        &csv,
+        "url,username,password,httpRealm,formActionOrigin,guid,timeCreated,timeLastUsed,timePasswordChanged\nhttps://mail.example,me,m-pw,,,{1},1,1,1\n",
+    )
+    .unwrap();
+    h.fails(&["import", csv.to_str().unwrap()], "--from <app>");
+    h.fails(&["import"], "Name the file");
+    let out = h.ok(&["import", bw.to_str().unwrap(), "--from", "bitwarden"]);
+    assert_eq!(out["imported"], 1);
+    assert!(out["tag"].as_str().unwrap().starts_with("imported-"));
+    assert_eq!(h.ok(&["totp", "Bank"])["code"].as_str().unwrap().len(), 6);
+    h.ok(&["import", csv.to_str().unwrap(), "--from", "firefox"]);
+    assert_eq!(h.ok(&["get", "mail.example"])["value"], "m-pw");
+}
+
+#[test]
 fn config_sets_the_idle_lock_where_the_agent_reads_it() {
     let h = Home::new();
     assert_eq!(h.ok(&["config"])["config"]["idle-lock"], 15);
