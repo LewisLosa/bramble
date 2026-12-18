@@ -42,7 +42,7 @@ A device stores the erase key's public half next to its recovery slot and accept
 places:
 
 - **Pairing.** It arrives in the enrollment bundle with the recovery slot, which already travels
-  there (`useSyncEnrollment.ts`, `enroll-host.ts`).
+  there (`sync-enrollment.ts`, `enroll-host.ts`).
 - **The code typed on this device:** at vault creation, at a reset, or when confirming another
   device's reset (below).
 

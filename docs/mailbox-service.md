@@ -164,7 +164,7 @@ no labels and no device ids. A device is in one of two states:
   own `sigKey`. Only active members are recipients.
 
 Two tiers, because every shipped build already carries a `sigKey` (builds since 2026-08-22
-back-fill one, `ensureOwnEntrySigned` in `hooks/useSyncEnrollment.ts`). If the group registered
+back-fill one, `ensureOwnEntrySigned` in `sync/sync-enrollment.ts`). If the group registered
 every roster device as a recipient, a device on an older build, or with the mailbox switched off,
 would never acknowledge, and everything addressed to it would sit against the quota for a year.
 

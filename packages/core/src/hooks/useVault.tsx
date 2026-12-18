@@ -361,6 +361,7 @@ import {
 	SHORT_CODE_UNREACHABLE,
 	type ShortCode,
 } from "../sync/short-code";
+import type { GroupAdmission, GroupPasswordChange, JoinedGroup } from "../sync/sync-enrollment";
 import {
 	holdGroup,
 	letGoOfGroup,
@@ -456,12 +457,7 @@ import { withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
 import { useFlag } from "./useFlag";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
-import {
-	type GroupAdmission,
-	type GroupPasswordChange,
-	type JoinedGroup,
-	useSyncEnrollment,
-} from "./useSyncEnrollment";
+import { useSyncEnrollment } from "./useSyncEnrollment";
 
 export type { WebauthnKeyMeta };
 export { entryDataSchema };

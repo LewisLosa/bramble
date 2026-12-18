@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Platform } from "../context/PlatformContext";
 import type { RosterPayload } from "../sync";
 import { formatShortCode, type ShortCode } from "../sync/short-code";
+import { MasterPasswordRequiredError, UnrecognizedDeviceError } from "../sync/sync-enrollment";
 import { mountVaultActions } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 import { SLOT_KIND_PASSWORD } from "../vault-format";
-import { MasterPasswordRequiredError, UnrecognizedDeviceError } from "./useSyncEnrollment";
 
 const PASSWORD_SLOT = {
 	kind: SLOT_KIND_PASSWORD,

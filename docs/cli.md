@@ -383,10 +383,12 @@ the other's half-written temp file into place.
   the repo's Node relay (`tests/network.rs`), and the class in Node (`websocket.test.ts`).
 - The mailbox (store and forward over HTTP) for devices that are rarely online together.
 - Pairing: the CLI joins an existing group with the short code another device shows, or shows one.
-- Before this, the code each app keeps for its sync host moves into core: `useSyncEnrollment`
-  (React only for `useCallback`/`useRef`) becomes a plain factory, and the desktop's
-  `sync/{roster,transport,keys}.ts` (mobile has a copy in `sync-manager.ts`) becomes a shared
-  host that each app wires to its adapters. The CLI would otherwise be the fourth copy.
+- Before this, the code each app keeps for its sync host moves into core. Enrollment is done:
+  `createSyncEnrollment` (`sync/sync-enrollment.ts`) is the plain factory, and `useSyncEnrollment`
+  wraps it for VaultProvider, rebuilt as its inputs change with the inviter's listener in a ref.
+  Next, the desktop's `sync/{roster,transport,keys}.ts` (mobile has a copy in `sync-manager.ts`)
+  becomes a shared host that each app wires to its adapters. The CLI would otherwise be the
+  fourth copy.
 - `openEntries` (decrypt, recover, combine versions, set aside what can't be read) moves out of
   `useVault` into a plain core function that both use.
 

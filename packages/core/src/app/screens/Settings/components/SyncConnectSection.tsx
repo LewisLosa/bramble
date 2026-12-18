@@ -5,7 +5,6 @@ import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCan, usePlatform } from "../../../../context/PlatformContext";
 import { usePendingEnrollApproval } from "../../../../hooks/usePendingEnrollApproval";
-import { OldPasswordError } from "../../../../hooks/useSyncEnrollment";
 import { useVault, useVaultActions } from "../../../../hooks/useVault";
 import { useVaultRegistry } from "../../../../hooks/useVaultRegistry";
 import {
@@ -24,6 +23,7 @@ import {
 	waitingName,
 	waitingReason,
 } from "../../../../sync/admission-store";
+import { OldPasswordError } from "../../../../sync/sync-enrollment";
 import { leaveGroup, readSyncStopped, type SyncStopped } from "../../../../sync/sync-keys";
 import { deriveIceUrl, iceUrlForRelay } from "../../../../sync/transport/ice";
 import { DEFAULT_RELAY, relayOrDefault } from "../../../../sync/transport/relay-url";

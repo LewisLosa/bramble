@@ -9,11 +9,11 @@ import { admissionStore, type WaitingDevice, waitingReason } from "../sync/admis
 import { encodePairingCode } from "../sync/enrollment";
 import { withSyncGroupLock } from "../sync/group-lock";
 import { activeDevices, mergeRosters, type RosterEntry, type RosterPayload } from "../sync/roster";
+import { AdmissionUnavailableError } from "../sync/sync-enrollment";
 import { PER_VAULT_SYNC_KEYS } from "../sync/sync-keys";
 import { mountVault } from "../test/vault-harness";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 import { vaultWriteLockHeldHere } from "../vault/write-lock";
-import { AdmissionUnavailableError } from "./useSyncEnrollment";
 
 afterEach(cleanup);
 
