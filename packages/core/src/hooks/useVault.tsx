@@ -326,12 +326,10 @@ import { toKdbxExport } from "../export/kdbx";
 import { sealPortableVaultFile } from "../export/portable-vault";
 import {
 	COMBINE_CONCURRENT_EDITS,
-	combinePayload,
 	compareHlc,
 	DEVICE_ID_KEY,
 	decodeEntriesPayload,
 	decodePairingCode,
-	type EntriesPayload,
 	type EntryConflict,
 	emptyEntriesPayload,
 	encodeEntriesPayload,
@@ -407,10 +405,9 @@ import {
 	type ScrubOutcome,
 	sealAttachment,
 } from "../vault/file-mutations";
+import { makeReadDecodedBlob, openEntries as openVaultEntries } from "../vault/open-vault";
 import { publishToPlatform } from "../vault/publish-index";
-import { quarantineEntries } from "../vault/quarantine";
 import { ReauthFailedError, type VaultReauth } from "../vault/reauth";
-import { decryptEntriesOrRecover } from "../vault/recover-entries";
 import {
 	generateRecoveryCode as makeRecoveryCode,
 	normalizeRecoveryCode,
@@ -456,7 +453,7 @@ import {
 	unlockRpIdOrder,
 	type WebauthnKeyKind,
 } from "../vault/webauthn-ceremony";
-import { vaultWriteLockHeldHere, withVaultWriteLock } from "../vault/write-lock";
+import { withVaultWriteLock } from "../vault/write-lock";
 import { type SyncedSettingsAccess, SyncedSettingsContext } from "./synced-settings";
 import { useFlag } from "./useFlag";
 import { PER_VAULT_PREF_KEYS, PREF_ALIAS_PROVIDER } from "./usePrefs";
@@ -1102,37 +1099,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	);
 
 	/** Read+decode the vault, falling back to the backup snapshot on decode failure. */
-	const readDecodedBlob = useCallback(async () => {
-		const tryDecode = async () => {
-			const bytes = await storage.readVaultBlob();
-			return { bytes, blob: decodeVaultBlob(bytes) };
-		};
-		let read: Awaited<ReturnType<typeof tryDecode>>;
-		try {
-			read = await tryDecode();
-		} catch (firstError) {
-			// Under the write lock, and only if the file is still damaged: a save since the read is
-			// kept. A writer here may be this read's own caller, so then it goes back without it.
-			const restore = async () => {
-				try {
-					return await tryDecode();
-				} catch {}
-				const restored = await storage.restoreVaultFromBackup().catch((e: unknown) => {
-					if (e instanceof OlderVaultFileError) throw olderFile(e);
-					return false;
-				});
-				if (!restored) throw firstError;
-				sawRestoredCopy();
-				return tryDecode();
-			};
-			read = vaultWriteLockHeldHere() ? await restore() : await withVaultWriteLock(restore);
-		}
-		await slotGuard.check(read.blob).catch((e: unknown) => {
-			throw olderFile(e);
-		});
-		sawOlderFile(null);
-		return read;
-	}, [storage, slotGuard, olderFile, sawOlderFile, sawRestoredCopy]);
+	const readDecodedBlob = useMemo(
+		() =>
+			makeReadDecodedBlob({
+				storage,
+				slotGuard,
+				onRestored: sawRestoredCopy,
+				olderFile,
+				onRead: () => sawOlderFile(null),
+			}),
+		[storage, slotGuard, olderFile, sawOlderFile, sawRestoredCopy],
+	);
 
 	const refreshSlotMetadata = useCallback(async () => {
 		try {
@@ -1221,120 +1198,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * `keyFromSlot`: the key was just unwrapped from this file's own slot, so the saved copy may stand
 	 * in for entries that won't open under it (vault/recover-entries). */
 	const openEntries = useCallback(
-		async (
-			targetId: string | null | undefined,
-			superseded?: () => boolean,
-			keyFromSlot = false,
-		) => {
-			const { blob } = await readDecodedBlob();
-			const diskSeen = blob.entriesCiphertext;
-			if (diskSeen.length === 0) return { diskSeen, payload: null, decrypted: [] as Entry[] };
-			// A blob that decodes but won't decrypt is the issue-#27 signature; recover from the
-			// verified snapshot where one exists. See vault/recover-entries.
-			const outerJson = await decryptEntriesOrRecover(
-				{ crypto, storage, onRestored: sawRestoredCopy, keyFromSlot },
-				blob,
-			).catch((e: unknown) => {
-				throw olderFile(e);
-			});
-			// The blob decrypted, so the key is right; a decode failure here means the
-			// payload shape is from an incompatible (older) format. Surface an actionable
-			// message instead of leaking raw decoder/zod internals to the unlock screen.
-			let payload: EntriesPayload;
-			try {
-				// Canonical before anything reads it: a quarantine can leave siblings with nothing shown.
-				payload = mergeEntriesPayload(decodeEntriesPayload(outerJson), emptyEntriesPayload());
-			} catch (e) {
-				console.error("[vault] entries payload failed to decode:", e);
-				throw new UserFacingError(
-					"This vault was created by an incompatible version and can't be opened. Its data format has changed.",
-				);
-			}
-			// Siblings that changed different parts open as one version, written back so peers
-			// converge on it. A failure leaves them a conflict, as before combining.
-			if (COMBINE_CONCURRENT_EDITS) {
-				try {
-					const combined = await combinePayload(payload, crypto);
-					if (combined.stamps.length > 0) {
-						const store = createEntriesBlobStore({
-							crypto,
-							storage,
-							readDecodedBlob,
-							verifyVekBeforeWrite: true,
-						});
-						// Into what's on disk now, under the vault write lock: another context may have
-						// saved while this combined, and none can save between this read and the write.
-						payload = await withVaultWriteLock(async () => {
-							const current = mergeEntriesPayload(
-								await store.readEntriesPayload(),
-								combined.payload,
-							);
-							await store.writeEntriesBlob(current);
-							return current;
-						});
-					}
-				} catch (e) {
-					console.warn("[vault] combining siblings on load failed; keeping the conflict:", e);
-				}
-			}
-			// Advance this device's clock past every stamp it just read, so the next
-			// local write is causally ordered after them.
-			const clock = await ensureClock();
-			for (const v of [...payload.entries, ...(payload.conflicts ?? []), ...payload.tombstones]) {
-				clock.witness(v.hlc);
-				for (const stamp of Object.values(v.vv ?? {})) clock.witness(stamp);
-			}
-			for (const rec of Object.values(payload.settings ?? {})) clock.witness(rec.hlc);
-			// One decrypt call for the whole vault: on the extension that is a single
-			// offscreen round-trip instead of one per entry (~1s -> a fraction on large
-			// vaults). Plaintexts come back in the same order as the entries.
-			const plaintexts = await crypto.decryptEntries(
-				payload.entries.map((enc) => ({
-					ciphertext: enc.ciphertext,
-					iv: enc.iv,
-					wrappedDek: enc.wrappedDek,
-					dekIv: enc.dekIv,
-				})),
-			);
-			if (superseded?.()) return null;
-			// Decode everything readable BEFORE any write: a failed open must leave the vault as it was.
-			const unreadable: EncryptedEntry[] = [];
-			const decrypted: Entry[] = [];
-			payload.entries.forEach((enc, i) => {
-				const plaintext = plaintexts[i];
-				if (plaintext == null) {
-					unreadable.push(enc);
-					return;
-				}
-				decrypted.push({ id: enc.id, ...normalizeEntryData(JSON.parse(plaintext)) });
-			});
-			if (unreadable.length > 0) {
-				// The outer layer opened under this key, so failures are stray entries unless this
-				// device can't decrypt entries at all: a fresh probe tells the two apart.
-				const probe = await crypto.encryptEntry("{}");
-				const [probed] = await crypto.decryptEntries([probe]);
-				if (probed == null) throw new Error("entry decryption is failing on this device");
-				const { readQuarantine, writeQuarantine } = storage;
-				if (!targetId || !readQuarantine || !writeQuarantine) {
-					throw new Error("no quarantine store for this vault");
-				}
-				console.warn(`[vault] setting aside ${unreadable.length} entries this vault can't decrypt`);
-				await quarantineEntries(
-					{
-						storage: { readQuarantine, writeQuarantine },
-						store: createEntriesBlobStore({
-							crypto,
-							storage,
-							readDecodedBlob,
-							verifyVekBeforeWrite: true,
-						}),
-						vaultId: targetId,
-					},
-					unreadable,
-				);
-			}
-			return { diskSeen, payload, decrypted };
-		},
+		(targetId: string | null | undefined, superseded?: () => boolean, keyFromSlot = false) =>
+			openVaultEntries(
+				{
+					crypto,
+					storage,
+					readDecodedBlob,
+					clock: ensureClock,
+					onRestored: sawRestoredCopy,
+					olderFile,
+				},
+				targetId,
+				superseded,
+				keyFromSlot,
+			),
 		[readDecodedBlob, crypto, storage, ensureClock, olderFile, sawRestoredCopy],
 	);
 
