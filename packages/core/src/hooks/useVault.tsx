@@ -318,8 +318,7 @@ export type JoinUnlock = { kind: "password"; password: string };
 /** Re-auth for deleting a vault: the master password, or a security-key tap. */
 export type DeleteVaultAuth = { password: string } | { webauthnKey: true };
 
-import { aliasConfigKeyFor, aliasConfiguredHintKeyFor, aliasHintValue } from "../aliases/config";
-import { backupTargetsKeyFor } from "../backup/config";
+import { aliasConfiguredHintKeyFor, aliasHintValue } from "../aliases/config";
 import { flagValue } from "../dev-flags";
 import { exportToOs } from "../exchange";
 import { toKdbxExport } from "../export/kdbx";
@@ -365,7 +364,6 @@ import {
 import {
 	holdGroup,
 	letGoOfGroup,
-	PER_VAULT_SYNC_KEYS,
 	recoverHeldGroup,
 	returnGroup,
 	syncKeyFor,
@@ -398,6 +396,7 @@ import {
 	vaultEntriesFromPayload,
 } from "../vault/entry-mutations";
 import { entryDataSchema, normalizeEntryData } from "../vault/entry-normalize";
+import { eraseVaultData as eraseVault, RESTORED_COPY_KEY } from "../vault/erase-vault";
 import {
 	type AttachInput,
 	createFileMutations,
@@ -426,7 +425,7 @@ import {
 	upsertRecoverySlot,
 	type WebauthnKeyMeta,
 } from "../vault/slot-policy";
-import { TRANSFER_LANDED_KEY, TRANSFER_OUT_KEY } from "../vault/transfer";
+import { TRANSFER_OUT_KEY } from "../vault/transfer";
 import {
 	describeTravel,
 	keysToPublish,
@@ -470,7 +469,6 @@ export { entryDataSchema };
 // Renaming this VALUE would orphan every existing user's key labels; only the constant moved.
 const WEBAUTHN_KEY_LABELS_PREF = "pref.securityKeyLabels";
 /** Set when a vault's damaged file was replaced by the copy saved before it, until dismissed. */
-const RESTORED_COPY_KEY = (vaultId: string) => `vault.restoredCopy:${vaultId}`;
 
 /** A key's secret did not open its slot: the wrong secret, not a refused or missing key. */
 export class VerifierMismatchError extends Error {}
@@ -3656,53 +3654,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * deleteVault on a re-auth, deleteEmptyVault on the vault holding nothing.
 	 */
 	const eraseVaultData = useCallback(
-		async (id: string) => {
-			// The only place a vault's (encrypted) bytes are erased, gated on the re-auth above.
-			await storage.deleteVaultBlob(id).catch(() => {});
-			// Its attachments too: sealed, but they are this vault's contents, and a deleted vault
-			// must not leave copies of them behind.
-			await fileAdapter?.deleteVault(id).catch(() => {});
-			// Everything else keyed to this vault, or the blob is gone while copies of its
-			// contents and its key material live on. Each is best-effort: a native or storage
-			// failure here must not abort a delete whose bytes are already erased.
-			await biometric?.disable(id).catch(() => {});
-			await desktopLink?.forgetVault?.(id).catch(() => {});
-			for (const k of PER_VAULT_SYNC_KEYS) {
-				await storage.removeMeta(syncKeyFor(k, id)).catch(() => {});
-			}
-			// Its gate settings, alongside its sync keys. Vault ids are UUIDs and never reused, so
-			// these would only ever be dead weight rather than something a later vault could
-			// inherit - but a delete that leaves a vault's settings behind is the kind of gap the
-			// vault-scoping rule exists to close. See CONTEXT.md.
-			for (const k of PER_VAULT_PREF_KEYS) {
-				await storage.removeMeta(syncKeyFor(k, id)).catch(() => {});
-			}
-			// What it had moving out to another vault: those entries stay where they landed.
-			await storage.removeMeta(TRANSFER_OUT_KEY(id)).catch(() => {});
-			await storage.removeMeta(TRANSFER_LANDED_KEY(id)).catch(() => {});
-			await storage.removeMeta(RESTORED_COPY_KEY(id)).catch(() => {});
-			// Its backup targets, and the credentials they name. The list itself is VEK-wrapped
-			// state that nothing can read once the vek is gone, but where the platform keeps
-			// credentials OUTSIDE the vault (the desktop's OS credential store) they are plaintext
-			// and would outlive the vault with no path left to reach them, because the list that
-			// named them is about to be deleted. So erase those first, then the list.
-			const doomed =
-				(await storage.getMeta<{ id: string }[]>(backupTargetsKeyFor(id)).catch(() => undefined)) ??
-				[];
-			for (const t of doomed) {
-				await backupCreds?.remove(id, t.id).catch(() => {});
-			}
-			await storage.removeMeta(backupTargetsKeyFor(id)).catch(() => {});
-			// Its alias provider, whose API key can spend the user's allowance at a third party and
-			// delete the aliases already made. VEK-wrapped, so it is unreadable the moment the blob
-			// above is gone, but the same rule applies as to the settings above: a delete leaves
-			// nothing of the vault behind.
-			// The configuration itself dies with the blob, since it is a synced setting inside it.
-			// These two are what live outside: the pre-sync key a migration may not have reached,
-			// and the device-local hint that a provider exists here.
-			await storage.removeMeta(aliasConfigKeyFor(id)).catch(() => {});
-			await storage.removeMeta(aliasConfiguredHintKeyFor(id)).catch(() => {});
-		},
+		(id: string) =>
+			eraseVault(
+				{
+					storage,
+					prefKeys: PER_VAULT_PREF_KEYS,
+					files: fileAdapter,
+					biometric,
+					desktopLink,
+					backupCreds,
+				},
+				id,
+			),
 		[storage, biometric, backupCreds, fileAdapter, desktopLink],
 	);
 
