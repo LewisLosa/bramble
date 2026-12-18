@@ -108,21 +108,91 @@ through its old name, `storage::ops`.
 
 ## Processes
 
-- `bramble` is a client. Commands that need the open vault go to a background agent over a
-  socket; the agent starts on first use (`bramble unlock`, or any command when locked).
-- The agent holds the unlocked vault (key in Rust), runs sync while unlocked, and locks after an
-  idle timeout (default 15 minutes, configurable). `bramble lock` locks at once. A locked agent
-  exits.
+- `bramble` is a client. It parses arguments, asks questions on the terminal and prints; it never
+  touches the data dir. Every command goes to a background agent over a socket, which starts on
+  first use. One process owning the files means no two writers and no cross-process locks; a lock
+  file in the data dir stops a second agent from starting.
+- The agent holds the open vault (key in Rust), one at a time, runs sync while unlocked, and
+  locks after an idle timeout (default 15 minutes, configurable). `bramble lock` locks at once. A
+  locked agent exits once it has been idle for a few seconds, so a run of commands doesn't start
+  one each time.
+- The protocol is newline-delimited JSON. A request carries the command, its arguments and whether
+  the client has a terminal. The agent answers with a result (data, plus the text to print), or
+  with a question first: a command's code asks for the master password, a confirmation or an
+  approval mid-way, and the client answers from the terminal. Without a terminal a question is an
+  error that names the flag to pass instead (`--master-password`, `--yes`). `--json` prints the
+  data instead of the text.
 - The socket: a Unix socket in an owner-only directory (`$XDG_RUNTIME_DIR/bramble-cli/` on Linux,
   the data dir on macOS); a named pipe limited to the user on Windows. The agent checks the
   caller's user id on every connection and records which program asked (peer pid and executable).
-- Prompts happen in the client, on the terminal: the master password never goes through a
-  command-line argument. `--password-stdin` exists for scripts that already hold it.
 - Hardening in the agent: no core dumps; not dumpable on Linux (so other programs of the same user
   can't read its memory); no debugger attach on macOS; the vault key is wiped on lock.
 - What this does not stop: a program running as you can still ask the unlocked agent for a
   secret, or replace the `bramble` command. The idle lock and the record of callers narrow it.
   Later: an allow-list of programs that may ask.
+
+## Non-interactive use
+
+Every question has a flag, so scripts and servers never need a terminal:
+
+- `--master-password <P>` on `init`, `unlock`, `pair` and any command that would unlock. Asked for
+  by the user. An argument is visible to other users' `ps` on most systems and lands in shell
+  history, so the same value is also taken from standard input (`--master-password-stdin`) or the
+  `BRAMBLE_MASTER_PASSWORD` environment variable, which only the same user can read.
+- `--yes` for confirmations (`rm`, `vault remove`).
+- `--name` for the vault name on `init`, `--device-name` for how this device appears to the others.
+- Inviting a device has no flag to skip the symbol comparison (Pairing, below).
+
+## Pairing
+
+The CLI is usually the new device: a server or a laptop joining a vault a phone or a browser
+already has. The device that has the vault shows a code; the CLI takes it.
+
+```
+bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--device-name N]
+```
+
+- The 16-digit short code is the CPace courier (docs/short-pairing-code.md): it fetches the full
+  code over a channel CPace has checked. The full code is accepted too. Then enrollment runs as in
+  the apps: the pinned inviter key, the master-password exchange, the symbols, Approve.
+- The symbols (SAS). In the apps the joining device only shows them (`onSas` in
+  `sync/transport/enroll-host.ts`); the device that has the vault shows the same ones and asks
+  for Approve (`approve`). The terminal is the joining side, so it prints and waits; nothing is
+  typed:
+
+  ```
+  Check that your other device shows these, then approve there:
+
+    🐶 Dog   🌵 Cactus   🍄 Mushroom   🚀 Rocket   🐙 Octopus   🌷 Flower   🐢 Turtle
+    Older versions show 4821 0937 5562
+
+  Waiting for approval...
+  ```
+
+  Names beside the symbols, as `SasDisplay` has them, so a terminal font without emoji still
+  works. The digits are the same bits, for a device on an older version. This works over SSH and
+  with every answer given as a flag, because the comparison and the approval happen on the other
+  device, the one the vault leaves.
+- Inviting from the CLI (`bramble pair --invite`) is the other side: it prints the short code,
+  and when a device arrives prints the symbols and that device's name and asks
+  `Do these match the other device? [y/N]`. No flag skips this: the comparison is what stops a
+  relay in the middle, so inviting needs a terminal.
+
+## Vaults
+
+```
+bramble init [--name N] [--master-password P]   create a vault on this device
+bramble vault list
+bramble vault use <name>                         the vault other commands use
+bramble vault remove <name> [--yes]              remove it from this device only
+```
+
+- `init` creates the vault as the apps do: a password slot and an emergency-code slot, registered
+  in `vault.registry`. It prints the emergency code once (and in `--json`), to write down.
+- `vault remove` matches the apps' removal from the unlock screen: no master password, since
+  nothing is open, but the vault's name typed to confirm (or `--yes`). It removes the vault from
+  this device only; other devices keep it. An open vault is locked first.
+- `--vault <name>` picks a vault for one command.
 
 ## Data
 
@@ -149,8 +219,8 @@ through its old name, `storage::ops`.
 ## Commands (v1)
 
 ```
-bramble init                      create a vault on this device
-bramble pair                      join an existing vault with a code from another device
+bramble init | vault ...          see Vaults
+bramble pair <code> | --invite    see Pairing
 bramble unlock | lock | status
 bramble list [--type T] [--json]
 bramble search <query> [--json]
@@ -168,7 +238,8 @@ bramble completions <shell>
 ```
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
-fail; scripts can pass an id.
+fail; scripts can pass an id. Any command that needs the vault open asks for the master password
+when it is locked.
 
 ## Testing
 
@@ -226,12 +297,14 @@ in the lockfile through vitest.
    primitives, the web layer, `invoke` with storage and crypto, the bundle build, `bramble
    selftest`, and the conformance run: core's 204 sync and merge tests and the web layer's 39 pass
    inside the binary's engine, in CI.
-2. **Local vault.** `openEntries` into core; the headless session; the agent (socket, peer checks,
-   idle lock, hardening); `init`, `unlock`, `lock`, `status`, `list`, `search`, `get`, `totp`,
-   `add`, `edit`, `rm`, `generate`, `import`, `export`, `config`, `completions`; `cli` as a flags
-   target.
-3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair`,
-   `sync`, `devices`, the mailbox; two-agent and CLI-to-core sync tests.
+2. **Local vault.** `openEntries` into core; the headless session; the agent (socket, protocol
+   with questions, peer checks, idle lock, hardening); `init`, `vault list|use|remove`, `unlock`,
+   `lock`, `status`, `list`, `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, `import`,
+   `export`, `config`, `completions`; the non-interactive flags.
+3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
+   the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
+   mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync
+   tests, and pairing against the browser extension.
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
    Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
    build without `Eval`.
