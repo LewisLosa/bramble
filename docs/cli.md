@@ -393,7 +393,7 @@ bramble                            the command menu (Interactive mode)
 bramble unlock [vault] | lock | status
 bramble list [--type T]            also: ls
 bramble search [query]             also: find
-bramble get [entry] [--field F]    also: show
+bramble get [entry] [--password|--username|--website|--totp|--notes|--field F]   also: show
 bramble totp [entry]
 bramble add [type] [name] [--username U] [--url U] [--password P | --generate]   also: new
 bramble edit [entry] [--set F=value ...]
@@ -415,8 +415,18 @@ the agent at every Tab, which was weighed and left out.
 
 `<entry>` is a name, a unique prefix of one, or an id. Ambiguous matches list the candidates and
 fail; scripts can pass an id. Any command that needs the vault open asks for the master password
-when it is locked. Password prompts show a `*` for each character typed. An argument in brackets is asked for in a terminal when left out (Interactive
-mode); without one, leaving it out is an error that names it.
+when it is locked. Password prompts show a `*` for each character typed. An argument in brackets
+is asked for in a terminal when left out (Interactive mode); without one, leaving it out is an
+error that names it.
+
+`get` shows the whole entry: each field with a value under its label, the 2FA code as it is now
+rather than its key, and the secrets (password, CVV, private key, passphrase, hidden custom
+fields, recovery codes) masked beside the flag that prints them; a card's number shows its last
+four. So a plain `get` never puts a secret on a shared screen or in scrollback. `--password`,
+`--username`, `--website` (one per line when there are several), `--totp`, `--notes` and
+`--field <name>` print that one field as it is, for a script or a pipe; only one at a time.
+`--json` without one gives every field, secrets included, since a script asked for it.
+`add` takes `--website` as another name for `--url`.
 
 `--help` groups the commands as `vp --help` does: the header, the usage line, "Entries" and
 "Vaults" with each command's short forms beside it, then the options. The groups are `GROUPS` in
@@ -433,7 +443,7 @@ Bramble - The password manager you own.
 
 Select a command (↑/↓, Enter to run, type to search):
 
-  › get: Print an entry's password, or another field
+  › get: Show an entry, or print one of its fields with --password, --username, --website, ...
     totp
     search
     list
@@ -454,7 +464,7 @@ Leaving out an argument a command needs asks for it instead of failing:
 - `get`, `totp`, `edit` and `rm` with no entry, `unlock`, `select` and `vault rm` with no vault
   when there is more than one, and a name that matches several entries: a picker.
 - `search` with no query: "Search for:".
-- `add` with no name: the type (a picker), the name, then for a login the username, the address
+- `add` with no name: the type (a picker), the name, then for a login the username, the website
   and the password, where empty generates one; for a note, its text.
 - `edit` with no `--set`: the entry, then the field (a picker of the type's fields, the custom
   fields, name, notes, tags and "New custom field"), then its value. A secret shows a `*` for each

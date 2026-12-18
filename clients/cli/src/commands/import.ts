@@ -14,10 +14,11 @@ import { splitAlreadyImported } from "@core/vault/entry-identity";
 import { importTag } from "@core/vault/tags";
 import { z } from "@core/zod";
 import { invoke } from "../host";
+import { shellWord } from "../shell";
 import type { Context, Result } from "./context";
 import { openVault } from "./context";
 import { openFile, readWhole } from "./files";
-import { shellWord, tip } from "./pick";
+import { tip } from "./pick";
 
 /** The providers' ids, by the names the command line gives them (src-rust/src/cli.rs, ImportFrom). */
 const CLI_NAMES = {

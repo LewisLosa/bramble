@@ -182,7 +182,7 @@ describe("vaults", () => {
 				{ password: PW },
 			);
 			expect(made).toMatchObject({ vault: { name: "Restored" }, attachmentsNotKept: 0 });
-			expect(await second.run("get", { entry: "kept" })).toMatchObject({
+			expect(await second.run("get", { entry: "kept", field: "notes" })).toMatchObject({
 				value: "from the backup",
 			});
 		} finally {
@@ -199,7 +199,7 @@ describe("entries", () => {
 	}
 
 	it("adds a login, then finds, reads and changes it by field", async () => {
-		const { run } = await withVault();
+		const { run, ctx } = await withVault();
 		const added = (await run("add", {
 			type: "login",
 			name: "GitHub",
@@ -221,8 +221,7 @@ describe("entries", () => {
 			entries: [{ name: "GitHub" }],
 		});
 		expect(await run("search", { query: "nothing like it" })).toMatchObject({ entries: [] });
-		expect(await run("get", { entry: "git" })).toMatchObject({
-			field: "password",
+		expect(await run("get", { entry: "git", field: "password" })).toMatchObject({
 			value: generated,
 		});
 		expect(await run("get", { entry: added.entry.id, field: "username" })).toMatchObject({
@@ -233,11 +232,39 @@ describe("entries", () => {
 			entry: "GitHub",
 			set: ["password=s3cret", "Recovery email=alt@example.com"],
 		});
-		expect(await run("get", { entry: "GitHub" })).toMatchObject({ value: "s3cret" });
+		expect(await run("get", { entry: "GitHub", field: "password" })).toMatchObject({
+			value: "s3cret",
+		});
+		expect(await run("get", { entry: "GitHub", field: "urls" })).toMatchObject({
+			value: "https://github.com",
+		});
 		expect(await run("get", { entry: "GitHub", field: "recovery email" })).toMatchObject({
 			value: "alt@example.com",
 		});
 		await expect(run("get", { entry: "GitHub", field: "nope" })).rejects.toThrow(/no field "nope"/);
+
+		const whole = await runCommand("get", { entry: "GitHub" }, ctx());
+		expect(whole.data).toMatchObject({
+			entry: { name: "GitHub", urls: ["https://github.com"], fields: { password: "s3cret" } },
+		});
+		expect(whole.text).toContain("Password        ••••••••  (--password)");
+		expect(whole.text).toContain("Recovery email  alt@example.com");
+		expect(whole.text).not.toContain("s3cret");
+	});
+
+	it("says when the field a flag asks for isn't there", async () => {
+		const { run } = await withVault();
+		await run("add", { type: "login", name: "Plain", password: "x" });
+		await run("add", { type: "note", name: "Wifi", notes: "1234" });
+		await expect(run("get", { entry: "Plain", field: "totp" })).rejects.toThrow(
+			"Plain has no 2FA code.",
+		);
+		await expect(run("get", { entry: "Wifi", field: "urls" })).rejects.toThrow(
+			"Wifi has no website.",
+		);
+		await expect(run("get", { entry: "Wifi", field: "password" })).rejects.toThrow(
+			"Wifi has no password.",
+		);
 	});
 
 	it("gives a login's 2FA code, and says when there is none", async () => {
@@ -452,7 +479,7 @@ describe("import and export", () => {
 			from: "bramble",
 			imported: 1,
 		});
-		expect(await run("get", { entry: "Shared" })).toMatchObject({ value: "x" });
+		expect(await run("get", { entry: "Shared", field: "notes" })).toMatchObject({ value: "x" });
 	});
 
 	it("saves a backup that makes the same vault again, never over a file unasked", async () => {
@@ -468,7 +495,9 @@ describe("import and export", () => {
 		await run("export", { file: "/out/v.bramble", force: true });
 		const again = setup(scriptedUi(), { password: PW });
 		await again.run("vault.create", { name: "Again", backupFile: "/out/v.bramble" });
-		expect(await again.run("get", { entry: "kept" })).toMatchObject({ value: "in the backup" });
+		expect(await again.run("get", { entry: "kept", field: "notes" })).toMatchObject({
+			value: "in the backup",
+		});
 	});
 
 	it("exports to KeePass after the master password again, under the file's own password", async () => {
@@ -535,7 +564,7 @@ describe("the interactive mode", () => {
 	it("picks an entry left out, then shows the line to type next time", async () => {
 		const ui = scriptedUi(["GitHub"]);
 		const { run } = await withEntries(ui);
-		expect(await run("get", {})).toMatchObject({ value: "gh-pw" });
+		expect(await run("get", {})).toMatchObject({ entry: { name: "GitHub" } });
 		expect(ui.asked).toEqual(["Select an entry"]);
 		expect(ui.said).toEqual(["Tip: run this directly with `bramble get GitHub`"]);
 	});
@@ -544,7 +573,7 @@ describe("the interactive mode", () => {
 		const ui = scriptedUi(["Server B"]);
 		const { run } = await withEntries(ui);
 		expect(await run("get", { entry: "serv", field: "notes" })).toMatchObject({ value: "b" });
-		expect(ui.said).toEqual(["Tip: run this directly with `bramble get 'Server B' --field notes`"]);
+		expect(ui.said).toEqual(["Tip: run this directly with `bramble get 'Server B' --notes`"]);
 	});
 
 	it("offers only the logins with a 2FA code for totp", async () => {
@@ -607,7 +636,7 @@ describe("the interactive mode", () => {
 			"Select a type",
 			"Name:",
 			"Username (optional):",
-			"Address (optional):",
+			"Website (optional):",
 			"Password (leave empty to generate one):",
 		]);
 		expect(ui.said).toEqual([
@@ -636,7 +665,7 @@ describe("the interactive mode", () => {
 		expect(pw.said).toEqual([
 			"Tip: run this directly with `bramble edit GitHub --set password=<value>`",
 		]);
-		const now = await run("get", { entry: "GitHub" }, { ui: scriptedUi() });
+		const now = await run("get", { entry: "GitHub", field: "password" }, { ui: scriptedUi() });
 		expect(now.value).not.toBe("gh-pw");
 		expect((now.value as string).length).toBeGreaterThanOrEqual(16);
 

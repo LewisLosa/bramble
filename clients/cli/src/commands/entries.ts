@@ -5,18 +5,20 @@ import { DEFAULT_GENERATOR_SETTINGS, generate } from "@core/util/password-gen";
 import { z } from "@core/zod";
 import {
 	editableFields,
-	entryFields,
 	entryJson,
 	entrySummary,
+	entryView,
+	fieldFlag,
 	fieldValue,
-	primaryField,
+	noSuchField,
 	SECRET_FIELDS,
 	searchEntries,
 	totpCode,
 	withField,
 } from "../entries";
+import { shellWord } from "../shell";
 import { type Context, openVault, type Result } from "./context";
-import { askFor, entryWord, pickEntry, shellWord, tip } from "./pick";
+import { askFor, entryWord, pickEntry, tip } from "./pick";
 
 const TYPES = ["all", "login", "card", "note", "ssh-key", "identity"] as const;
 
@@ -67,23 +69,18 @@ export async function search(ctx: Context, args: z.infer<typeof searchArgs>): Pr
 export const getArgs = z.object({
 	entry: z.string().optional(),
 	field: z.string().optional(),
-	full: z.boolean().optional(),
 });
 
+/** The whole entry, secrets masked; or one field, as it is, for `--password` and the like. */
 export async function get(ctx: Context, args: z.infer<typeof getArgs>): Promise<Result> {
 	await openVault(ctx);
-	const flags = args.full ? " --full" : args.field ? ` --field ${shellWord(args.field)}` : "";
+	const { field } = args;
+	const flags = field === undefined ? "" : ` ${fieldFlag(field)}`;
 	const entry = await pickEntry(ctx, ctx.session.entries(), args.entry, `bramble get %${flags}`);
-	if (args.full) {
-		const lines = [
-			entry.name,
-			...entryFields(entry).map(({ field, value }) => `${field}: ${value}`),
-		];
-		return { data: { entry: entryJson(entry) }, text: lines.join("\n") };
-	}
-	const field = args.field ?? primaryField(entry);
+	if (field === undefined) return { data: { entry: entryJson(entry) }, text: entryView(entry) };
 	const value = fieldValue(entry, field);
-	if (value === undefined) throw new Error(`${entry.name} has no field "${field}".`);
+	if (value === undefined || (field.toLowerCase() === "totp" && !value))
+		throw noSuchField(entry, field);
 	return { data: { entry: { id: entry.id, name: entry.name }, field, value }, text: value };
 }
 
@@ -143,7 +140,7 @@ export async function add(ctx: Context, args: z.infer<typeof addArgs>): Promise<
 	if (asking && type === "login") {
 		username ??= (await ctx.ui.text("Username (optional):", "--username")).trim();
 		if (!urls?.length) {
-			const url = (await ctx.ui.text("Address (optional):", "--url")).trim();
+			const url = (await ctx.ui.text("Website (optional):", "--url")).trim();
 			urls = url ? [url] : [];
 		}
 	}

@@ -5,12 +5,8 @@
 import type { Entry } from "@core/hooks/useVault";
 import { entrySummary, findEntry, matchEntries } from "../entries";
 import { findVault, type VaultSummary } from "../session/vaults";
+import { shellWord } from "../shell";
 import type { Context } from "./context";
-
-/** As a shell would need it typed. */
-export function shellWord(word: string): string {
-	return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
-}
 
 export async function tip(ctx: Context, line: string): Promise<void> {
 	await ctx.ui.say(`Tip: run this directly with \`${line}\``);

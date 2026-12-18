@@ -168,7 +168,7 @@ fn a_vault_is_made_used_and_changed_without_a_terminal() {
         .collect();
     assert_eq!(names, ["Bank", "GitHub"]);
 
-    assert_eq!(h.ok(&["get", "git"])["value"], "hunter2");
+    assert_eq!(h.ok(&["get", "git", "--password"])["value"], "hunter2");
     assert_eq!(
         h.ok(&["show", "GitHub", "-f", "username"])["value"],
         "me@example.com"
@@ -181,9 +181,9 @@ fn a_vault_is_made_used_and_changed_without_a_terminal() {
         "--set",
         "Recovery=alt@example.com",
     ]);
-    assert_eq!(h.ok(&["get", "GitHub"])["value"], "s3cret");
+    assert_eq!(h.ok(&["get", "GitHub", "-p"])["value"], "s3cret");
     assert_eq!(
-        h.ok(&["get", "GitHub", "--full"])["entry"]["fields"]["Recovery"],
+        h.ok(&["get", "GitHub"])["entry"]["fields"]["Recovery"],
         "alt@example.com"
     );
     assert!(h.ok(&["totp", "Bank"])["code"]
@@ -308,7 +308,10 @@ fn a_vault_is_created_from_a_backup_file_named_relative_to_the_working_directory
     ]);
     assert_eq!(restored["vault"]["name"], "Restored");
     assert_ne!(id_of(&restored), id_of(&made));
-    assert_eq!(h.ok(&["get", "kept"])["value"], "from the backup");
+    assert_eq!(
+        h.ok(&["get", "kept", "--notes"])["value"],
+        "from the backup"
+    );
 }
 
 #[test]
@@ -477,7 +480,10 @@ fn a_vault_goes_out_as_a_backup_and_a_keepass_file_and_comes_back_in() {
         "--master-password",
         PW,
     ]);
-    assert_eq!(restored.ok(&["get", "GitHub"])["value"], "gh-pw");
+    assert_eq!(
+        restored.ok(&["get", "GitHub", "--password"])["value"],
+        "gh-pw"
+    );
 
     // KeePass: the master password again, then the file's own; then into another vault from it.
     let kdbx = h.dir.path().join("work.kdbx");
@@ -515,7 +521,7 @@ fn a_vault_goes_out_as_a_backup_and_a_keepass_file_and_comes_back_in() {
     let imported = other.ok(&["import", file, "--file-password", "fp"]);
     assert_eq!(imported["from"], "keepass");
     assert_eq!(imported["imported"], 2);
-    assert_eq!(other.ok(&["get", "GitHub"])["value"], "gh-pw");
+    assert_eq!(other.ok(&["get", "GitHub", "--password"])["value"], "gh-pw");
     let again = other.ok(&["import", file, "--file-password", "fp"]);
     assert_eq!(again["imported"], 0);
     assert_eq!(again["alreadyThere"], 2);
@@ -544,7 +550,10 @@ fn another_managers_export_comes_in_from_the_app_named() {
     assert!(out["tag"].as_str().unwrap().starts_with("imported-"));
     assert_eq!(h.ok(&["totp", "Bank"])["code"].as_str().unwrap().len(), 6);
     h.ok(&["import", csv.to_str().unwrap(), "--from", "firefox"]);
-    assert_eq!(h.ok(&["get", "mail.example"])["value"], "m-pw");
+    assert_eq!(
+        h.ok(&["get", "mail.example", "--password"])["value"],
+        "m-pw"
+    );
 }
 
 #[test]

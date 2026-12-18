@@ -14,6 +14,9 @@ use crate::{
     protocol::Request,
 };
 
+/// The options every command takes come after a command's own in its `--help`.
+const SHARED: usize = 100;
+
 #[derive(Parser)]
 #[command(
     name = "bramble",
@@ -23,11 +26,11 @@ use crate::{
 )]
 pub struct Cli {
     /// Print the result as one JSON object, {"success": true, ...} or {"success": false, ...}
-    #[arg(long, global = true)]
+    #[arg(long, global = true, display_order = SHARED)]
     pub json: bool,
 
     /// Use this vault (its number, name or id) instead of the selected one
-    #[arg(long, global = true, value_name = "VAULT")]
+    #[arg(long, global = true, value_name = "VAULT", display_order = SHARED)]
     pub vault: Option<String>,
 
     /// For scripts; shows in `ps`, so prefer BRAMBLE_MASTER_PASSWORD or the option below
@@ -36,12 +39,18 @@ pub struct Cli {
         global = true,
         value_name = "PASSWORD",
         env = "BRAMBLE_MASTER_PASSWORD",
-        hide_env = true
+        hide_env = true,
+        display_order = SHARED
     )]
     pub master_password: Option<String>,
 
     /// Read the master password from the first line of standard input
-    #[arg(long, global = true, conflicts_with = "master_password")]
+    #[arg(
+        long,
+        global = true,
+        conflicts_with = "master_password",
+        display_order = SHARED
+    )]
     pub master_password_stdin: bool,
 
     /// Left out in a terminal, the command menu; otherwise this help.
@@ -185,17 +194,29 @@ pub enum Command {
         kind: Option<EntryType>,
     },
 
-    /// Print an entry's password, or another field
+    /// Show an entry, or print one of its fields with --password, --username, --website, ...
     #[command(visible_alias = "show")]
     Get {
         /// A name, the start of one, or an id (pick one in a terminal when left out)
         entry: Option<String>,
-        /// username, url, notes, totp, a custom field's name, ...
-        #[arg(long, short)]
+        /// Print only the password
+        #[arg(long, short, group = "one_field")]
+        password: bool,
+        /// Print only the username
+        #[arg(long, short, group = "one_field")]
+        username: bool,
+        /// Print only the website, one per line when there are several
+        #[arg(long, group = "one_field")]
+        website: bool,
+        /// Print only the current 2FA code
+        #[arg(long, group = "one_field")]
+        totp: bool,
+        /// Print only the notes
+        #[arg(long, group = "one_field")]
+        notes: bool,
+        /// Print only this field: a card's number, a custom field's name, ...
+        #[arg(long, short, group = "one_field")]
         field: Option<String>,
-        /// Every field
-        #[arg(long, conflicts_with = "field")]
-        full: bool,
     },
 
     /// Print an entry's current 2FA code
@@ -302,8 +323,8 @@ pub struct AddArgs {
     pub name: Option<String>,
     #[arg(long, short)]
     pub username: Option<String>,
-    /// Repeat for more than one
-    #[arg(long)]
+    /// The website; repeat for more than one
+    #[arg(long, visible_alias = "website")]
     pub url: Vec<String>,
     /// Visible to other users in `ps`; leave it out to be asked, or use --generate
     #[arg(long, short)]
@@ -520,11 +541,30 @@ pub fn request(command: Command) -> Result<(String, Value, Files), String> {
             json!({ "query": query, "type": kind.map(EntryType::name) }),
             Files::default(),
         ),
-        Command::Get { entry, field, full } => (
-            "get".into(),
-            json!({ "entry": entry, "field": field, "full": full }),
-            Files::default(),
-        ),
+        Command::Get {
+            entry,
+            password,
+            username,
+            website,
+            totp,
+            notes,
+            field,
+        } => {
+            let flagged = [
+                (password, "password"),
+                (username, "username"),
+                (website, "urls"),
+                (totp, "totp"),
+                (notes, "notes"),
+            ]
+            .into_iter()
+            .find_map(|(on, name)| on.then(|| name.to_string()));
+            (
+                "get".into(),
+                json!({ "entry": entry, "field": field.or(flagged) }),
+                Files::default(),
+            )
+        }
         Command::Totp { entry } => ("totp".into(), json!({ "entry": entry }), Files::default()),
         Command::Add(a) => (
             "add".into(),
@@ -758,6 +798,38 @@ mod tests {
         }
         assert!(script(clap_complete::Shell::Bash).contains("complete -F"));
         assert!(script(clap_complete::Shell::Fish).contains("complete -c bramble"));
+    }
+
+    #[test]
+    fn get_shows_the_whole_entry_or_the_one_field_a_flag_names() {
+        let args = |line: &[&str]| {
+            let cli = parse_from(std::iter::once("bramble").chain(line.iter().copied())).unwrap();
+            request(cli.command.unwrap()).unwrap().1
+        };
+        assert_eq!(args(&["get", "gh"])["entry"], "gh");
+        assert!(args(&["get", "gh"])["field"].is_null());
+        assert_eq!(args(&["get", "gh", "--password"])["field"], "password");
+        assert_eq!(args(&["show", "gh", "-p"])["field"], "password");
+        assert_eq!(args(&["get", "gh", "-u"])["field"], "username");
+        assert_eq!(args(&["get", "gh", "--website"])["field"], "urls");
+        assert_eq!(args(&["get", "gh", "--totp"])["field"], "totp");
+        assert_eq!(args(&["get", "gh", "--notes"])["field"], "notes");
+        assert_eq!(args(&["get", "gh", "-f", "PIN"])["field"], "PIN");
+        assert!(parse_from(["bramble", "get", "gh", "--password", "--username"]).is_err());
+        assert!(parse_from(["bramble", "get", "gh", "-p", "--field", "PIN"]).is_err());
+        assert!(parse_from(["bramble", "get", "gh", "--full"]).is_err());
+        assert_eq!(
+            args(&[
+                "add",
+                "login",
+                "gh",
+                "--website",
+                "a.example",
+                "--url",
+                "b.example"
+            ])["urls"],
+            json!(["a.example", "b.example"])
+        );
     }
 
     #[test]

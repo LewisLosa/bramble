@@ -10,6 +10,7 @@ import {
 import type { CustomField, Entry, EntryData } from "@core/hooks/useVault";
 import { parseTotp, totpAt } from "@core/util/totp";
 import { tagKey } from "@core/vault/tags";
+import { shellWord } from "./shell";
 
 /** An entry by id; else by name, ignoring case; else by the start of a name. Every match. */
 export function matchEntries(entries: Entry[], query: string): Entry[] {
@@ -92,20 +93,6 @@ export function fieldValue(entry: Entry, field: string, now = Date.now()): strin
 	return customKey(entry, field)?.value;
 }
 
-/** What `get` prints with no field named: the value people reach for most, per type. */
-export function primaryField(entry: Entry): string {
-	switch (entry.type) {
-		case "login":
-			return "password";
-		case "card":
-			return "number";
-		case "ssh-key":
-			return "private-key";
-		default:
-			return "notes";
-	}
-}
-
 export function totpCode(
 	entry: Entry,
 	now = Date.now(),
@@ -117,7 +104,7 @@ export function totpCode(
 	return { code, secondsLeft: secondsRemaining };
 }
 
-/** Every field with a value, in display order: what `get --full` and `--json` show. */
+/** Every field with a value, in display order: what `--json` shows. */
 export function entryFields(entry: Entry): { field: string; value: string }[] {
 	const out: { field: string; value: string }[] = [];
 	for (const field of FIELDS[entry.type] ?? []) {
@@ -133,6 +120,88 @@ export function entryFields(entry: Entry): { field: string; value: string }[] {
 	if (entry.notes) out.push({ field: "notes", value: entry.notes });
 	if (entry.tags?.length) out.push({ field: "tags", value: entry.tags.join(", ") });
 	return out;
+}
+
+/** The fields `get` has a flag of its own for, by field name: the flag, and the field in words. */
+const GET_FLAGS: Record<string, { flag: string; word: string }> = {
+	password: { flag: "--password", word: "password" },
+	username: { flag: "--username", word: "username" },
+	urls: { flag: "--website", word: "website" },
+	totp: { flag: "--totp", word: "2FA code" },
+	notes: { flag: "--notes", word: "notes" },
+};
+
+/** How to ask `get` for just this field. */
+export function fieldFlag(field: string): string {
+	return GET_FLAGS[field.toLowerCase()]?.flag ?? `--field ${shellWord(field)}`;
+}
+
+/** The error for an entry without the field asked for. */
+export function noSuchField(entry: Entry, field: string): Error {
+	const word = GET_FLAGS[field.toLowerCase()]?.word;
+	return new Error(
+		word ? `${entry.name} has no ${word}.` : `${entry.name} has no field "${field}".`,
+	);
+}
+
+const LABELS: Record<string, string> = {
+	username: "Username",
+	password: "Password",
+	cardholder: "Cardholder",
+	number: "Number",
+	expiry: "Expiry",
+	cvv: "CVV",
+	brand: "Brand",
+	email: "Email",
+	phone: "Phone",
+	company: "Company",
+	birthday: "Birthday",
+	"public-key": "Public key",
+	"private-key": "Private key",
+	passphrase: "Passphrase",
+	hosts: "Hosts",
+};
+
+const MASK = "••••••••";
+
+/**
+ * What `get` shows with no field named: each field with a value under its label, a secret masked
+ * beside the flag that prints it, and a login's 2FA code rather than its key.
+ */
+export function entryView(entry: Entry, now = Date.now()): string {
+	const rows: [string, string][] = [];
+	const masked = (field: string) => `${MASK}  (${fieldFlag(field)})`;
+	for (const field of FIELDS[entry.type] ?? []) {
+		if (field === "url" && entry.type === "login") {
+			if (entry.urls.length)
+				rows.push([entry.urls.length > 1 ? "Websites" : "Website", entry.urls.join("\n")]);
+			continue;
+		}
+		if (field === "totp") {
+			const code = totpCode(entry, now);
+			if (code) rows.push(["2FA code", `${code.code}  (${code.secondsLeft} s left)`]);
+			continue;
+		}
+		const value = fieldValue(entry, field);
+		if (!value) continue;
+		const label = LABELS[field] ?? field;
+		if (field === "number") rows.push([label, `•••• ${value.slice(-4)}  (${fieldFlag(field)})`]);
+		else rows.push([label, SECRET_FIELDS.has(field) ? masked(field) : value]);
+	}
+	for (const f of entry.customFields ?? []) {
+		if (f.value) rows.push([f.key, f.hidden || f.type === "codes" ? masked(f.key) : f.value]);
+	}
+	if (entry.notes) rows.push(["Notes", entry.notes]);
+	if (entry.tags?.length) rows.push(["Tags", entry.tags.join(", ")]);
+
+	const width = Math.max(0, ...rows.map(([label]) => label.length));
+	const lines = [entry.name];
+	for (const [label, value] of rows) {
+		const [first, ...more] = value.split("\n");
+		lines.push(`  ${label.padEnd(width)}  ${first}`);
+		for (const line of more) lines.push(`  ${" ".repeat(width)}  ${line}`);
+	}
+	return lines.join("\n");
 }
 
 /**
