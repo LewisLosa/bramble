@@ -94,6 +94,8 @@ Any of these is a failure even if everything else works:
 | Anonymous proof of work instead of Turnstile | owner |
 | ...ALTCHA alone, no Anubis | owner |
 | $2 per month, 1 GB of held data per account | owner |
+| A 5 GB size, for families (designed 2026-12-18, not built) | owner |
+| ...at $4 per month; switching size converts the days left by price | design call |
 | Sold by the month, at least 6 and at most 36 at a time | owner |
 | No free trial | owner |
 | Purchases on the website only; no in-app purchase or purchase flow in the iOS app | owner, replaced 2026-12-11 |
@@ -713,6 +715,23 @@ pending messages, snapshots and blobs, each blob counted once per mailbox howeve
 still need it. Every stored message, blob and want also counts 4 KiB on top of its size, so
 metadata can't grow for free; a mailbox that may not post can't add wants either. Since everything is deleted on delivery, steady use sits far below that; the
 quota is what bounds a long-absent device or a burst of large attachments.
+
+**Sizes** (designed 2026-12-18, not built). Two sizes: 1 GB at $2 a month and 5 GB at $4 a month.
+The bigger one is for families ([family-permissions.md](family-permissions.md)), whose devices are
+rarely open at the same time and whose attachments add up, but anyone can buy either.
+
+- The account keeps its size beside `paid_through`: a `quota_bytes` column, where null means the
+  deployment's `ACCOUNT_QUOTA_BYTES`. `accountEntitlement` reads it per account in place of the one
+  limit.
+- A purchase names its size. Cards and crypto price it the same way, and auto-renew renews the size
+  the account has.
+- Switching size converts the days left by price, so nothing is charged or refunded: 1 GB to 5 GB
+  halves them, 5 GB to 1 GB doubles them. The account page shows the new end date before the switch.
+- An account over 1 GB that switches down can't post until it's back under, as with a full quota
+  today. Nothing held is deleted.
+- The App Store gets two more products, 5 GB for 6 months and for a year, set up by the owner in
+  App Store Connect ([mailbox-app-store.md](mailbox-app-store.md)).
+- Self-hosting is unchanged: `QUOTA_BYTES` per mailbox.
 
 Otherwise the mailbox is **collect-only**: fetching, acknowledging and deletion keep working;
 new posts and uploads are refused. Retention runs as normal. Nothing waiting is ever withheld or

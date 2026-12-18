@@ -1,10 +1,12 @@
 # Several passwords for one vault
 
 Status: design, not built (2026-11-30). The admission part needs a security review before any code.
+Roles (admin, can't delete) are designed in [family-permissions.md](family-permissions.md)
+(2026-12-18).
 
 A vault that more than one password opens. Each person who shares a vault types their own
-password, on any device that holds it. This is how Bramble does families: no accounts, no
-invitations by email, no roles. A shared vault is just a vault with a password per person.
+password, on any device that holds it. This is how Bramble does families: no accounts and no
+invitations by email. A shared vault is just a vault with a password per person.
 
 It also fixes a gap for people who share nothing. Today a vault's master password is a slot each
 device mints for itself ([p2p-sync.md](p2p-sync.md), "Slots"), so changing it on one device leaves
@@ -141,9 +143,9 @@ The questions for the review:
 - **Order.** An `add` and a `drop` for the same key, or two people dropping each other at once.
   The records need stamps or an order every device computes the same way, and "re-add after drop"
   has to be a new key (a new salt), never the old one coming back.
-- **Who may drop whom.** Any password may drop any other, the way any member can already edit every
-  entry. The alternative is a first password that outranks the rest, which is a role, and roles are
-  out of scope.
+- **Who may drop whom.** Only an admin password may drop one
+  ([family-permissions.md](family-permissions.md)). Before roles were designed, any password could
+  drop any other.
 - **The last password.** Can't be dropped. Pairing needs a password.
 - **The four-record cap.** A device with no key yet keeps at most four records per device and four
   links. A family adds `add` and `drop` records on top, so the caps need checking against a family
@@ -184,8 +186,9 @@ the Android fingerprint cache the VEK per device and per vault, so they work wit
   whichever password is easiest. "Add a password" holds new passwords to the same strength check
   as creating a vault.
 - **Every device holds every password's slot,** so one member can guess another's password offline
-  (Argon2id, 64 MiB). That only matters if the password is used somewhere else. The add screen says
-  "Use a password only for this vault."
+  (Argon2id, 64 MiB). That matters if the password is used somewhere else, and for an admin's
+  password, which a member who guesses it can act as. The add screen says "Use a password only for
+  this vault."
 - **A wrong password is slower** by one Argon2id run per password.
 - **Everyone sees everything** in a shared vault. What one person should not see goes in a vault
   that only that person's password opens.
@@ -204,9 +207,11 @@ password's key. The fix is to update it, as with admission today.
 
 ## Not doing
 
-- **Read-only or limited members.** Anyone with the vault key can write. An honest read-only would
-  need every device to check who signed each edit. Separate vaults cover it.
-- **Accounts, email invites or a family admin.** These need a server holding vaults, which Bramble
-  doesn't run.
+- **Read-only members.** Anyone with the vault key can write. An honest read-only would need every
+  device to check who signed each edit. Separate vaults cover it. A password that can't delete is
+  designed in [family-permissions.md](family-permissions.md), backed by Recently deleted.
+- **Accounts or email invites.** These need a server holding vaults, which Bramble doesn't run. A
+  family admin doesn't: devices check an admin's signature themselves
+  ([family-permissions.md](family-permissions.md)).
 - **Linked vaults** (one password opening a second vault on the same device). Considered for the
   same problem and dropped: a password per person on the shared vault is simpler.
