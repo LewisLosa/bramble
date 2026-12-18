@@ -249,11 +249,13 @@ fn several_vaults_are_chosen_by_select_by_name_or_for_one_command() {
         0
     );
 
-    let vaults = h.ok(&["vault", "ls"]);
+    let vaults = h.ok(&["vaults"]);
     assert_eq!(vaults["vaults"].as_array().unwrap().len(), 2);
+    assert_eq!(vaults["vaults"][1]["number"], 2);
     h.fails(&["vault", "rm", "Beta"], "--yes");
-    h.ok(&["vault", "remove", "Beta", "--yes"]);
-    assert_eq!(h.ok(&["vault", "list"])["vaults"][0]["name"], "Alpha");
+    h.ok(&["vault", "remove", "2", "--yes"]);
+    // `vault` on its own lists them too.
+    assert_eq!(h.ok(&["vault"])["vaults"][0]["name"], "Alpha");
     h.fails(
         &["unlock", "Beta", "--master-password", PW],
         "No vault called",

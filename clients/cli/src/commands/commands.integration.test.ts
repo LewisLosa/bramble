@@ -209,7 +209,7 @@ describe("entries", () => {
 		expect(await run("search", { query: "#work" })).toMatchObject({
 			entries: [{ name: "GitHub" }],
 		});
-		expect(await run("search", { query: "nothing like it" })).toEqual({ entries: [] });
+		expect(await run("search", { query: "nothing like it" })).toMatchObject({ entries: [] });
 		expect(await run("get", { entry: "git" })).toMatchObject({
 			field: "password",
 			value: generated,
@@ -256,7 +256,7 @@ describe("entries", () => {
 			NeedsTerminal,
 		);
 		expect(await s.run("rm", { entry: "Keep me", yes: true })).toMatchObject({ deleted: true });
-		expect(await s.run("list")).toEqual({ entries: [] });
+		expect((await s.run("list")).entries).toEqual([]);
 	});
 
 	it("opens a locked vault for any command, asking on a terminal up to three times", async () => {
@@ -270,6 +270,7 @@ describe("entries", () => {
 		expect(ui.said).toEqual([
 			"Incorrect master password. Try again.",
 			"Incorrect master password. Try again.",
+			"V: 1 entry",
 		]);
 	});
 
@@ -347,6 +348,22 @@ describe("the interactive mode", () => {
 		await expect(run("edit", { entry: "GitHub" }, { ui: json })).rejects.toThrow(
 			"Name a change: `bramble edit <entry> --set field=value`.",
 		);
+	});
+
+	it("names the vault over ls and search for a person at the terminal, and in the JSON", async () => {
+		const ui = scriptedUi(["unused"]);
+		const { run } = await withEntries(ui);
+		expect(await run("list", {})).toMatchObject({ vault: { name: "V", number: 1 } });
+		await run("search", { query: "server" });
+		await run("search", { query: "nothing like it" });
+		expect(ui.said).toEqual(["V: 4 entries", "V: 2 matches"]);
+		const json = scriptedUi(["unused"], { pickers: false });
+		await run("list", {}, { ui: json });
+		await run("list", {}, { ui: scriptedUi() });
+		expect(json.said).toEqual([]);
+		const empty = setup(scriptedUi(), { password: PW });
+		await empty.run("vault.create", { name: "Empty" });
+		expect((await runCommand("list", {}, empty.ctx())).text).toBe("No entries in Empty.");
 	});
 
 	it("asks what to search for", async () => {

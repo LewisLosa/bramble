@@ -28,7 +28,7 @@ export interface VaultSummary {
 	/** As the apps show it: the label, or "Vault N" for one without. */
 	name: string;
 	/**
-	 * Its number on this device, as `vault list` shows it and `select 2` takes it: kept in the
+	 * Its number on this device, as `bramble vaults` shows it and `select 2` takes it: kept in the
 	 * registry from when it was added, so a delete never moves another vault onto a number a script
 	 * already uses. The N of "Vault N".
 	 */

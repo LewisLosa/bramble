@@ -191,7 +191,7 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
 
 ```
 bramble vault create [--name N] [--master-password P] [--backup-file F]   also: bramble init
-bramble vault list                                                     also: vault ls
+bramble vaults                                                         also: bramble vault
 bramble vault remove <vault> [--yes]                                   also: vault rm
 bramble select <vault>                                 the vault later commands use
 bramble unlock [vault] [--master-password P]           the selected vault when none is named
@@ -213,13 +213,13 @@ bramble unlock [vault] [--master-password P]           the selected vault when n
   this device only; other devices keep it. An open vault is locked first.
 - `<vault>` is a number, an id, a name (any case) or the start of a unique name. `--vault <vault>`
   picks one for a single command without changing the selection.
-- The number is the one `vault list` shows (`bramble select 2`): the registry's `number`, the N of
+- The number is the one `bramble vaults` shows (`bramble select 2`): the registry's `number`, the N of
   "Vault N", given when the vault is added and kept. Removing vault 2 leaves 1 and 3, so a number
   a script already uses never moves to another vault. A name made only of digits is reached by its
   id or its number.
 
 ```
-$ bramble vault list
+$ bramble vaults
   1  Personal
 * 3  Family     unlocked
   4  Vault 4
@@ -240,7 +240,12 @@ $ bramble vault list
   so a script reads one stream either way.
 - Without `--json`, text for people; errors on standard error.
 - Short forms for the common commands: `ls` (list), `find` (search), `show` (get), `rm` (remove,
-  also `delete`), `new` (add), `gen` (generate), `vault ls`, `vault rm`.
+  also `delete`), `new` (add), `gen` (generate), `vault rm`. `ls` is only ever entries: the vaults
+  are `bramble vaults` (or `bramble vault` on its own, as `git branch` lists branches), so the two
+  are never mixed up.
+- `ls` and `search` name the vault over what they list (`Work: 12 entries`) for a person at a
+  terminal: on standard error, so `bramble ls | grep` gets only the entries, and not with
+  `--json`, whose object carries the vault instead.
 
 ## Data
 
@@ -297,7 +302,7 @@ the other's half-written temp file into place.
 ## Commands (v1)
 
 ```
-bramble vault ... | init | select  see Vaults
+bramble vaults | vault ... | init | select   see Vaults
 bramble pair <code> | --invite     see Pairing
 bramble                            the command menu (Interactive mode)
 bramble unlock [vault] | lock | status
@@ -344,9 +349,9 @@ Select a command (↑/↓, Enter to run, type to search):
     vault remove
 ```
 
-- The commands in the `--help` order, `vault` as its three and `init` left out (it is
+- The commands in the `--help` order, `vault` as its two and `init` left out (it is
   `vault create`). Only the selected one shows what it does. Typing matches the start of a name, a
-  word in it or a short form (`ls` finds `list` and `vault list`), not fuzzily: a menu of fifteen
+  word in it or a short form (`ls` finds `list`, `show` finds `get`), not fuzzily: a menu of fifteen
   wants the exact few. Enter leaves the menu, which leaves nothing behind, and runs the command as
   if typed after whatever flags came first (`bramble --vault Work` then `get`).
 - Without a terminal, `bramble` alone prints the help and exits 2; with `--json`, the usual

@@ -7,7 +7,7 @@ use std::io;
 use super::picker::{self, Choice};
 use crate::{cli, header};
 
-/// The menu's rows, in the order `--help` groups them: `vault` as its three, and `init` left out,
+/// The menu's rows, in the order `--help` groups them: `vault` as its two, and `init` left out,
 /// being `vault create` too. A row's value is the command's words, space-separated.
 pub fn choices(command: &clap::Command) -> Vec<Choice> {
     let row = |words: String, sub: &clap::Command, aliases: Vec<String>| Choice {
@@ -70,12 +70,12 @@ mod tests {
                 "edit",
                 "rm",
                 "generate",
+                "vaults",
                 "unlock",
                 "lock",
                 "status",
                 "select",
                 "vault create",
-                "vault list",
                 "vault remove",
             ]
         );
@@ -111,12 +111,14 @@ mod tests {
     fn typing_matches_the_start_of_a_name_or_a_short_form_as_vp_does() {
         assert_eq!(typed("g"), ["get", "generate"]);
         assert_eq!(typed("show"), ["get"]);
-        assert_eq!(typed("ls"), ["list", "vault list"]);
+        // `ls` is entries only; the vaults are `vaults`.
+        assert_eq!(typed("ls"), ["list"]);
+        assert_eq!(typed("vault"), ["vaults", "vault create", "vault remove"]);
         // A word inside a name counts, after the names it starts (`rm` is also `remove`).
         assert_eq!(typed("re"), ["rm", "vault remove"]);
         assert_eq!(typed("cr"), ["vault create"]);
         assert_eq!(typed("rm"), ["rm", "vault remove"]);
-        assert_eq!(typed("vault l"), ["vault list"]);
+        assert_eq!(typed("vault r"), ["vault remove"]);
         assert!(typed("x").is_empty());
     }
 }

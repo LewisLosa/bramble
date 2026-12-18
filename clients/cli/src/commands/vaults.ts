@@ -1,4 +1,4 @@
-// vault create (and init), vault list, vault remove, select, unlock, lock, status.
+// vaults (and `vault` alone), vault create (and init), vault remove, select, unlock, lock, status.
 
 import type { RandomAccessSource } from "@core/backup/zip";
 import { z } from "@core/zod";

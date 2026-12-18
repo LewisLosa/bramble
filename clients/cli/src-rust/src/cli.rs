@@ -59,7 +59,9 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "Vaults",
-        &["unlock", "lock", "status", "select", "init", "vault"],
+        &[
+            "vaults", "unlock", "lock", "status", "select", "init", "vault",
+        ],
     ),
 ];
 
@@ -139,19 +141,24 @@ pub enum Command {
     /// Create a vault on this device (same as `vault create`)
     Init(CreateArgs),
 
-    /// Create, list and remove vaults
-    #[command(subcommand)]
-    Vault(VaultCommand),
+    /// List the vaults on this device, numbered
+    Vaults,
+
+    /// Create and remove vaults; on its own, lists them as `vaults` does
+    Vault {
+        #[command(subcommand)]
+        command: Option<VaultCommand>,
+    },
 
     /// Choose the vault later commands use
     Select {
-        /// Its number from `vault list`, its name, or its id
+        /// Its number from `bramble vaults`, its name, or its id
         vault: Option<String>,
     },
 
     /// Unlock a vault: the one named, or the selected one
     Unlock {
-        /// Its number from `vault list`, its name, or its id
+        /// Its number from `bramble vaults`, its name, or its id
         vault: Option<String>,
     },
 
@@ -244,13 +251,10 @@ pub enum Command {
 pub enum VaultCommand {
     /// Create a vault, or one from a backup file
     Create(CreateArgs),
-    /// List the vaults on this device
-    #[command(visible_alias = "ls")]
-    List,
     /// Remove a vault from this device (other devices keep it)
     #[command(visible_alias = "rm")]
     Remove {
-        /// Its number from `vault list`, its name, or its id
+        /// Its number from `bramble vaults`, its name, or its id
         vault: Option<String>,
         /// Don't ask for the vault's name
         #[arg(long, short)]
@@ -326,7 +330,10 @@ pub enum AddType {
 pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String> {
     let none = json!({});
     Ok(match command {
-        Command::Init(args) | Command::Vault(VaultCommand::Create(args)) => {
+        Command::Init(args)
+        | Command::Vault {
+            command: Some(VaultCommand::Create(args)),
+        } => {
             let backup = match args.backup_file {
                 Some(path) => Some(
                     std::path::absolute(&path).map_err(|e| format!("{}: {e}", path.display()))?,
@@ -340,8 +347,10 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
                 grants,
             )
         }
-        Command::Vault(VaultCommand::List) => ("vault.list".into(), none, vec![]),
-        Command::Vault(VaultCommand::Remove { vault, yes }) => (
+        Command::Vaults | Command::Vault { command: None } => ("vault.list".into(), none, vec![]),
+        Command::Vault {
+            command: Some(VaultCommand::Remove { vault, yes }),
+        } => (
             "vault.remove".into(),
             json!({ "vault": vault, "yes": yes }),
             vec![],

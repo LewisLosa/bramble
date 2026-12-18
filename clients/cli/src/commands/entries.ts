@@ -25,12 +25,25 @@ function table(rows: { name: string; detail: string }[]): string {
 	return rows.map((r) => (r.detail ? `${r.name.padEnd(width)}  ${r.detail}` : r.name)).join("\n");
 }
 
+/**
+ * Over a listing, which vault it is, so `ls` is never taken for the vaults: for a person at the
+ * terminal only, and on standard error, so a pipe gets just the entries.
+ */
+async function heading(ctx: Context, vault: string, count: number, one: string, many: string) {
+	if (ctx.ui.pickers && count > 0)
+		await ctx.ui.say(`${vault}: ${count} ${count === 1 ? one : many}`);
+}
+
 export const listArgs = z.object({ type: z.enum(TYPES).optional() });
 
 export async function list(ctx: Context, args: z.infer<typeof listArgs>): Promise<Result> {
-	await openVault(ctx);
+	const vault = await openVault(ctx);
 	const found = searchEntries(ctx.session.entries(), "", args.type ?? "all").map(entrySummary);
-	return { data: { entries: found }, text: found.length ? table(found) : "No entries." };
+	await heading(ctx, vault.name, found.length, "entry", "entries");
+	return {
+		data: { vault, entries: found },
+		text: found.length ? table(found) : `No entries in ${vault.name}.`,
+	};
 }
 
 export const searchArgs = z.object({
@@ -39,12 +52,16 @@ export const searchArgs = z.object({
 });
 
 export async function search(ctx: Context, args: z.infer<typeof searchArgs>): Promise<Result> {
-	await openVault(ctx);
+	const vault = await openVault(ctx);
 	const query =
 		args.query ??
 		(await askFor(ctx, "Search for:", "Name what to search for: `bramble search <text>`."));
 	const found = searchEntries(ctx.session.entries(), query, args.type ?? "all").map(entrySummary);
-	return { data: { entries: found }, text: found.length ? table(found) : "No matches." };
+	await heading(ctx, vault.name, found.length, "match", "matches");
+	return {
+		data: { vault, entries: found },
+		text: found.length ? table(found) : `No matches in ${vault.name}.`,
+	};
 }
 
 export const getArgs = z.object({

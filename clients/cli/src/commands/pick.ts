@@ -75,7 +75,7 @@ export async function pickVault(
 	if (vaults.length === 1) return vaults[0] as VaultSummary;
 	if (!ctx.ui.pickers) {
 		throw new Error(
-			`Name a vault, by number or name: \`${command.replace("%", "<vault>")}\` (\`bramble vault list\` shows them).`,
+			`Name a vault, by number or name: \`${command.replace("%", "<vault>")}\` (\`bramble vaults\` shows them).`,
 		);
 	}
 	const choices = vaults.map((v) => ({ label: `${v.number}  ${v.name}`, value: v.id }));
