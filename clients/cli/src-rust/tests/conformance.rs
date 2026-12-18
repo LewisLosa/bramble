@@ -30,10 +30,8 @@ fn run(name: &str, source: &str) -> Result<Report, String> {
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let host = Host {
-            data_dir: dir.path().to_path_buf(),
-        };
-        let engine = Engine::new(host, Rc::new(Stderr)).await?;
+        let host = Host::new(dir.path().to_path_buf());
+        let engine = Engine::new(Rc::new(host), Rc::new(Stderr)).await?;
         engine.eval(name, source).await?;
         let json = engine.call("__runConformance", "").await?;
         serde_json::from_str(&json).map_err(|e| format!("report: {e}"))

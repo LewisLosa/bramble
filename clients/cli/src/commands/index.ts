@@ -1,0 +1,46 @@
+// Every command, by the name the Rust client sends, with the shape of its arguments. Arguments are
+// checked here, so a malformed request fails with a message rather than half-running.
+
+import type { ZodType } from "@core/zod";
+import { z } from "@core/zod";
+import type { Context, Result } from "./context";
+import * as entries from "./entries";
+import { generate, generateArgs } from "./generate";
+import * as vaults from "./vaults";
+
+interface Command {
+	args: ZodType;
+	run(ctx: Context, args: never): Promise<Result>;
+}
+
+const none = z.object({});
+
+export const COMMANDS: Record<string, Command> = {
+	"vault.create": { args: vaults.createArgs, run: vaults.create },
+	"vault.list": { args: none, run: vaults.list },
+	"vault.remove": { args: vaults.removeArgs, run: vaults.remove },
+	select: { args: vaults.vaultArg, run: vaults.select },
+	unlock: { args: vaults.unlockArgs, run: vaults.unlock },
+	lock: { args: none, run: vaults.lock },
+	status: { args: none, run: vaults.status },
+	list: { args: entries.listArgs, run: entries.list },
+	search: { args: entries.searchArgs, run: entries.search },
+	get: { args: entries.getArgs, run: entries.get },
+	totp: { args: entries.entryArg, run: entries.totp },
+	add: { args: entries.addArgs, run: entries.add },
+	edit: { args: entries.editArgs, run: entries.edit },
+	rm: { args: entries.rmArgs, run: entries.rm },
+	generate: { args: generateArgs, run: generate },
+};
+
+export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {
+	const command = COMMANDS[name];
+	if (!command) throw new Error(`Unknown command ${name}.`);
+	const parsed = command.args.safeParse(raw ?? {});
+	if (!parsed.success) {
+		throw new Error(
+			`Bad arguments for ${name}: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
+		);
+	}
+	return command.run(ctx, parsed.data as never);
+}

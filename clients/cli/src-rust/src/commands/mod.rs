@@ -4,9 +4,11 @@
 //! `clients/cli/src/adapters` mirror `clients/desktop/src/adapters` and core sees the same shapes.
 
 pub mod crypto;
+pub mod fs;
 pub mod storage;
+pub mod ui;
 
-use std::path::PathBuf;
+use std::{cell::RefCell, future::Future, path::PathBuf, pin::Pin, rc::Rc};
 
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -40,10 +42,48 @@ pub struct Request {
     pub bytes: Option<Vec<u8>>,
 }
 
+/// Answers a command's questions: the client on the other end of the agent's socket.
+pub trait Asker {
+    /// `kind` is "secret", "confirm" or "text".
+    fn ask(
+        &self,
+        kind: String,
+        prompt: String,
+    ) -> Pin<Box<dyn Future<Output = Result<String, String>>>>;
+    fn say(&self, line: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>>;
+}
+
+/// What the request being served brings: who to ask, and the only files it may read.
+#[derive(Clone)]
+pub struct Scope {
+    pub asker: Rc<dyn Asker>,
+    /// Absolute paths the client named on this command (`--backup-file`). See docs/cli.md, Vaults.
+    pub grants: Vec<PathBuf>,
+}
+
 /// What every command can reach.
 pub struct Host {
     /// This app's data dir: the vaults and meta.json. Never the desktop app's.
     pub data_dir: PathBuf,
+    /// Set by the agent for each request, and cleared after it.
+    pub scope: RefCell<Option<Scope>>,
+}
+
+impl Host {
+    pub fn new(data_dir: PathBuf) -> Self {
+        Host {
+            data_dir,
+            scope: RefCell::new(None),
+        }
+    }
+
+    /// The current request's scope, cloned so no borrow is held across an await.
+    pub fn scope(&self) -> Result<Scope, String> {
+        self.scope
+            .borrow()
+            .clone()
+            .ok_or_else(|| "no request is being served".to_string())
+    }
 }
 
 pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
@@ -57,6 +97,12 @@ pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
     }
     if let Some(name) = command.strip_prefix("crypto_") {
         return crypto::dispatch(name, args);
+    }
+    if let Some(name) = command.strip_prefix("fs_") {
+        return fs::dispatch(host, name, args);
+    }
+    if let Some(name) = command.strip_prefix("ui_") {
+        return ui::dispatch(host, name, args).await;
     }
     Err(format!("unknown command {command}"))
 }

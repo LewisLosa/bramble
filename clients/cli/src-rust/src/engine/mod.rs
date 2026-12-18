@@ -54,7 +54,7 @@ fn describe(error: CaughtError<'_>) -> String {
 }
 
 impl Engine {
-    pub async fn new(host: Host, log: Rc<dyn Log>) -> Result<Self, String> {
+    pub async fn new(host: Rc<Host>, log: Rc<dyn Log>) -> Result<Self, String> {
         let runtime = AsyncRuntime::new().map_err(|e| e.to_string())?;
         runtime.set_memory_limit(MEMORY_LIMIT).await;
         runtime.set_max_stack_size(STACK_LIMIT).await;
@@ -69,7 +69,6 @@ impl Engine {
         let context = AsyncContext::full(&runtime)
             .await
             .map_err(|e| e.to_string())?;
-        let host = Rc::new(host);
         context
             .with(|ctx| host::install(&ctx, host, log).catch(&ctx).map_err(describe))
             .await?;
@@ -111,6 +110,13 @@ impl Engine {
             .map_err(|e| e.to_string())?
     }
 
+    /// Keeps timers and commands started by earlier calls running between calls. Resolves when the
+    /// runtime is dropped, or with the first job that throws.
+    pub fn drive(&self) -> impl std::future::Future<Output = Result<(), String>> {
+        let drive = self.runtime.drive();
+        async move { drive.await.map_err(|e| e.to_string()) }
+    }
+
     /// Runs whatever is still pending (timers, commands) until there is nothing left.
     pub async fn idle(&self) -> Result<(), String> {
         self.runtime.idle().await.map_err(|e| e.to_string())
@@ -139,10 +145,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let log = Rc::new(Captured::default());
         rt.block_on(async {
-            let host = Host {
-                data_dir: dir.path().to_path_buf(),
-            };
-            let engine = Engine::new(host, log.clone()).await.unwrap();
+            let host = Host::new(dir.path().to_path_buf());
+            let engine = Engine::new(Rc::new(host), log.clone()).await.unwrap();
             engine.eval("test.js", script).await.unwrap();
             engine.idle().await.unwrap();
         });

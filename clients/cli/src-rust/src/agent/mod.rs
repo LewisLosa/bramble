@@ -1,0 +1,326 @@
+//! The background process that owns the data dir and holds the open vault. Every command reaches
+//! it over the socket; nothing else touches the files. See docs/cli.md, "Processes".
+
+mod harden;
+mod peer;
+
+use std::{
+    cell::RefCell,
+    fs::{File, OpenOptions},
+    future::Future,
+    io::Write,
+    path::{Path, PathBuf},
+    pin::Pin,
+    rc::Rc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use serde_json::json;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    net::{
+        unix::{OwnedReadHalf, OwnedWriteHalf},
+        UnixListener, UnixStream,
+    },
+    sync::Mutex,
+    time::Instant,
+};
+
+use crate::{
+    commands::{Asker, Host, Scope},
+    engine::{Engine, Log},
+    paths,
+    protocol::{Handled, Request, ToAgent, ToClient},
+    BUNDLE,
+};
+
+/// How long an unlocked vault stays open with nothing asked of it, and how long a locked agent
+/// waits for another command before it exits. Each can be set in the environment (seconds), for
+/// scripts and for tests.
+pub struct Timers {
+    pub idle_lock: Duration,
+    pub exit_when_locked: Duration,
+}
+
+impl Timers {
+    pub fn from_env() -> Self {
+        let secs = |name: &str, default: u64| {
+            std::env::var(name)
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .map_or(Duration::from_secs(default), Duration::from_secs)
+        };
+        Timers {
+            idle_lock: secs("BRAMBLE_CLI_IDLE_LOCK_SECONDS", 15 * 60),
+            exit_when_locked: secs("BRAMBLE_CLI_EXIT_AFTER_SECONDS", 10),
+        }
+    }
+}
+
+/// The agent's log, beside the vaults and owner-only. Never a secret in it: requests are logged by
+/// command name and caller, never their arguments.
+struct FileLog(RefCell<File>);
+
+impl Log for FileLog {
+    fn write(&self, level: &str, message: &str) {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let _ = writeln!(self.0.borrow_mut(), "{secs} [{level}] {message}");
+    }
+}
+
+pub fn run() -> Result<(), String> {
+    let data_dir = paths::data_dir()?;
+    std::fs::create_dir_all(&data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
+    vault_store::restrict_dir(&data_dir)?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(paths::lock_path(&data_dir))
+        .map_err(|e| format!("agent lock: {e}"))?;
+    vault_store::restrict_file(&paths::lock_path(&data_dir))?;
+    if lock.try_lock().is_err() {
+        // Another agent has this data dir; the client will reach that one.
+        return Ok(());
+    }
+    harden::harden();
+    let log_file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(paths::log_path(&data_dir))
+        .map_err(|e| format!("agent log: {e}"))?;
+    vault_store::restrict_file(&paths::log_path(&data_dir))?;
+    let log: Rc<dyn Log> = Rc::new(FileLog(RefCell::new(log_file)));
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let local = tokio::task::LocalSet::new();
+    let result = local.block_on(&runtime, serve(data_dir, Timers::from_env(), log.clone()));
+    if let Err(e) = &result {
+        log.write("error", e);
+    }
+    drop(lock);
+    result
+}
+
+async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<(), String> {
+    let socket = paths::socket_path(&data_dir);
+    // Ours to replace: we hold the lock, so whatever is there is a dead agent's.
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).map_err(|e| format!("{}: {e}", socket.display()))?;
+    vault_store::restrict_file(&socket)?;
+
+    let host = Rc::new(Host::new(data_dir));
+    let engine = Engine::new(host.clone(), log.clone()).await?;
+    engine.eval("bramble-cli.js", BUNDLE).await?;
+    let drive_log = log.clone();
+    let drive = engine.drive();
+    tokio::task::spawn_local(async move {
+        if let Err(e) = drive.await {
+            drive_log.write("error", &format!("a background job failed: {e}"));
+        }
+    });
+    log.write("info", "agent started");
+
+    let mut unlocked = false;
+    let mut deadline = Instant::now() + timers.exit_when_locked;
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (stream, _) = accepted.map_err(|e| e.to_string())?;
+                match peer::same_user(&stream) {
+                    Err(e) => {
+                        log.write("warn", &e);
+                        continue;
+                    }
+                    Ok(pid) => {
+                        if let Some(now) = serve_connection(stream, &engine, &host, &log, &peer::program(pid)).await {
+                            unlocked = now;
+                        }
+                    }
+                }
+                deadline = Instant::now() + if unlocked { timers.idle_lock } else { timers.exit_when_locked };
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                if !unlocked {
+                    break;
+                }
+                let lock = json!({ "command": "lock", "interactive": false }).to_string();
+                *host.scope.borrow_mut() = Some(Scope { asker: Rc::new(Nobody), grants: vec![] });
+                let locked = engine.call("__brambleHandle", &lock).await;
+                *host.scope.borrow_mut() = None;
+                if let Err(e) = locked {
+                    log.write("error", &format!("idle lock failed: {e}"));
+                }
+                log.write("info", "locked after the idle timeout");
+                unlocked = false;
+                deadline = Instant::now() + timers.exit_when_locked;
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&socket);
+    log.write("info", "agent stopped");
+    Ok(())
+}
+
+type Reader = Rc<Mutex<Lines<BufReader<OwnedReadHalf>>>>;
+type Writer = Rc<Mutex<OwnedWriteHalf>>;
+
+async fn send(writer: &Writer, message: &ToClient) -> Result<(), String> {
+    let mut line = serde_json::to_string(message).map_err(|e| e.to_string())?;
+    line.push('\n');
+    writer
+        .lock()
+        .await
+        .write_all(line.as_bytes())
+        .await
+        .map_err(|e| format!("the client went away: {e}"))
+}
+
+async fn receive(reader: &Reader) -> Result<ToAgent, String> {
+    let line = reader
+        .lock()
+        .await
+        .next_line()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("the client went away")?;
+    serde_json::from_str(&line).map_err(|e| format!("bad message from the client: {e}"))
+}
+
+/// The client on this connection, answering a command's questions.
+struct SocketAsker {
+    reader: Reader,
+    writer: Writer,
+}
+
+impl Asker for SocketAsker {
+    fn ask(
+        &self,
+        kind: String,
+        prompt: String,
+    ) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
+        let (reader, writer) = (self.reader.clone(), self.writer.clone());
+        Box::pin(async move {
+            send(&writer, &ToClient::Ask { kind, prompt }).await?;
+            match receive(&reader).await? {
+                ToAgent::Answer { answer } => Ok(answer),
+                ToAgent::Request(_) => Err("the client sent a request instead of an answer".into()),
+            }
+        })
+    }
+
+    fn say(&self, line: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {
+        let writer = self.writer.clone();
+        Box::pin(async move { send(&writer, &ToClient::Say { line }).await })
+    }
+}
+
+/// For the agent's own requests (the idle lock): nobody to ask.
+struct Nobody;
+
+impl Asker for Nobody {
+    fn ask(&self, _: String, _: String) -> Pin<Box<dyn Future<Output = Result<String, String>>>> {
+        Box::pin(async { Err("nobody to ask".to_string()) })
+    }
+    fn say(&self, _: String) -> Pin<Box<dyn Future<Output = Result<(), String>>>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Grants must be absolute: the client resolves paths against its own working directory.
+fn check_grants(grants: &[PathBuf]) -> Result<(), String> {
+    match grants.iter().find(|p| !Path::is_absolute(p)) {
+        Some(p) => Err(format!("{} isn't an absolute path", p.display())),
+        None => Ok(()),
+    }
+}
+
+/// Serves one request. Returns whether a vault is open afterwards, or None when nothing ran.
+async fn serve_connection(
+    stream: UnixStream,
+    engine: &Engine,
+    host: &Rc<Host>,
+    log: &Rc<dyn Log>,
+    caller: &str,
+) -> Option<bool> {
+    let (read, write) = stream.into_split();
+    let reader: Reader = Rc::new(Mutex::new(BufReader::new(read).lines()));
+    let writer: Writer = Rc::new(Mutex::new(write));
+    let request: Request = match receive(&reader).await {
+        Ok(ToAgent::Request(r)) => r,
+        Ok(ToAgent::Answer { .. }) => {
+            let _ = send(
+                &writer,
+                &ToClient::Error {
+                    message: "expected a request".into(),
+                },
+            )
+            .await;
+            return None;
+        }
+        Err(e) => {
+            log.write("warn", &e);
+            return None;
+        }
+    };
+    if let Err(message) = check_grants(&request.grants) {
+        let _ = send(&writer, &ToClient::Error { message }).await;
+        return None;
+    }
+    log.write("info", &format!("{} from {caller}", request.command));
+    if send(&writer, &ToClient::Accepted).await.is_err() {
+        return None;
+    }
+
+    *host.scope.borrow_mut() = Some(Scope {
+        asker: Rc::new(SocketAsker {
+            reader: reader.clone(),
+            writer: writer.clone(),
+        }),
+        grants: request.grants.clone(),
+    });
+    // Absent, not null, when not given: the TypeScript side reads a missing field as "ask".
+    let call = crate::cli::without_nulls(json!({
+        "command": request.command,
+        "args": request.args,
+        "interactive": request.interactive,
+        "vault": request.vault,
+        "password": request.password,
+    }))
+    .to_string();
+    let outcome = engine.call("__brambleHandle", &call).await;
+    *host.scope.borrow_mut() = None;
+
+    let (message, unlocked) = match outcome.map(|json| serde_json::from_str::<Handled>(&json)) {
+        Ok(Ok(Handled::Done {
+            data,
+            text,
+            unlocked,
+        })) => (ToClient::Done { data, text }, Some(unlocked)),
+        Ok(Ok(Handled::Failed { error, unlocked })) => {
+            (ToClient::Error { message: error }, Some(unlocked))
+        }
+        Ok(Err(e)) => (
+            ToClient::Error {
+                message: format!("bad answer from the command: {e}"),
+            },
+            None,
+        ),
+        Err(e) => {
+            log.write("error", &format!("{}: {e}", request.command));
+            (
+                ToClient::Error {
+                    message: e.lines().next().unwrap_or("failed").to_string(),
+                },
+                None,
+            )
+        }
+    };
+    let _ = send(&writer, &message).await;
+    unlocked
+}

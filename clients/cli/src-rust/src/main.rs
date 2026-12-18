@@ -1,49 +1,123 @@
-use std::{process::ExitCode, rc::Rc};
+use std::{io::IsTerminal, process::ExitCode, rc::Rc};
 
 use bramble_cli::{
+    cli::{self, Cli, Command},
     commands::Host,
     engine::{Engine, Stderr},
     BUNDLE,
 };
-use clap::{Parser, Subcommand};
-
-#[derive(Parser)]
-#[command(
-    name = "bramble",
-    version,
-    about = "Bramble password manager, on the command line"
-)]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// Checks this build: creates a vault in a temporary folder, saves to it, locks it and opens
-    /// it again, through the same code every command uses.
-    #[command(hide = true)]
-    Selftest,
-}
+use clap::{error::ErrorKind, Parser};
+use serde_json::json;
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) => return usage(e),
+    };
+    match cli.command {
+        Command::Agent => run_agent(),
+        Command::Selftest => run_selftest(),
+        command => run_command(
+            command,
+            cli.json,
+            cli.vault,
+            cli.master_password,
+            cli.master_password_stdin,
+        ),
+    }
+}
+
+/// With --json, a mistyped command is a JSON failure too, so a script reads one shape. Help and
+/// --version print as usual.
+fn usage(e: clap::Error) -> ExitCode {
+    let json = std::env::args().any(|a| a == "--json");
+    if json && !matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        // The message without clap's usage block, on one line.
+        let rendered = e.render().to_string();
+        let message = rendered.split("\n\n").next().unwrap_or("invalid arguments");
+        let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
+        let error = message.strip_prefix("error: ").unwrap_or(&message);
+        println!("{}", json!({ "success": false, "error": error }));
+        return ExitCode::from(2);
+    }
+    e.exit()
+}
+
+fn fail(json: bool, error: &str) -> ExitCode {
+    if json {
+        println!("{}", json!({ "success": false, "error": error }));
+    } else {
+        eprintln!("bramble: {error}");
+    }
+    ExitCode::FAILURE
+}
+
+#[cfg(unix)]
+fn run_command(
+    command: Command,
+    json: bool,
+    vault: Option<String>,
+    password: Option<String>,
+    password_stdin: bool,
+) -> ExitCode {
+    use bramble_cli::client;
+    let password = if password_stdin {
+        match client::prompt::password_from_stdin() {
+            Ok(p) => Some(p),
+            Err(e) => return fail(json, &e),
+        }
+    } else {
+        password
+    };
+    let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    match cli::to_request(command, vault, password, interactive) {
+        Ok(request) => client::run(request, json),
+        Err(e) => fail(json, &e),
+    }
+}
+
+#[cfg(not(unix))]
+fn run_command(
+    command: Command,
+    json: bool,
+    _: Option<String>,
+    _: Option<String>,
+    _: bool,
+) -> ExitCode {
+    let _ = command;
+    fail(
+        json,
+        "the agent doesn't run on Windows yet (docs/cli.md, phase 4)",
+    )
+}
+
+#[cfg(unix)]
+fn run_agent() -> ExitCode {
+    match bramble_cli::agent::run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(false, &e),
+    }
+}
+
+#[cfg(not(unix))]
+fn run_agent() -> ExitCode {
+    fail(
+        false,
+        "the agent doesn't run on Windows yet (docs/cli.md, phase 4)",
+    )
+}
+
+fn run_selftest() -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .expect("tokio runtime");
-    let result = match cli.command {
-        Command::Selftest => runtime.block_on(selftest()),
-    };
-    match result {
-        Ok(out) => {
-            println!("{out}");
+    match runtime.block_on(selftest()) {
+        Ok(report) => {
+            println!("{report}");
             ExitCode::SUCCESS
         }
-        Err(e) => {
-            eprintln!("bramble: {e}");
-            ExitCode::FAILURE
-        }
+        Err(e) => fail(false, &e),
     }
 }
 
@@ -51,13 +125,7 @@ async fn selftest() -> Result<String, String> {
     let dir = std::env::temp_dir().join(format!("bramble-selftest-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("temp dir: {e}"))?;
     let result = async {
-        let engine = Engine::new(
-            Host {
-                data_dir: dir.clone(),
-            },
-            Rc::new(Stderr),
-        )
-        .await?;
+        let engine = Engine::new(Rc::new(Host::new(dir.clone())), Rc::new(Stderr)).await?;
         engine.eval("bramble-cli.js", BUNDLE).await?;
         engine
             .call("__brambleHandle", r#"{"command":"selftest"}"#)

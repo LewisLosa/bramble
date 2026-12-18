@@ -1,0 +1,254 @@
+// The open vault, headless: what useVault does for the apps, for one vault at a time, through the
+// same core functions (vault/open-vault, vault/erase-vault, vault/entry-mutations, backup/restore).
+// The agent keeps one of these; every command goes through it.
+
+import type { CryptoAdapter } from "@core/adapters/crypto";
+import type { StorageAdapter } from "@core/adapters/storage";
+import {
+	checkBackupPassword,
+	commitRestore,
+	type PickedBackup,
+	readPickedBackup,
+} from "@core/backup/restore";
+import type { RandomAccessSource } from "@core/backup/zip";
+import type { Entry, EntryData } from "@core/hooks/useVault";
+import { emptyEntriesPayload, type HybridClock } from "@core/sync";
+import { DEVICE_ID_KEY, ensureDeviceId, makeClock } from "@core/sync/device-clock";
+import { syncKeyFor } from "@core/sync/sync-keys";
+import { bytesToBase64 } from "@core/util/bytes";
+import { buildVaultBytes, wrapPasswordSlot, wrapRecoverySlot } from "@core/vault/build-vault";
+import {
+	createEntryMutations,
+	type EntryMutations,
+	type VaultEntries,
+	vaultEntriesFromPayload,
+} from "@core/vault/entry-mutations";
+import { eraseVaultData } from "@core/vault/erase-vault";
+import { makeReadDecodedBlob, openEntries } from "@core/vault/open-vault";
+import { generateRecoveryCode, normalizeRecoveryCode } from "@core/vault/recovery-code";
+import { makeVaultScopedStorage } from "@core/vault/scoped-storage";
+import { makeSlotGuard } from "@core/vault/slot-mark";
+import { visibleEntries } from "@core/vault/visible";
+import { findPasswordSlot, verifierPrefix } from "@core/vault-format";
+import {
+	addVaultRecord,
+	forgetVaultRecord,
+	readVaults,
+	setActiveVault,
+	type VaultSummary,
+} from "./vaults";
+
+interface Open {
+	vault: VaultSummary;
+	state: VaultEntries;
+	mutations: EntryMutations;
+}
+
+export interface RestoreReport {
+	/** Attachments the backup carried that this app has nowhere to keep; the vault still lists them. */
+	attachmentsNotKept: number;
+}
+
+/** Thrown for a wrong master password, so callers can tell it from every other failure. */
+export class WrongPasswordError extends Error {
+	constructor() {
+		super("Incorrect master password");
+	}
+}
+
+export class VaultSession {
+	#open: Open | undefined;
+
+	constructor(
+		private readonly storage: StorageAdapter,
+		private readonly crypto: CryptoAdapter,
+	) {}
+
+	/** The open vault, or undefined while locked. */
+	get open(): VaultSummary | undefined {
+		return this.#open?.vault;
+	}
+
+	#require(): Open {
+		if (!this.#open) throw new Error("The vault is locked.");
+		return this.#open;
+	}
+
+	async #summary(id: string): Promise<VaultSummary> {
+		const found = (await readVaults(this.storage)).find((v) => v.id === id);
+		if (!found) throw new Error("That vault is no longer on this device.");
+		return found;
+	}
+
+	/** A new vault, as the apps make one: a password slot and an emergency-code slot. Left open. */
+	async create(
+		label: string,
+		password: string,
+	): Promise<{ vault: VaultSummary; emergencyCode: string }> {
+		await this.lock();
+		const id = await addVaultRecord(this.storage, label.trim());
+		try {
+			await this.crypto.generateVek();
+			const emergencyCode = generateRecoveryCode();
+			const slots = [
+				await wrapPasswordSlot(this.crypto, password),
+				await wrapRecoverySlot(this.crypto, normalizeRecoveryCode(emergencyCode)),
+			];
+			const bytes = await buildVaultBytes(this.crypto, slots, emptyEntriesPayload());
+			await this.storage.writeVaultBlob(bytes, id);
+			await this.#opened(await this.#summary(id));
+			return { vault: await this.#summary(id), emergencyCode };
+		} catch (e) {
+			await this.crypto.lock().catch(() => {});
+			await this.storage.deleteVaultBlob(id).catch(() => {});
+			await forgetVaultRecord(this.storage, id).catch(() => {});
+			throw e;
+		}
+	}
+
+	/**
+	 * A new vault from a backup file, as the apps' Restore screen makes one, opened with the master
+	 * password the vault had when it was backed up. Left open.
+	 */
+	async restore(
+		source: RandomAccessSource,
+		label: string,
+		password: string,
+	): Promise<{ vault: VaultSummary; report: RestoreReport }> {
+		const read = await readPickedBackup(source);
+		if (!read.ok) throw new Error(PICK_FAILURES[read.reason]);
+		const picked: PickedBackup = read.picked;
+		if (!(await checkBackupPassword(this.crypto, picked, password))) throw new WrongPasswordError();
+		await this.lock();
+		let id = "";
+		const outcome = await commitRestore(
+			{
+				// Always a new vault beside any already here, so nothing existing is touched.
+				hasVault: true,
+				createRecord: async (name) => {
+					id = await addVaultRecord(this.storage, name ?? "");
+					return id;
+				},
+				writeVaultBlob: (bytes, vaultId) => this.storage.writeVaultBlob(bytes, vaultId),
+				unlock: async () => {},
+			},
+			picked,
+			password,
+			label,
+		);
+		const vault = await this.#summary(id);
+		if (!(await this.unlock(vault, password))) throw new WrongPasswordError();
+		return { vault, report: { attachmentsNotKept: outcome.unstorable } };
+	}
+
+	/** False for a wrong password. */
+	async unlock(vault: VaultSummary, password: string): Promise<boolean> {
+		await this.lock();
+		const { readDecodedBlob } = this.#reader(vault.id);
+		const { blob } = await readDecodedBlob();
+		const slot = findPasswordSlot(blob);
+		if (!slot) throw new Error("This vault has no master password set.");
+		const ok = await this.crypto.unwrapVekPassword({
+			password,
+			saltB64: bytesToBase64(slot.salt),
+			slotIdB64: bytesToBase64(slot.slotId),
+			verifierB64: bytesToBase64(slot.verifier),
+			wrapIvB64: bytesToBase64(slot.wrapIv),
+			wrappedVekB64: bytesToBase64(slot.wrappedVek),
+			magicVersion: verifierPrefix(),
+		});
+		if (!ok) return false;
+		try {
+			await this.#opened(vault);
+		} catch (e) {
+			await this.lock();
+			throw e;
+		}
+		return true;
+	}
+
+	async lock(): Promise<void> {
+		this.#open = undefined;
+		await this.crypto.lock();
+	}
+
+	/** Removes a vault from this device, as the apps do from the unlock screen. */
+	async remove(vault: VaultSummary): Promise<void> {
+		if (this.#open?.vault.id === vault.id) await this.lock();
+		await eraseVaultData({ storage: this.storage, prefKeys: [] }, vault.id);
+		await forgetVaultRecord(this.storage, vault.id);
+	}
+
+	/** The open vault's entries, as the apps list them (no unlock-key entries). */
+	entries(): Entry[] {
+		return visibleEntries(this.#require().state.entries);
+	}
+
+	async add(data: EntryData): Promise<Entry> {
+		const open = this.#require();
+		const before = new Set(open.state.entries.map((e) => e.id));
+		open.state = await open.mutations.add(open.state, data);
+		const added = open.state.entries.find((e) => !before.has(e.id));
+		if (!added) throw new Error("The entry wasn't saved.");
+		return added;
+	}
+
+	async update(id: string, data: EntryData): Promise<Entry> {
+		const open = this.#require();
+		open.state = await open.mutations.update(open.state, id, data);
+		const updated = open.state.entries.find((e) => e.id === id);
+		if (!updated) throw new Error("The entry wasn't saved.");
+		return updated;
+	}
+
+	async delete(id: string): Promise<void> {
+		const open = this.#require();
+		open.state = await open.mutations.remove(open.state, id);
+	}
+
+	#reader(vaultId: string) {
+		const scoped = makeVaultScopedStorage(this.storage, vaultId);
+		// No slot marks: there is no protected store to keep them in, so the guard keeps none.
+		const guard = makeSlotGuard(scoped, undefined, vaultId);
+		return {
+			storage: guard.storage,
+			readDecodedBlob: makeReadDecodedBlob({ storage: guard.storage, slotGuard: guard }),
+		};
+	}
+
+	async #clock(vaultId: string): Promise<HybridClock> {
+		const key = syncKeyFor(DEVICE_ID_KEY, vaultId);
+		const id = await ensureDeviceId(
+			() => this.storage.getMeta<string>(key),
+			(_k, v) => this.storage.setMeta<string>(key, v),
+		);
+		return makeClock(id);
+	}
+
+	async #opened(vault: VaultSummary): Promise<void> {
+		const { storage, readDecodedBlob } = this.#reader(vault.id);
+		const clock = await this.#clock(vault.id);
+		const opened = await openEntries(
+			{ crypto: this.crypto, storage, readDecodedBlob, clock: async () => clock },
+			vault.id,
+		);
+		if (!opened) throw new Error("The vault didn't open.");
+		const base = vaultEntriesFromPayload(opened.payload ?? emptyEntriesPayload(), opened.decrypted);
+		const mutations = createEntryMutations({
+			crypto: this.crypto,
+			storage,
+			// No autofill here: nothing fills pages from a terminal.
+			autofill: { setIndex: async () => {} },
+			readDecodedBlob,
+			clock: async () => clock,
+		});
+		this.#open = { vault, state: { ...base, diskSeen: opened.diskSeen }, mutations };
+		await setActiveVault(this.storage, vault.id);
+	}
+}
+
+const PICK_FAILURES: Record<"not-a-backup" | "damaged" | "no-password", string> = {
+	"not-a-backup": "That file isn't a Bramble backup.",
+	damaged: "That backup file is damaged and can't be read.",
+	"no-password": "That backup has no master password to open it with.",
+};

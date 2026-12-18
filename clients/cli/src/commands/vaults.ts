@@ -1,0 +1,131 @@
+// vault create (and init), vault list, vault remove, select, unlock, lock, status.
+
+import type { RandomAccessSource } from "@core/backup/zip";
+import { z } from "@core/zod";
+import { invoke } from "../host";
+import { WrongPasswordError } from "../session/session";
+import { chooseVault, findVault, readVaults, setActiveVault } from "../session/vaults";
+import { type Context, masterPassword, PASSWORD_FLAG, type Result } from "./context";
+
+/** A file the client named for this one request; the agent refuses any other (docs/cli.md, Vaults). */
+async function openFile(path: string): Promise<RandomAccessSource> {
+	const { size } = await invoke<{ size: number }>("fs_stat", { path });
+	return {
+		size,
+		read: (offset, length) => invoke<Uint8Array>("fs_read", { path, offset, length }),
+	};
+}
+
+export const createArgs = z.object({
+	name: z.string().optional(),
+	backupFile: z.string().optional(),
+});
+
+export async function create(ctx: Context, args: z.infer<typeof createArgs>): Promise<Result> {
+	const name = args.name ?? "";
+	if (args.backupFile) {
+		const source = await openFile(args.backupFile);
+		const password = await masterPassword(ctx, "Master password the backup was made with:");
+		const { vault, report } = await ctx.session.restore(source, name, password);
+		const kept =
+			report.attachmentsNotKept > 0
+				? `\n${report.attachmentsNotKept} attachments in the backup weren't kept: the command-line app doesn't store attachments.`
+				: "";
+		return {
+			data: { vault, attachmentsNotKept: report.attachmentsNotKept },
+			text: `Created ${vault.name} from the backup. It's selected and unlocked.${kept}`,
+		};
+	}
+	let password = ctx.password;
+	if (password === undefined) {
+		password = await ctx.ui.secret("New master password:", PASSWORD_FLAG);
+		const again = await ctx.ui.secret("Type it again:", PASSWORD_FLAG);
+		if (again !== password) throw new Error("The passwords didn't match. Nothing was created.");
+	}
+	if (password.length === 0) throw new Error("The master password can't be empty.");
+	const { vault, emergencyCode } = await ctx.session.create(name, password);
+	return {
+		data: { vault, emergencyCode },
+		text: [
+			`Created ${vault.name}. It's selected and unlocked.`,
+			"",
+			"Your emergency code. It opens this vault if you forget the master password, and it is",
+			"shown only now: write it down and keep it somewhere safe.",
+			"",
+			`  ${emergencyCode}`,
+		].join("\n"),
+	};
+}
+
+export async function list(ctx: Context): Promise<Result> {
+	const vaults = await readVaults(ctx.storage);
+	const selected = await chooseVault(ctx.storage).catch(() => undefined);
+	const open = ctx.session.open?.id;
+	const rows = vaults.map((v) => ({
+		...v,
+		selected: v.id === selected?.id,
+		unlocked: v.id === open,
+	}));
+	const text =
+		rows.length === 0
+			? "No vaults on this device. Create one with `bramble vault create`."
+			: rows
+					.map((v) => `${v.selected ? "*" : " "} ${v.name}${v.unlocked ? "  (unlocked)" : ""}`)
+					.join("\n");
+	return { data: { vaults: rows }, text };
+}
+
+export const removeArgs = z.object({ vault: z.string(), yes: z.boolean().optional() });
+
+export async function remove(ctx: Context, args: z.infer<typeof removeArgs>): Promise<Result> {
+	const vault = findVault(await readVaults(ctx.storage), args.vault);
+	if (!args.yes) {
+		await ctx.ui.say(
+			`This removes ${vault.name} from this device. Other devices in its sync group keep it.`,
+		);
+		const typed = await ctx.ui.text(`Type the vault's name to confirm (${vault.name}):`, "--yes");
+		if (typed.trim() !== vault.name) throw new Error("The name didn't match. Nothing was removed.");
+	}
+	await ctx.session.remove(vault);
+	return { data: { vault }, text: `Removed ${vault.name} from this device.` };
+}
+
+export const vaultArg = z.object({ vault: z.string() });
+
+export async function select(ctx: Context, args: z.infer<typeof vaultArg>): Promise<Result> {
+	const vault = findVault(await readVaults(ctx.storage), args.vault);
+	await setActiveVault(ctx.storage, vault.id);
+	return { data: { vault }, text: `${vault.name} is selected.` };
+}
+
+export const unlockArgs = z.object({ vault: z.string().optional() });
+
+export async function unlock(ctx: Context, args: z.infer<typeof unlockArgs>): Promise<Result> {
+	const vault = await chooseVault(ctx.storage, args.vault ?? ctx.vault);
+	if (ctx.session.open?.id === vault.id) {
+		return { data: { vault }, text: `${vault.name} is already unlocked.` };
+	}
+	const password = await masterPassword(ctx, `Master password for ${vault.name}:`);
+	if (!(await ctx.session.unlock(vault, password))) throw new WrongPasswordError();
+	return { data: { vault }, text: `${vault.name} is unlocked.` };
+}
+
+export async function lock(ctx: Context): Promise<Result> {
+	const was = ctx.session.open;
+	await ctx.session.lock();
+	return {
+		data: { vault: was ?? null },
+		text: was ? `${was.name} is locked.` : "Nothing was unlocked.",
+	};
+}
+
+export async function status(ctx: Context): Promise<Result> {
+	const open = ctx.session.open ?? null;
+	const selected = await chooseVault(ctx.storage).catch(() => undefined);
+	return {
+		data: { unlocked: open, selected: selected ?? null },
+		text: open
+			? `${open.name} is unlocked.`
+			: `Locked.${selected ? ` Selected: ${selected.name}.` : ""}`,
+	};
+}

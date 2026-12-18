@@ -1,0 +1,362 @@
+//! The binary end to end: real `bramble` commands, each test with its own data dir and agent,
+//! without a terminal (as a script runs it). The TypeScript tests
+//! (clients/cli/src/commands/commands.integration.test.ts) cover the questions a terminal answers.
+#![cfg(unix)]
+
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+use serde_json::Value;
+
+const PW: &str = "correct horse battery staple";
+
+struct Home {
+    dir: tempfile::TempDir,
+    env: Vec<(String, String)>,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self::with(&[])
+    }
+
+    fn with(env: &[(&str, &str)]) -> Self {
+        let mut all = vec![(
+            "BRAMBLE_CLI_EXIT_AFTER_SECONDS".to_string(),
+            "1".to_string(),
+        )];
+        all.extend(env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        Home {
+            dir: tempfile::tempdir().unwrap(),
+            env: all,
+        }
+    }
+
+    fn data(&self) -> PathBuf {
+        self.dir.path().join("home")
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_bramble"));
+        c.args(args)
+            .arg("--json")
+            .current_dir(self.dir.path())
+            .env("BRAMBLE_CLI_HOME", self.data())
+            .env_remove("BRAMBLE_MASTER_PASSWORD")
+            .stdin(Stdio::null());
+        for (k, v) in &self.env {
+            c.env(k, v);
+        }
+        c
+    }
+
+    /// Runs a command and returns its exit code and its one JSON object.
+    fn run(&self, args: &[&str]) -> (i32, Value) {
+        let out = self.command(args).output().unwrap();
+        Self::parse(out)
+    }
+
+    fn run_with_stdin(&self, args: &[&str], stdin: &str) -> (i32, Value) {
+        let mut child = self
+            .command(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        Self::parse(child.wait_with_output().unwrap())
+    }
+
+    fn parse(out: std::process::Output) -> (i32, Value) {
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let value = serde_json::from_str(stdout.trim()).unwrap_or_else(|_| {
+            panic!(
+                "not one JSON object: {stdout:?}\nstderr: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )
+        });
+        (out.status.code().unwrap_or(-1), value)
+    }
+
+    /// Succeeds, or fails the test with the command's error.
+    fn ok(&self, args: &[&str]) -> Value {
+        let (code, v) = self.run(args);
+        assert!(code == 0 && v["success"] == true, "{args:?}: {v}");
+        v
+    }
+
+    /// Fails, with an error containing `needle`.
+    fn fails(&self, args: &[&str], needle: &str) {
+        let (code, v) = self.run(args);
+        assert_eq!(code, 1, "{args:?}: {v}");
+        assert_eq!(v["success"], false, "{args:?}: {v}");
+        let error = v["error"].as_str().unwrap_or_default();
+        assert!(
+            error.contains(needle),
+            "{args:?}: {error:?} lacks {needle:?}"
+        );
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.data().join("agent.log")).unwrap_or_default()
+    }
+}
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Lock on the way out, so this test's agent exits (after BRAMBLE_CLI_EXIT_AFTER_SECONDS).
+impl Drop for Home {
+    fn drop(&mut self) {
+        if self.data().join("agent.sock").exists() {
+            let _ = self.command(&["lock"]).output();
+        }
+    }
+}
+
+fn id_of(v: &Value) -> String {
+    v["vault"]["id"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn a_vault_is_made_used_and_changed_without_a_terminal() {
+    let h = Home::new();
+    let made = h.ok(&["init", "--name", "Personal", "--master-password", PW]);
+    assert_eq!(made["vault"]["name"], "Personal");
+    assert!(made["emergencyCode"].as_str().unwrap().len() >= 20);
+
+    h.ok(&[
+        "add",
+        "login",
+        "GitHub",
+        "-u",
+        "me@example.com",
+        "--url",
+        "https://github.com",
+        "-p",
+        "hunter2",
+    ]);
+    h.ok(&[
+        "new",
+        "login",
+        "Bank",
+        "--totp",
+        "JBSWY3DPEHPK3PXP",
+        "--generate",
+    ]);
+    let listed = h.ok(&["ls"]);
+    let names: Vec<_> = listed["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].clone())
+        .collect();
+    assert_eq!(names, ["Bank", "GitHub"]);
+
+    assert_eq!(h.ok(&["get", "git"])["value"], "hunter2");
+    assert_eq!(
+        h.ok(&["show", "GitHub", "-f", "username"])["value"],
+        "me@example.com"
+    );
+    h.ok(&[
+        "edit",
+        "GitHub",
+        "--set",
+        "password=s3cret",
+        "--set",
+        "Recovery=alt@example.com",
+    ]);
+    assert_eq!(h.ok(&["get", "GitHub"])["value"], "s3cret");
+    assert_eq!(
+        h.ok(&["get", "GitHub", "--full"])["entry"]["fields"]["Recovery"],
+        "alt@example.com"
+    );
+    assert!(h.ok(&["totp", "Bank"])["code"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .all(|c| c.is_ascii_digit()));
+    assert_eq!(
+        h.ok(&["find", "example.com"])["entries"][0]["name"],
+        "GitHub"
+    );
+
+    h.fails(&["rm", "GitHub"], "--yes");
+    h.ok(&["delete", "GitHub", "-y"]);
+    assert_eq!(h.ok(&["list"])["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(h.ok(&["lock"])["vault"]["name"], "Personal");
+}
+
+#[test]
+fn a_locked_vault_opens_with_the_password_from_a_flag_stdin_or_the_environment() {
+    let h = Home::new();
+    h.fails(&["init"], "--master-password");
+    h.ok(&["vault", "create", "--name", "V", "--master-password", PW]);
+    h.ok(&["lock"]);
+    h.fails(&["ls"], "--master-password");
+    h.fails(
+        &["ls", "--master-password", "wrong"],
+        "Incorrect master password",
+    );
+
+    let (code, v) = h.run_with_stdin(&["ls", "--master-password-stdin"], &format!("{PW}\n"));
+    assert_eq!((code, &v["success"]), (0, &Value::Bool(true)), "{v}");
+    h.ok(&["lock"]);
+
+    let mut with_env = h.command(&["ls"]);
+    with_env.env("BRAMBLE_MASTER_PASSWORD", PW);
+    let (code, v) = Home::parse(with_env.output().unwrap());
+    assert_eq!((code, &v["success"]), (0, &Value::Bool(true)), "{v}");
+    assert_eq!(h.ok(&["status"])["unlocked"]["name"], "V");
+}
+
+#[test]
+fn several_vaults_are_chosen_by_select_by_name_or_for_one_command() {
+    let h = Home::new();
+    h.ok(&["init", "--name", "Alpha", "--master-password", PW]);
+    h.ok(&["init", "--name", "Beta", "--master-password", PW]);
+    h.ok(&["add", "note", "in beta", "--master-password", PW]);
+    h.ok(&["lock"]);
+
+    h.ok(&["select", "alpha"]);
+    h.ok(&["unlock", "--master-password", PW]);
+    assert_eq!(h.ok(&["status"])["unlocked"]["name"], "Alpha");
+    assert_eq!(h.ok(&["ls"])["entries"].as_array().unwrap().len(), 0);
+    h.ok(&["unlock", "be", "--master-password", PW]);
+    assert_eq!(h.ok(&["ls"])["entries"][0]["name"], "in beta");
+    assert_eq!(
+        h.ok(&["ls", "--vault", "Alpha", "--master-password", PW])["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+
+    let vaults = h.ok(&["vault", "ls"]);
+    assert_eq!(vaults["vaults"].as_array().unwrap().len(), 2);
+    h.fails(&["vault", "rm", "Beta"], "--yes");
+    h.ok(&["vault", "remove", "Beta", "--yes"]);
+    assert_eq!(h.ok(&["vault", "list"])["vaults"][0]["name"], "Alpha");
+    h.fails(
+        &["unlock", "Beta", "--master-password", PW],
+        "No vault called",
+    );
+}
+
+#[test]
+fn a_vault_is_created_from_a_backup_file_named_relative_to_the_working_directory() {
+    let h = Home::new();
+    let made = h.ok(&["init", "--name", "Original", "--master-password", PW]);
+    h.ok(&["add", "note", "kept", "--notes", "from the backup"]);
+    let file = h
+        .data()
+        .join("vaults")
+        .join(format!("{}.vlt", id_of(&made)));
+    std::fs::copy(&file, h.dir.path().join("backup.vlt")).unwrap();
+
+    h.fails(
+        &[
+            "vault",
+            "create",
+            "--name",
+            "Restored",
+            "--backup-file",
+            "backup.vlt",
+            "--master-password",
+            "nope",
+        ],
+        "Incorrect master password",
+    );
+    h.fails(
+        &[
+            "vault",
+            "create",
+            "--backup-file",
+            "missing.vlt",
+            "--master-password",
+            PW,
+        ],
+        "missing.vlt",
+    );
+    let restored = h.ok(&[
+        "vault",
+        "create",
+        "--name",
+        "Restored",
+        "--backup-file=backup.vlt",
+        "--master-password",
+        PW,
+    ]);
+    assert_eq!(restored["vault"]["name"], "Restored");
+    assert_ne!(id_of(&restored), id_of(&made));
+    assert_eq!(h.ok(&["get", "kept"])["value"], "from the backup");
+}
+
+#[test]
+fn an_idle_vault_locks_and_a_locked_agent_exits() {
+    let h = Home::with(&[
+        ("BRAMBLE_CLI_IDLE_LOCK_SECONDS", "1"),
+        ("BRAMBLE_CLI_EXIT_AFTER_SECONDS", "2"),
+    ]);
+    h.ok(&["init", "--master-password", PW]);
+    wait_for("the idle lock", || {
+        h.log().contains("locked after the idle timeout")
+    });
+    assert!(h.ok(&["status"])["unlocked"].is_null());
+
+    let quick = Home::new();
+    quick.ok(&["init", "--master-password", PW]);
+    quick.ok(&["lock"]);
+    let socket = quick.data().join("agent.sock");
+    wait_for("the agent to exit", || !socket.exists());
+}
+
+#[test]
+fn a_second_agent_on_the_same_data_dir_steps_aside() {
+    let h = Home::new();
+    h.ok(&["init", "--master-password", PW]);
+    let started = Instant::now();
+    let status = h.command(&["agent"]).status().unwrap();
+    assert!(status.success() && started.elapsed() < Duration::from_secs(5));
+    assert!(
+        h.ok(&["status"])["unlocked"].is_object(),
+        "the first agent still holds the vault"
+    );
+}
+
+#[test]
+fn the_data_dir_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new();
+    h.ok(&["init", "--master-password", PW]);
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&h.data()), 0o700);
+    for name in ["agent.sock", "agent.lock", "agent.log", "meta.json"] {
+        assert_eq!(mode(&h.data().join(name)), 0o600, "{name}");
+    }
+}
+
+#[test]
+fn usage_errors_are_json_too() {
+    let h = Home::new();
+    let (code, v) = h.run(&["get"]);
+    assert_eq!(code, 2);
+    assert_eq!(v["success"], false);
+    assert!(v["error"].as_str().unwrap().contains("<ENTRY>"));
+    assert!(!h.data().exists(), "a usage error starts no agent");
+}

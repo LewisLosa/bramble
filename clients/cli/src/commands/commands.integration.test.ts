@@ -1,0 +1,257 @@
+// Every command, run through a real session: core's vault code with the real crypto (the WASM build,
+// the same Rust as the binary links natively), storage in memory, a scripted terminal. The binary's
+// own tests (src-rust/tests/agent.rs) cover the same commands end to end through the agent.
+
+import { existsSync, readFileSync } from "node:fs";
+import type { CryptoAdapter } from "@core/adapters/crypto";
+import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
+import type { VaultCrypto } from "@core/wasm";
+import { beforeAll, describe, expect, it } from "vitest";
+import { type Host, setHost } from "../host";
+import { VaultSession, WrongPasswordError } from "../session/session";
+import { memoryStorage } from "../testing/memory-storage";
+import { scriptedUi } from "../testing/scripted-ui";
+import { NeedsTerminal, type Ui } from "../ui";
+import type { Context } from "./context";
+import { runCommand } from "./index";
+
+const WASM_DIR = `${process.cwd()}/../extension/public/wasm`;
+let crypto: CryptoAdapter;
+
+beforeAll(async () => {
+	if (!existsSync(`${WASM_DIR}/vault_crypto.js`))
+		throw new Error(`no WASM at ${WASM_DIR} (gitignored artifact): run \`pnpm run wasm:build\``);
+	const mod = await import(`${WASM_DIR}/vault_crypto.js`);
+	await mod.default({ module_or_path: readFileSync(`${WASM_DIR}/vault_crypto_bg.wasm`) });
+	crypto = buildCryptoAdapter(async () => mod as unknown as VaultCrypto);
+});
+
+const PW = "correct horse battery staple";
+
+function setup(ui: Ui = scriptedUi(), extra: Partial<Context> = {}) {
+	const storage = memoryStorage();
+	const session = new VaultSession(storage, crypto);
+	const ctx = (more: Partial<Context> = {}): Context => ({
+		session,
+		storage,
+		ui,
+		...extra,
+		...more,
+	});
+	const run = async (command: string, args: unknown = {}, more: Partial<Context> = {}) =>
+		(await runCommand(command, args, ctx(more))).data;
+	return { storage, session, run, ctx };
+}
+
+describe("vaults", () => {
+	it("creates a vault without a terminal, with its emergency code, selected and unlocked", async () => {
+		const { run } = setup(scriptedUi(), { password: PW });
+		const made = await run("vault.create", { name: "Work" });
+		expect((made.vault as { name: string }).name).toBe("Work");
+		expect(made.emergencyCode).toMatch(/\S{8,}/);
+		expect(await run("status")).toMatchObject({
+			unlocked: { name: "Work" },
+			selected: { name: "Work" },
+		});
+		expect(await run("vault.list")).toMatchObject({
+			vaults: [{ name: "Work", selected: true, unlocked: true }],
+		});
+	});
+
+	it("asks for the password twice on a terminal, and names the flag without one", async () => {
+		const ui = scriptedUi([PW, PW]);
+		const { run } = setup(ui);
+		await run("vault.create", {});
+		expect(ui.asked).toEqual(["New master password:", "Type it again:"]);
+		await expect(setup().run("vault.create", {})).rejects.toThrow(/--master-password/);
+		await expect(setup(scriptedUi([PW, "other"])).run("vault.create", {})).rejects.toThrow(
+			/didn't match/,
+		);
+	});
+
+	it("locks, refuses a wrong password, and unlocks by name", async () => {
+		const { run } = setup(scriptedUi(), { password: PW });
+		await run("vault.create", { name: "Home" });
+		await run("lock");
+		expect(await run("status")).toMatchObject({ unlocked: null });
+		await expect(run("unlock", { vault: "home" }, { password: "wrong" })).rejects.toBeInstanceOf(
+			WrongPasswordError,
+		);
+		expect(await run("unlock", { vault: "ho" })).toMatchObject({ vault: { name: "Home" } });
+	});
+
+	it("needs a choice between two vaults, which select or --vault makes", async () => {
+		const { run } = setup(scriptedUi(), { password: PW });
+		await run("vault.create", { name: "Alpha" });
+		await run("vault.create", { name: "Beta" });
+		await run("lock");
+		await run("select", { vault: "alpha" });
+		await run("unlock");
+		expect(await run("status")).toMatchObject({ unlocked: { name: "Alpha" } });
+		await run("add", { type: "note", name: "only in beta" }, { vault: "Beta" });
+		expect(await run("status")).toMatchObject({
+			unlocked: { name: "Beta" },
+			selected: { name: "Beta" },
+		});
+	});
+
+	it("removes a vault from this device, after its name is typed or with --yes", async () => {
+		const ui = scriptedUi(["Wrong name"]);
+		const { run, storage } = setup(ui, { password: PW });
+		const { vault } = (await run("vault.create", { name: "Gone" })) as { vault: { id: string } };
+		await expect(run("vault.remove", { vault: "Gone" })).rejects.toThrow(/didn't match/);
+		await run("vault.remove", { vault: "Gone", yes: true });
+		expect(storage.vaults.has(vault.id)).toBe(false);
+		expect(await run("vault.list")).toEqual({ vaults: [] });
+		await expect(run("status")).resolves.toMatchObject({ unlocked: null, selected: null });
+	});
+
+	it("creates a vault from a backup file, with the password it was backed up with", async () => {
+		const first = setup(scriptedUi(), { password: PW });
+		const { vault } = (await first.run("vault.create", { name: "Original" })) as {
+			vault: { id: string };
+		};
+		await first.run("add", { type: "note", name: "kept", notes: "from the backup" });
+		const backup = first.storage.vaults.get(vault.id) as Uint8Array;
+
+		setHost({
+			invoke: async (command: string, argsJson: string) => {
+				const args = JSON.parse(argsJson) as { path: string; offset: number; length: number };
+				if (args.path !== "/backups/vault.bramble") throw new Error("not granted");
+				if (command === "fs_stat") return JSON.stringify({ size: backup.length });
+				if (command === "fs_read") return backup.subarray(args.offset, args.offset + args.length);
+				throw new Error(command);
+			},
+		} as unknown as Host);
+		try {
+			const second = setup(scriptedUi(), { password: "wrong" });
+			await expect(
+				second.run("vault.create", { name: "Restored", backupFile: "/backups/vault.bramble" }),
+			).rejects.toBeInstanceOf(WrongPasswordError);
+			const made = await second.run(
+				"vault.create",
+				{ name: "Restored", backupFile: "/backups/vault.bramble" },
+				{ password: PW },
+			);
+			expect(made).toMatchObject({ vault: { name: "Restored" }, attachmentsNotKept: 0 });
+			expect(await second.run("get", { entry: "kept" })).toMatchObject({
+				value: "from the backup",
+			});
+		} finally {
+			setHost(undefined);
+		}
+	});
+});
+
+describe("entries", () => {
+	async function withVault() {
+		const s = setup(scriptedUi(), { password: PW });
+		await s.run("vault.create", { name: "V" });
+		return s;
+	}
+
+	it("adds a login, then finds, reads and changes it by field", async () => {
+		const { run } = await withVault();
+		const added = (await run("add", {
+			type: "login",
+			name: "GitHub",
+			username: "me@example.com",
+			urls: ["https://github.com"],
+			generate: true,
+			tags: ["work"],
+		})) as { entry: { id: string; fields: Record<string, string> } };
+		const generated = added.entry.fields.password as string;
+		expect(generated.length).toBeGreaterThanOrEqual(16);
+
+		expect(await run("list")).toMatchObject({
+			entries: [{ name: "GitHub", type: "login", detail: "me@example.com  https://github.com" }],
+		});
+		expect(await run("search", { query: "example.com" })).toMatchObject({
+			entries: [{ name: "GitHub" }],
+		});
+		expect(await run("search", { query: "#work" })).toMatchObject({
+			entries: [{ name: "GitHub" }],
+		});
+		expect(await run("search", { query: "nothing like it" })).toEqual({ entries: [] });
+		expect(await run("get", { entry: "git" })).toMatchObject({
+			field: "password",
+			value: generated,
+		});
+		expect(await run("get", { entry: added.entry.id, field: "username" })).toMatchObject({
+			value: "me@example.com",
+		});
+
+		await run("edit", {
+			entry: "GitHub",
+			set: ["password=s3cret", "Recovery email=alt@example.com"],
+		});
+		expect(await run("get", { entry: "GitHub" })).toMatchObject({ value: "s3cret" });
+		expect(await run("get", { entry: "GitHub", field: "recovery email" })).toMatchObject({
+			value: "alt@example.com",
+		});
+		await expect(run("get", { entry: "GitHub", field: "nope" })).rejects.toThrow(/no field "nope"/);
+	});
+
+	it("gives a login's 2FA code, and says when there is none", async () => {
+		const { run } = await withVault();
+		await run("add", { type: "login", name: "Bank", password: "x", totp: "JBSWY3DPEHPK3PXP" });
+		await run("add", { type: "login", name: "Plain", password: "x" });
+		const code = await run("totp", { entry: "Bank" });
+		expect(code.code).toMatch(/^\d{6}$/);
+		expect(code.secondsLeft).toBeGreaterThan(0);
+		await expect(run("totp", { entry: "Plain" })).rejects.toThrow(/no 2FA code/);
+	});
+
+	it("refuses an ambiguous name and lists what matched", async () => {
+		const { run } = await withVault();
+		await run("add", { type: "note", name: "Server A" });
+		await run("add", { type: "note", name: "Server B" });
+		await expect(run("get", { entry: "serv" })).rejects.toThrow(/Server A \(.+\)\n {2}Server B/);
+	});
+
+	it("deletes only once confirmed, by a terminal or by --yes", async () => {
+		const ui = scriptedUi(["n"]);
+		const s = setup(ui, { password: PW });
+		await s.run("vault.create", { name: "V" });
+		await s.run("add", { type: "note", name: "Keep me" });
+		expect(await s.run("rm", { entry: "Keep me" })).toEqual({ deleted: false });
+		await expect(s.run("rm", { entry: "Keep me" }, { ui: scriptedUi() })).rejects.toBeInstanceOf(
+			NeedsTerminal,
+		);
+		expect(await s.run("rm", { entry: "Keep me", yes: true })).toMatchObject({ deleted: true });
+		expect(await s.run("list")).toEqual({ entries: [] });
+	});
+
+	it("opens a locked vault for any command, asking on a terminal up to three times", async () => {
+		const s = await withVault();
+		await s.run("add", { type: "note", name: "n" });
+		await s.run("lock");
+		const ui = scriptedUi(["no", "still no", PW]);
+		expect(await s.run("list", {}, { ui, password: undefined })).toMatchObject({
+			entries: [{ name: "n" }],
+		});
+		expect(ui.said).toEqual([
+			"Incorrect master password. Try again.",
+			"Incorrect master password. Try again.",
+		]);
+	});
+
+	it("rejects malformed arguments before doing anything", async () => {
+		const { run } = await withVault();
+		await expect(run("add", { type: "login" })).rejects.toThrow(/Bad arguments for add/);
+		await expect(run("nope")).rejects.toThrow(/Unknown command/);
+	});
+});
+
+describe("generate", () => {
+	it("makes passwords and passphrases within the generator's bounds, with no vault", async () => {
+		const { run } = setup();
+		expect((await run("generate", { length: 32, symbols: false })).password as string).toMatch(
+			/^[A-Za-z0-9]{32}$/,
+		);
+		expect(((await run("generate", { words: 4 })).password as string).split("-")).toHaveLength(4);
+		expect(
+			((await run("generate", { length: 3 })).password as string).length,
+		).toBeGreaterThanOrEqual(8);
+	});
+});

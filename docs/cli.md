@@ -3,8 +3,8 @@
 Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
 no GUI. Issues #114 and #390.
 
-Status: being built. Phase 1 (the runtime) is done; phases at the foot, each lands on main when its
-checks pass.
+Status: being built. Phase 1 (the runtime) is done, phase 2 (the local vault) mostly; phases at the
+foot, each lands on main when its checks pass.
 
 ## Why
 
@@ -122,9 +122,13 @@ through its old name, `storage::ops`.
   approval mid-way, and the client answers from the terminal. Without a terminal a question is an
   error that names the flag to pass instead (`--master-password`, `--yes`). `--json` prints the
   data instead of the text.
-- The socket: a Unix socket in an owner-only directory (`$XDG_RUNTIME_DIR/bramble-cli/` on Linux,
-  the data dir on macOS); a named pipe limited to the user on Windows. The agent checks the
-  caller's user id on every connection and records which program asked (peer pid and executable).
+- The socket: `agent.sock` in the data dir, which is owner-only (0700, every file in it 0600); a
+  named pipe limited to the user on Windows (phase 4: until then the CLI runs on macOS and Linux).
+  The agent checks the caller's user id on every connection and logs which program asked (its
+  executable and pid) to `agent.log`, by command name only, never the arguments.
+- The idle lock defaults to 15 minutes and a locked agent exits after 10 seconds;
+  `BRAMBLE_CLI_IDLE_LOCK_SECONDS` and `BRAMBLE_CLI_EXIT_AFTER_SECONDS` change them (scripts, tests).
+  `config` will set the idle lock too.
 - Hardening in the agent: no core dumps; not dumpable on Linux (so other programs of the same user
   can't read its memory); no debugger attach on macOS; the vault key is wiped on lock.
 - What this does not stop: a program running as you can still ask the unlocked agent for a
@@ -140,6 +144,7 @@ Every question has a flag, so scripts and servers never need a terminal:
   history, so the same value is also taken from standard input (`--master-password-stdin`) or the
   `BRAMBLE_MASTER_PASSWORD` environment variable, which only the same user can read.
 - `--yes` for confirmations (`rm`, `vault remove`).
+- `--json` for output a script can read (Output, below).
 - `--name` for the vault name on `init`, `--device-name` for how this device appears to the others.
 - Inviting a device has no flag to skip the symbol comparison (Pairing, below).
 
@@ -181,18 +186,39 @@ bramble pair 4821-0937-5562-1847 [@ relay.example.org] [--master-password P] [--
 ## Vaults
 
 ```
-bramble init [--name N] [--master-password P]   create a vault on this device
-bramble vault list
-bramble vault use <name>                         the vault other commands use
-bramble vault remove <name> [--yes]              remove it from this device only
+bramble vault create [--name N] [--master-password P] [--backup-file F]   also: bramble init
+bramble vault list                                                     also: vault ls
+bramble vault remove <vault> [--yes]                                   also: vault rm
+bramble select <vault>                                 the vault later commands use
+bramble unlock [vault] [--master-password P]           the selected vault when none is named
 ```
 
-- `init` creates the vault as the apps do: a password slot and an emergency-code slot, registered
-  in `vault.registry`. It prints the emergency code once (and in `--json`), to write down.
+- `vault create` makes a vault as the apps do: a password slot and an emergency-code slot,
+  registered in `vault.registry`. It prints the emergency code once (and in `--json`), to write
+  down. The new vault is selected and left unlocked.
+- `--backup-file` creates it from a backup instead, as the apps' Restore screen does
+  (`backup/restore.ts`: `readPickedBackup`, `checkBackupPassword`, `commitRestore`): a plain vault
+  file or an archive, opened with the master password it had when it was backed up. Attachments in
+  an archive are counted but not kept in v1 (the CLI has no attachment store); the vault still
+  lists them.
+- The agent reads only the file named on that command: the client sends the absolute path, the
+  agent grants it for that one request, as the desktop's path grants do. JavaScript gets no other
+  file access.
 - `vault remove` matches the apps' removal from the unlock screen: no master password, since
   nothing is open, but the vault's name typed to confirm (or `--yes`). It removes the vault from
   this device only; other devices keep it. An open vault is locked first.
-- `--vault <name>` picks a vault for one command.
+- `<vault>` is an id, a name (any case) or the start of a unique name. `--vault <vault>` picks one
+  for a single command without changing the selection.
+
+## Output
+
+- `--json` works on every command, actions included, and prints one object: `{"success": true}`
+  plus what the command produced (`bramble init --json` gives the vault and its emergency code).
+  A failure is `{"success": false, "error": "..."}` on standard output, with a non-zero exit code,
+  so a script reads one stream either way.
+- Without `--json`, text for people; errors on standard error.
+- Short forms for the common commands: `ls` (list), `find` (search), `show` (get), `rm` (remove,
+  also `delete`), `new` (add), `gen` (generate), `vault ls`, `vault rm`.
 
 ## Data
 
@@ -219,17 +245,17 @@ bramble vault remove <name> [--yes]              remove it from this device only
 ## Commands (v1)
 
 ```
-bramble init | vault ...          see Vaults
-bramble pair <code> | --invite    see Pairing
-bramble unlock | lock | status
-bramble list [--type T] [--json]
-bramble search <query> [--json]
-bramble get <entry> [--field F] [--json]
+bramble vault ... | init | select  see Vaults
+bramble pair <code> | --invite     see Pairing
+bramble unlock [vault] | lock | status
+bramble list [--type T]            also: ls
+bramble search <query>             also: find
+bramble get <entry> [--field F]    also: show
 bramble totp <entry>
-bramble add <type> <name> [--username U] [--url U] [--generate]
-bramble edit <entry> [--field F=value ...]
-bramble rm <entry>
-bramble generate [--length N] [--words N] [--no-symbols]
+bramble add <type> <name> [--username U] [--url U] [--password P | --generate]   also: new
+bramble edit <entry> [--set F=value ...]
+bramble rm <entry> [--yes]         also: remove, delete
+bramble generate [--length N] [--words N] [--no-symbols]   also: gen
 bramble import <format> <file>
 bramble export <file> [--format F]
 bramble sync [--now] | devices
@@ -297,10 +323,12 @@ in the lockfile through vitest.
    primitives, the web layer, `invoke` with storage and crypto, the bundle build, `bramble
    selftest`, and the conformance run: core's 204 sync and merge tests and the web layer's 39 pass
    inside the binary's engine, in CI.
-2. **Local vault.** `openEntries` into core; the headless session; the agent (socket, protocol
-   with questions, peer checks, idle lock, hardening); `init`, `vault list|use|remove`, `unlock`,
-   `lock`, `status`, `list`, `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, `import`,
-   `export`, `config`, `completions`; the non-interactive flags.
+2. **Local vault.** Done: `openEntries`, `readDecodedBlob`, `eraseVaultData` and
+   `makeVaultScopedStorage` into core; the headless session; the agent (socket, protocol with
+   questions, path grants, peer checks, idle lock, exit when locked, hardening); `vault
+   create|list|remove` (with `--backup-file`), `init`, `select`, `unlock`, `lock`, `status`, `list`,
+   `search`, `get`, `totp`, `add`, `edit`, `rm`, `generate`, with `--json` and the
+   non-interactive flags. Left: `import`, `export`, `config`, `completions`.
 3. **Sync.** The shared sync host and enrollment factory in core; WebSocket and fetch; `pair` with
    the short code and the full code, `pair --invite` with the symbol prompt, `sync`, `devices`, the
    mailbox; `cli` as a flags target if core's sync asks for one; two-agent and CLI-to-core sync

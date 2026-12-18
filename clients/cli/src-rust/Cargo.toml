@@ -19,10 +19,12 @@ vault-store = { path = "../../../packages/vault-store" }
 # QuickJS-NG, which runs the TypeScript half (core included). `futures` turns Rust futures into
 # promises and back; `array-buffer` passes bytes as Uint8Array instead of JSON.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "futures", "array-buffer"] }
-tokio = { version = "1", features = ["rt", "time", "macros", "sync"] }
+tokio = { version = "1", features = ["rt", "time", "macros", "sync", "net", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+# The master password, typed without echo.
+rpassword = "7"
 # The web layer's crypto.subtle, URL and TextDecoder, from the crates core-rust already uses.
 sha2 = "0.10"
 hmac = "0.12"
@@ -31,6 +33,10 @@ aes-gcm = "0.10"
 getrandom = "0.2"
 url = "2.5"
 zeroize = { version = "1.8", features = ["serde"] }
+
+[target.'cfg(unix)'.dependencies]
+# The agent's hardening (no core dumps, not dumpable, no debugger), its caller check, setsid.
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

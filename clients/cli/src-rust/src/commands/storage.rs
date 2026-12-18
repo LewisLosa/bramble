@@ -87,9 +87,7 @@ mod tests {
 
     fn host() -> (tempfile::TempDir, Host) {
         let dir = tempfile::tempdir().unwrap();
-        let host = Host {
-            data_dir: dir.path().to_path_buf(),
-        };
+        let host = Host::new(dir.path().to_path_buf());
         (dir, host)
     }
 

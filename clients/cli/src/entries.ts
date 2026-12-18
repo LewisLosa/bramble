@@ -1,0 +1,255 @@
+// Entries as the command line sees them: found by name, read and written by field, searched with
+// the apps' own query rules (app/screens/VaultHome/vault-search).
+
+import {
+	DEFAULT_SEARCH,
+	filterAndSortEntries,
+	type SearchableEntry,
+	type TypeFilter,
+} from "@core/app/screens/VaultHome/vault-search";
+import type { CustomField, Entry, EntryData } from "@core/hooks/useVault";
+import { parseTotp, totpAt } from "@core/util/totp";
+import { tagKey } from "@core/vault/tags";
+
+/**
+ * An entry by id, by name (ignoring case), or by the start of a unique name. Ambiguity is an
+ * error listing what matched, with ids, so a script never acts on a guess.
+ */
+export function findEntry(entries: Entry[], query: string): Entry {
+	const byId = entries.find((e) => e.id === query);
+	if (byId) return byId;
+	const q = query.trim().toLowerCase();
+	const exact = entries.filter((e) => e.name.toLowerCase() === q);
+	const matches =
+		exact.length > 0 ? exact : entries.filter((e) => e.name.toLowerCase().startsWith(q));
+	if (matches.length === 1) return matches[0] as Entry;
+	if (matches.length === 0) throw new Error(`No entry called "${query}".`);
+	const list = matches.map((e) => `  ${e.name} (${e.id})`).join("\n");
+	throw new Error(`More than one entry matches "${query}"; name it by id:\n${list}`);
+}
+
+/** The fields each type shows, by the name `--field` and `--set` use, in display order. */
+const FIELDS: Record<string, readonly string[]> = {
+	login: ["username", "password", "url", "totp"],
+	card: ["cardholder", "number", "expiry", "cvv", "brand"],
+	note: [],
+	identity: ["email", "phone", "company", "birthday"],
+	"ssh-key": ["public-key", "private-key", "passphrase", "hosts"],
+};
+
+/** Fields shown masked in text output unless asked for by name. */
+export const SECRET_FIELDS = new Set([
+	"password",
+	"cvv",
+	"private-key",
+	"passphrase",
+	"totp-secret",
+]);
+
+function customKey(entry: Entry, key: string): CustomField | undefined {
+	const k = key.toLowerCase();
+	return entry.customFields?.find((f) => f.key.toLowerCase() === k);
+}
+
+/** A field's value as text, or undefined when the entry has no such field. `totp` is the code now. */
+export function fieldValue(entry: Entry, field: string, now = Date.now()): string | undefined {
+	const f = field.toLowerCase();
+	if (f === "name") return entry.name;
+	if (f === "id") return entry.id;
+	if (f === "notes") return entry.notes ?? "";
+	if (f === "tags") return (entry.tags ?? []).join(", ");
+	switch (entry.type) {
+		case "login":
+			if (f === "username") return entry.username;
+			if (f === "password") return entry.password;
+			if (f === "url") return entry.urls[0] ?? "";
+			if (f === "urls") return entry.urls.join("\n");
+			if (f === "totp") return totpCode(entry, now)?.code ?? "";
+			if (f === "totp-secret") return entry.totp ?? "";
+			break;
+		case "card":
+			if (f === "cardholder") return entry.cardholderName;
+			if (f === "number") return entry.number;
+			if (f === "expiry")
+				return entry.expMonth || entry.expYear ? `${entry.expMonth}/${entry.expYear}` : "";
+			if (f === "cvv") return entry.cvv;
+			if (f === "brand") return entry.brand ?? "";
+			break;
+		case "identity":
+			if (f === "email") return entry.email ?? "";
+			if (f === "phone") return entry.phone ?? "";
+			if (f === "company") return entry.company ?? "";
+			if (f === "birthday") return entry.birthday ?? "";
+			break;
+		case "ssh-key":
+			if (f === "public-key") return entry.publicKey;
+			if (f === "private-key") return entry.privateKey;
+			if (f === "passphrase") return entry.passphrase ?? "";
+			if (f === "hosts") return (entry.hosts ?? []).join("\n");
+			break;
+	}
+	return customKey(entry, field)?.value;
+}
+
+/** What `get` prints with no field named: the value people reach for most, per type. */
+export function primaryField(entry: Entry): string {
+	switch (entry.type) {
+		case "login":
+			return "password";
+		case "card":
+			return "number";
+		case "ssh-key":
+			return "private-key";
+		default:
+			return "notes";
+	}
+}
+
+export function totpCode(
+	entry: Entry,
+	now = Date.now(),
+): { code: string; secondsLeft: number } | null {
+	if (entry.type !== "login" || !entry.totp) return null;
+	const parsed = parseTotp(entry.totp);
+	if (!parsed) return null;
+	const { code, secondsRemaining } = totpAt(parsed.totp, now);
+	return { code, secondsLeft: secondsRemaining };
+}
+
+/** Every field with a value, in display order: what `get --full` and `--json` show. */
+export function entryFields(entry: Entry): { field: string; value: string }[] {
+	const out: { field: string; value: string }[] = [];
+	for (const field of FIELDS[entry.type] ?? []) {
+		const value =
+			field === "totp"
+				? entry.type === "login"
+					? (entry.totp ?? "")
+					: ""
+				: fieldValue(entry, field);
+		if (value) out.push({ field: field === "totp" ? "totp-secret" : field, value });
+	}
+	for (const f of entry.customFields ?? []) out.push({ field: f.key, value: f.value });
+	if (entry.notes) out.push({ field: "notes", value: entry.notes });
+	if (entry.tags?.length) out.push({ field: "tags", value: entry.tags.join(", ") });
+	return out;
+}
+
+/** The entry for `--json`: its fields by name, and none of what the vault keeps for itself. */
+export function entryJson(entry: Entry): Record<string, unknown> {
+	const fields: Record<string, string> = {};
+	for (const { field, value } of entryFields(entry)) fields[field] = value;
+	return {
+		id: entry.id,
+		type: entry.type,
+		name: entry.name,
+		...(entry.type === "login" && { urls: entry.urls }),
+		fields,
+		...(entry.createdAt !== undefined && { createdAt: entry.createdAt }),
+		...(entry.updatedAt !== undefined && { updatedAt: entry.updatedAt }),
+	};
+}
+
+/** One line for a list. */
+export function entrySummary(entry: Entry): {
+	id: string;
+	type: string;
+	name: string;
+	detail: string;
+} {
+	const detail =
+		entry.type === "login"
+			? [entry.username, entry.urls[0]].filter(Boolean).join("  ")
+			: entry.type === "card"
+				? `•••• ${entry.number.slice(-4)}`
+				: "";
+	return { id: entry.id, type: entry.type, name: entry.name, detail };
+}
+
+/**
+ * `--set field=value` on a copy of the entry. Known fields of its type by name; any other name sets
+ * a custom field of that name. `url` replaces the first address, `urls` all of them (one per comma).
+ */
+export function withField(entry: Entry, field: string, value: string): EntryData {
+	const { id: _id, ...data } = entry;
+	const f = field.toLowerCase();
+	if (f === "name") return { ...data, name: value };
+	if (f === "notes") return { ...data, notes: value };
+	if (f === "tags") return { ...data, tags: splitList(value) };
+	switch (data.type) {
+		case "login":
+			if (f === "username") return { ...data, username: value };
+			if (f === "password") return { ...data, password: value };
+			if (f === "url") return { ...data, urls: [value, ...data.urls.slice(1)].filter(Boolean) };
+			if (f === "urls") return { ...data, urls: splitList(value) };
+			if (f === "totp" || f === "totp-secret") return { ...data, totp: value };
+			break;
+		case "card":
+			if (f === "cardholder") return { ...data, cardholderName: value };
+			if (f === "number") return { ...data, number: value };
+			if (f === "cvv") return { ...data, cvv: value };
+			if (f === "brand") return { ...data, brand: value };
+			if (f === "expiry") {
+				const [m = "", y = ""] = value.split("/");
+				return { ...data, expMonth: m.trim(), expYear: y.trim() };
+			}
+			break;
+		case "identity":
+			if (f === "email" || f === "phone" || f === "company" || f === "birthday") {
+				return { ...data, [f]: value };
+			}
+			break;
+		case "ssh-key":
+			if (f === "public-key") return { ...data, publicKey: value };
+			if (f === "private-key") return { ...data, privateKey: value };
+			if (f === "passphrase") return { ...data, passphrase: value };
+			if (f === "hosts") return { ...data, hosts: splitList(value) };
+			break;
+	}
+	const fields = [...(data.customFields ?? [])];
+	const at = fields.findIndex((c) => c.key.toLowerCase() === f);
+	if (at === -1) fields.push({ key: field, value });
+	else fields[at] = { ...(fields[at] as CustomField), value };
+	return { ...data, customFields: fields };
+}
+
+function splitList(value: string): string[] {
+	return value
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean);
+}
+
+interface Searchable extends SearchableEntry {
+	entry: Entry;
+}
+
+function searchable(entry: Entry): Searchable {
+	const lower = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" ").toLowerCase();
+	const name = entry.name.toLowerCase();
+	const detail = lower([
+		...(entry.type === "login" ? [entry.username, ...entry.urls] : []),
+		...(entry.type === "identity" ? [entry.email, entry.phone, entry.company] : []),
+		...(entry.type === "card" ? [entry.cardholderName, entry.brand] : []),
+		...(entry.customFields ?? []).filter((f) => !f.hidden).map((f) => `${f.key} ${f.value}`),
+	]);
+	const notes = (entry.notes ?? "").toLowerCase();
+	return {
+		entry,
+		id: entry.id,
+		name: entry.name,
+		type: entry.type,
+		searchText: [name, detail, notes].join(" "),
+		searchTiers: [name, detail, notes],
+		createdAt: entry.createdAt,
+		updatedAt: entry.updatedAt,
+		lastUsedAt: entry.lastUsedAt,
+		archived: entry.archivedAt !== undefined,
+		tagKeys: entry.tags?.map(tagKey),
+	};
+}
+
+/** Live entries matching `query` (the apps' syntax, `#tag` included) and `type`, best first. */
+export function searchEntries(entries: Entry[], query: string, type: TypeFilter = "all"): Entry[] {
+	const items = entries.map(searchable);
+	return filterAndSortEntries(items, { ...DEFAULT_SEARCH, q: query, type }).map((i) => i.entry);
+}

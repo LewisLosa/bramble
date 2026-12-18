@@ -1,0 +1,164 @@
+//! `bramble` as people run it: sends one request to the agent (starting it if it isn't running),
+//! answers its questions on the terminal, and prints the result. Never touches the data dir.
+
+pub mod prompt;
+
+use std::{path::Path, process::ExitCode, time::Duration};
+
+use serde_json::{Map, Value};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+};
+
+use crate::{
+    paths,
+    protocol::{Request, ToAgent, ToClient},
+};
+
+/// How long a freshly started agent gets to open its socket.
+const START_WAIT: Duration = Duration::from_secs(10);
+
+enum Outcome {
+    Done { data: Value, text: String },
+    Failed(String),
+}
+
+pub fn run(request: Request, json: bool) -> ExitCode {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let outcome = runtime
+        .block_on(exchange(&request))
+        .unwrap_or_else(Outcome::Failed);
+    print(outcome, json)
+}
+
+/// `{"success": true, ...data}` or `{"success": false, "error": ...}`, always on standard output with
+/// `--json`, so a script reads one stream either way. See docs/cli.md, "Output".
+fn print(outcome: Outcome, json: bool) -> ExitCode {
+    match outcome {
+        Outcome::Done { data, text } => {
+            if json {
+                let mut out = Map::new();
+                out.insert("success".into(), Value::Bool(true));
+                if let Value::Object(fields) = data {
+                    out.extend(fields);
+                }
+                println!("{}", Value::Object(out));
+            } else if !text.is_empty() {
+                println!("{text}");
+            }
+            ExitCode::SUCCESS
+        }
+        Outcome::Failed(error) => {
+            if json {
+                let mut out = Map::new();
+                out.insert("success".into(), Value::Bool(false));
+                out.insert("error".into(), Value::String(error));
+                println!("{}", Value::Object(out));
+            } else {
+                eprintln!("bramble: {error}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn exchange(request: &Request) -> Result<Outcome, String> {
+    let socket = paths::socket_path(&paths::data_dir()?);
+    // Once more if the agent went away before taking the request (it was exiting as we connected).
+    for attempt in 0..2 {
+        let stream = connect_or_start(&socket).await?;
+        match converse(stream, request).await? {
+            Some(outcome) => return Ok(outcome),
+            None if attempt == 0 => continue,
+            None => break,
+        }
+    }
+    Err("the agent didn't take the request; see agent.log in the data dir".into())
+}
+
+/// None when the agent closed the connection before accepting the request, which is safe to retry.
+async fn converse(stream: UnixStream, request: &Request) -> Result<Option<Outcome>, String> {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read).lines();
+    let send = |message: &ToAgent| {
+        let mut line = serde_json::to_string(message).expect("message");
+        line.push('\n');
+        line
+    };
+    if write
+        .write_all(send(&ToAgent::Request(request.clone())).as_bytes())
+        .await
+        .is_err()
+    {
+        return Ok(None);
+    }
+    let mut accepted = false;
+    loop {
+        let line = match lines.next_line().await {
+            Ok(Some(line)) => line,
+            _ if !accepted => return Ok(None),
+            _ => return Err("the agent stopped mid-command; see agent.log in the data dir".into()),
+        };
+        match serde_json::from_str::<ToClient>(&line)
+            .map_err(|e| format!("bad message from the agent: {e}"))?
+        {
+            ToClient::Accepted => accepted = true,
+            ToClient::Say { line } => eprintln!("{line}"),
+            ToClient::Ask { kind, prompt } => {
+                // Blocking is fine: there is nothing else for the client to do while someone types.
+                let answer = prompt::ask(&kind, &prompt)?;
+                write
+                    .write_all(send(&ToAgent::Answer { answer }).as_bytes())
+                    .await
+                    .map_err(|e| format!("the agent went away: {e}"))?;
+            }
+            ToClient::Done { data, text } => return Ok(Some(Outcome::Done { data, text })),
+            ToClient::Error { message } => return Ok(Some(Outcome::Failed(message))),
+        }
+    }
+}
+
+async fn connect_or_start(socket: &Path) -> Result<UnixStream, String> {
+    if let Ok(stream) = UnixStream::connect(socket).await {
+        return Ok(stream);
+    }
+    start_agent()?;
+    let deadline = tokio::time::Instant::now() + START_WAIT;
+    loop {
+        if let Ok(stream) = UnixStream::connect(socket).await {
+            return Ok(stream);
+        }
+        if tokio::time::Instant::now() > deadline {
+            return Err("the agent didn't start; see agent.log in the data dir".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// `bramble agent`, detached: its own session, so closing this terminal doesn't end it.
+fn start_agent() -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let exe = std::env::current_exe().map_err(|e| format!("finding this program: {e}"))?;
+    let mut command = Command::new(exe);
+    command
+        .arg("agent")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe and touches nothing of the parent's.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    command
+        .spawn()
+        .map_err(|e| format!("starting the agent: {e}"))?;
+    Ok(())
+}
