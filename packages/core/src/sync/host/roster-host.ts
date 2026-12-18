@@ -303,20 +303,31 @@ export function createRosterHost(deps: RosterHostDeps) {
 		} satisfies RosterSessionOptions;
 
 		await deps.beforeStart?.(vaultId);
+		// Each session starts on its own: one that fails doesn't cost the others (the desktop's
+		// link works with no relay at all), and one that started is kept, so a stop reaches it.
+		const failed = (e: unknown) => report(`sync error: ${(e as Error).message}`);
 		const relaySession = await startRosterSync({ ...common, skipPeer: deps.skipPeer }).catch(
 			async (e) => {
 				await noteSyncStart(storage, vaultId, relay, false);
-				throw e;
+				failed(e);
+				return null;
 			},
 		);
-		await noteSyncStart(storage, vaultId, relay, true);
-		const started = [relaySession, ...((await deps.moreSessions?.(common, vaultId)) ?? [])];
+		if (relaySession) await noteSyncStart(storage, vaultId, relay, true);
+		const more = await Promise.resolve(deps.moreSessions?.(common, vaultId) ?? []).catch(
+			(e): MeshSession[] => {
+				failed(e);
+				return [];
+			},
+		);
+		const started = relaySession ? [relaySession, ...more] : more;
 		// Torn down while the sessions started (a lock, a vault switch): they belong to a vault
 		// since left. Kept, they would drop every merge, and stand in for the next start.
 		if (gen !== sessionGen) {
 			for (const session of started) session.stop();
 			return;
 		}
+		if (started.length === 0) return;
 		rosterSessions = started;
 		const { files } = deps;
 		if (!files) return;
@@ -326,6 +337,8 @@ export function createRosterHost(deps: RosterHostDeps) {
 				...common,
 				blobs: files.forVault(vaultId).blobs,
 				wanted: async () => wantedFromPayload(await blobStore.readEntriesPayload()),
+				// No relay: files go over the host's own pipes only.
+				relay: relaySession ? undefined : false,
 				localSources: deps.blobSources,
 				skipPeer: deps.skipPeer,
 				onReceived: blobArrived,

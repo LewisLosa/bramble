@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
 	locked: true,
 	/** Thrown by the next session start, as one refusing its relay address does. */
 	startFails: null as Error | null,
+	/** Thrown by the next link session's start, as the shell not answering does. */
+	linkStartFails: null as Error | null,
 	/** Holds every session start until it settles: a relay slow to answer. */
 	startGate: null as Promise<void> | null,
 	/** Session starts entered, settled or not. */
@@ -96,6 +98,11 @@ vi.mock("@core/sync/transport/roster-sync", async (importOriginal) => ({
 		const fails = h.startFails;
 		h.startFails = null;
 		if (fails) throw fails;
+		const linkFails = opts.peerSource ? h.linkStartFails : null;
+		if (linkFails) {
+			h.linkStartFails = null;
+			throw linkFails;
+		}
 		h.startsBegun++;
 		if (h.startGate) await h.startGate;
 		h.starts.push(opts);
@@ -244,6 +251,7 @@ beforeEach(() => {
 	h.endFails = false;
 	h.locked = true;
 	h.startFails = null;
+	h.linkStartFails = null;
 	h.startGate = null;
 	h.startsBegun = 0;
 	h.slotMark = null;
@@ -482,12 +490,50 @@ describe("the relay", () => {
 		const mod = await loadRoster();
 		await mod.maybeStartRosterSync();
 		expect(h.meta.get(`sync.stopped:${VAULT_A}`)).toBe("relay");
-		expect(h.starts).toHaveLength(0);
+		// The browser link doesn't need the relay, and runs without it.
+		expect(h.starts).toHaveLength(1);
 
 		h.meta.set("sync.relay", "wss://relay.example.com");
 		await mod.restartRosterSync();
 		expect(h.meta.has(`sync.stopped:${VAULT_A}`)).toBe(false);
-		expect(h.starts).toHaveLength(2);
+		expect(h.starts).toHaveLength(3);
+	});
+
+	it("keeps the relay session when the link session fails to start", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		enrol(VAULT_A);
+		h.linkStartFails = new Error("the app didn't answer");
+		h.locked = false;
+		const mod = await loadRoster();
+		const lines: string[] = [];
+		(await import("./bus")).onSyncStatus((line) => lines.push(line));
+		await mod.maybeStartRosterSync();
+
+		expect(h.starts).toHaveLength(1);
+		expect(h.starts[0]?.peerSource).toBeUndefined();
+		expect(h.blobStarts).toHaveLength(1);
+		expect(lines).toContain("sync error: the app didn't answer");
+		// Stored, so a lock stops it rather than leaving it running unowned.
+		mod.stopRosterSync();
+		expect(h.sessionStops).toBe(1);
+	});
+
+	it("starts the link session, and files over the link, when the relay's start fails", async () => {
+		h.meta.set(VAULT_REGISTRY_KEY, registry(VAULT_A));
+		h.meta.set("active-vault", VAULT_A);
+		enrol(VAULT_A);
+		h.startFails = new Error("the relay URL isn't valid: check it under Advanced");
+		h.locked = false;
+		const mod = await loadRoster();
+		await mod.maybeStartRosterSync();
+
+		expect(h.starts).toHaveLength(1);
+		expect(h.starts[0]?.peerSource).toBeDefined();
+		expect(h.blobStarts).toHaveLength(1);
+		expect(h.blobStarts[0]?.relay).toBe(false);
+		mod.stopRosterSync();
+		expect(h.sessionStops).toBe(1);
 	});
 });
 
