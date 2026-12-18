@@ -1,59 +1,21 @@
+// Mobile sync: core's sync host (docs/sync-host.md), wired to the app's adapters. On mobile the one
+// webview has a DOM, so the transport runs in-process: WebRTC data channels and the WebSocket relay
+// are standard Web APIs in WKWebView. What is the app's own: where its sync crypto comes from, the
+// Keychain/Keystore for its keys (with an older version's plaintext copy moved in), and what a
+// reset clears that older versions left.
+
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
+import { DEVICE_ID_KEY } from "@core/index";
+import { createSyncBus } from "@core/sync/host/bus";
 import {
-	applyRemotePayload,
-	createEntriesBlobStore,
-	createVaultSyncPort,
-	DEVICE_ID_KEY,
-	decodeEntriesPayload,
-	decodeRoster,
-	decodeVaultBlob,
-	type EnrollApproval,
-	type EntriesPayload,
-	encodeEntriesPayload,
-	encodeRoster,
-	ensureDeviceId,
-	type HybridClock,
-	hasSignedEntry,
-	makeClock,
-	type RosterEntry,
-	type RosterPayload,
-	type StorageAdapter,
-	SYNC_LAST_SYNCED_KEY,
-	type SyncEvent,
-	type WireRecoverySlot,
-} from "@core/index";
-import type { AdmissionRecord } from "@core/sync/admission";
-import {
-	admissionStore,
-	liveWaiting,
-	WaitingListSchema,
-	waitingSigKeys,
-} from "@core/sync/admission-store";
-import type { VaultSyncPort } from "@core/sync/apply-remote";
-import { blobArrived } from "@core/sync/blob-arrivals";
-import { answerBlobStatus } from "@core/sync/blob-status";
-import { mergeRosterIntoGroup, withSyncGroupLock } from "@core/sync/group-lock";
-import { mayEnroll, mergeRosters } from "@core/sync/roster";
-import type { ShortCode } from "@core/sync/short-code";
-import { noteSyncStart, syncKeyFor, vaultSyncGroups } from "@core/sync/sync-keys";
-import {
-	type BlobSyncSession,
-	startBlobSync,
-	wantedFromPayload,
-} from "@core/sync/transport/blob-sync";
-import { startEnroll } from "@core/sync/transport/enroll-host";
-import {
-	type InviteAdmission,
-	inviterJudge,
-	joinerRoster,
-} from "@core/sync/transport/enroll-judge";
-import type { MeshSession } from "@core/sync/transport/peer-session";
-import { relayOrDefault } from "@core/sync/transport/relay-url";
-import { judgeRosterEnvelope, startRosterSync } from "@core/sync/transport/roster-sync";
-import { claimShortCode as claimOverRelay } from "@core/sync/transport/short-code-courier";
-import { checkSlotMark } from "@core/vault/slot-mark";
-import { parseRegistry, VAULT_REGISTRY_KEY } from "@core/vault/vault-registry";
+	createDeviceKeys,
+	DEVICE_KEYPAIR_KEY,
+	type DeviceKeypair,
+	type SecureStore,
+} from "@core/sync/host/device-keys";
+import { createEnrollmentHost } from "@core/sync/host/enrollment-host";
+import { createRosterHost, GROUP_KEY } from "@core/sync/host/roster-host";
 import { mobileCrypto } from "../adapters/crypto";
 import { mobileFiles } from "../adapters/files";
 import { mobileSlotMarks } from "../adapters/slot-marks";
@@ -63,51 +25,7 @@ import { nativeSyncCrypto, type SyncCrypto } from "../native-crypto";
 import { secureStorage } from "../secure-storage";
 import { loadWasm } from "../wasm-loader";
 
-const GROUP_KEY = "sync.group";
-const RELAY_KEY = "sync.relay";
-const ICE_KEY = "sync.iceUrl";
-/** Which vault the app is currently in, persisted by the shell's setActiveVault (single-active). */
-export const ACTIVE_VAULT_KEY = "active-vault";
-
-// The vault sync targets: the active (unlocked) vault the app recorded, else the only vault.
-// Its group + roster + device id live at namespaced `<key>:<id>` (the app's enrollment writes them
-// via syncKey()); `sync.relay` / `sync.iceUrl` stay device-global and are NOT namespaced.
-//
-// With several vaults registered and no recorded active id there is no safe answer, so we return
-// undefined rather than guessing `vaults[0]`: guessing pointed sync at a vault the user was not in,
-// which is how a merge sealed under one vault's VEK landed in another vault's file (issue #27).
-// The single-vault fallback stays for installs that predate setActiveVault being written.
-export async function activeVaultId(): Promise<string | undefined> {
-	const active = await mobileStorage.getMeta<string>(ACTIVE_VAULT_KEY);
-	if (active) return active;
-	const reg = parseRegistry(await mobileStorage.getMeta(VAULT_REGISTRY_KEY));
-	return reg.vaults.length === 1 ? reg.vaults[0]?.id : undefined;
-}
-
-interface GroupConfig {
-	groupKey: string;
-	roster: RosterPayload;
-}
-
-/** The vault's sync group, if it is in one. */
-export function storedGroup(vaultId: string): Promise<GroupConfig | undefined> {
-	return mobileStorage.getMeta<GroupConfig>(syncKeyFor(GROUP_KEY, vaultId));
-}
-
-// Mobile sync session manager. The extension runs this in an offscreen document
-// driven over chrome.runtime; on mobile the single webview has a DOM, so the same
-// transport modules (now in @core/sync/transport) run in-process. WebRTC data
-// channels + the WebSocket relay are standard Web APIs available in WKWebView.
-
-interface DeviceKeypair {
-	privateKey: string;
-	publicKey: string;
-}
-
-const DEVICE_KEYPAIR_KEY = "sync.deviceKeypair";
-
-/** The groups this device is in, across every vault: both keypairs are shared by all of them. */
-const enrolledGroups = () => vaultSyncGroups((k) => mobileStorage.getMeta(k));
+export { ACTIVE_VAULT_KEY } from "@core/sync/host/roster-host";
 
 // Sync transport crypto (Noise handshake + Nostr + roster signing): native on device (iOS +
 // Android), so it shares the one native module that holds the VEK (the vault already runs native
@@ -121,702 +39,107 @@ function loadSyncCrypto(): Promise<SyncCrypto> {
 		: loadWasm().then((w) => w as SyncCrypto);
 }
 
-// This device's Noise static keypair, generated once and held in secure storage
-// (Keychain/Keystore). Only the PUBLIC key ever leaves the device (it goes in the
-// roster). The Noise private key authenticates this device in the group, so it
-// belongs in the secure store, not plaintext Preferences.
-async function deviceKeypair(): Promise<DeviceKeypair> {
-	const stored = await secureStorage.get<DeviceKeypair>(DEVICE_KEYPAIR_KEY);
-	if (stored?.privateKey && stored?.publicKey) return stored;
-	// Migrate an earlier keypair out of plaintext Preferences, preserving identity
-	// so an existing pairing keeps working, then purge the insecure copy.
-	const legacy = await mobileStorage.getMeta<DeviceKeypair>(DEVICE_KEYPAIR_KEY);
-	if (legacy?.privateKey && legacy?.publicKey) {
-		await secureStorage.set(DEVICE_KEYPAIR_KEY, legacy);
-		await Preferences.remove({ key: `meta:${DEVICE_KEYPAIR_KEY}` });
-		return legacy;
-	}
-	// Enrolled means a key existed: the Keychain failed to return it (the plugin reports any error
-	// as absent) or didn't come across in a restore. A new one would be a stranger to the group.
-	if ((await enrolledGroups()).length > 0) throw new Error("this device's sync key can't be read");
-	const wasm = await loadSyncCrypto();
-	const kp = await wasm.handshake_generate_keypair();
-	await secureStorage.set(DEVICE_KEYPAIR_KEY, kp);
-	return kp;
-}
-
-// This device's Ed25519 roster-signing keypair (Item A), generated once and held in secure storage
-// (Keychain/Keystore) like the Noise keypair. secretKey is the 32-byte seed; only the public key
-// (the roster entry's sigKey) ever leaves the device. See docs/p2p-sync-revocation-hardening.md.
-interface SigningKeypair {
-	secretKey: string;
-	publicKey: string;
-}
-const SIGNING_KEY_KEY = "sync.signingKey";
-
-async function signingKeypair(): Promise<SigningKeypair> {
-	const stored = await secureStorage.get<SigningKeypair>(SIGNING_KEY_KEY);
-	if (stored?.secretKey && stored?.publicKey) return stored;
-	// A signed entry of ours means a key existed. Unsigned ones predate signing, and minting here is
-	// how ensureOwnEntrySigned backfills them.
-	const groups = await enrolledGroups();
-	if (groups.length > 0) {
-		const { publicKey } = await deviceKeypair();
-		if (
-			hasSignedEntry(
-				groups.map((g) => g.roster),
-				publicKey,
-			)
-		)
-			throw new Error("this device's signing key can't be read");
-	}
-	const wasm = await loadSyncCrypto();
-	const kp = await wasm.roster_sig_generate_key();
-	await secureStorage.set(SIGNING_KEY_KEY, kp);
-	return kp;
-}
-
-/** This device's Ed25519 roster-signing verify key (base64). Paired with signRoster. */
-export async function syncSigningPublicKey(): Promise<string> {
-	return (await signingKeypair()).publicKey;
-}
-
-/** Ed25519 verify with a roster key, through the native or wasm sync crypto. */
-export async function rosterVerify(
-	sigKey: string,
-	message: string,
-	sigB64: string,
-): Promise<boolean> {
-	const crypto = await loadSyncCrypto();
-	return (await crypto.roster_verify(sigKey, message, sigB64)) === true;
-}
-
-/** Ed25519-sign a canonical roster-entry string with this device's signing seed. */
-export async function signRoster(canonical: string): Promise<string> {
-	const { secretKey } = await signingKeypair();
-	const wasm = await loadSyncCrypto();
-	return wasm.roster_sign(secretKey, canonical);
-}
-
-/** This device's admission verify key, derived transiently from the re-entered master password +
- * this device's password-slot salt (never stored). Published in the roster entry (Item A). */
-export async function syncAdmissionPublicKey(password: string, saltB64: string): Promise<string> {
-	const wasm = await loadSyncCrypto();
-	return wasm.roster_admission_public_key(password, saltB64);
-}
-
-/** Admission-sign an admitted device's canonical entry with this device's password-derived key. */
-export async function syncAdmissionSign(
-	password: string,
-	saltB64: string,
-	canonical: string,
-): Promise<string> {
-	const wasm = await loadSyncCrypto();
-	return wasm.roster_admission_sign(password, saltB64, canonical);
-}
-
-const statusSubs = new Set<(s: string, at: number) => void>();
-const eventSubs = new Set<(e: SyncEvent) => void>();
-// Ring buffer of recent status so a panel that mounts after sync started (e.g. it
-// starts on unlock, before Settings is opened) still shows the current state.
-const statusHistory: { status: string; at: number }[] = [];
-const report = (s: string) => {
-	const at = Date.now();
-	statusHistory.push({ status: s, at });
-	if (statusHistory.length > 50) statusHistory.shift();
-	for (const cb of statusSubs) cb(s, at);
-};
-const emit = (e: SyncEvent) => {
-	for (const cb of eventSubs) cb(e);
+/** The Keychain/Keystore. The plugin reports any error as absent; a device in a group then gets
+ * an error rather than a new identity (core's rule). */
+const keyStore: SecureStore = {
+	async get<T>(key: string) {
+		const stored = (await secureStorage.get<T>(key)) ?? null;
+		if (key !== DEVICE_KEYPAIR_KEY) return stored;
+		const pair = stored as Partial<DeviceKeypair> | null;
+		if (pair?.privateKey && pair?.publicKey) return stored;
+		// Move an earlier keypair out of plaintext Preferences, keeping the identity so an existing
+		// pairing keeps working, then purge the insecure copy.
+		const legacy = await mobileStorage.getMeta<DeviceKeypair>(DEVICE_KEYPAIR_KEY);
+		if (legacy?.privateKey && legacy?.publicKey) {
+			await secureStorage.set(DEVICE_KEYPAIR_KEY, legacy);
+			await Preferences.remove({ key: `meta:${DEVICE_KEYPAIR_KEY}` });
+			return legacy as T;
+		}
+		return stored;
+	},
+	async set(key, value) {
+		await secureStorage.set(key, value);
+	},
+	async remove(key) {
+		// Removing a key that isn't there may reject.
+		await secureStorage.remove(key).catch(() => {});
+	},
 };
 
-/** Each line comes with the epoch ms it was logged at, replayed ones included. */
-export function onSyncStatus(cb: (s: string, at: number) => void): () => void {
-	statusSubs.add(cb);
-	for (const line of statusHistory) cb(line.status, line.at); // replay recent lines to a fresh subscriber
-	return () => statusSubs.delete(cb);
-}
-export function onSyncEvent(cb: (e: SyncEvent) => void): () => void {
-	eventSubs.add(cb);
-	return () => eventSubs.delete(cb);
-}
+const keys = createDeviceKeys({
+	store: keyStore,
+	storage: mobileStorage,
+	syncCrypto: loadSyncCrypto,
+});
+export const {
+	syncDevicePublicKey,
+	syncSigningPublicKey,
+	signRoster,
+	syncAdmissionPublicKey,
+	syncAdmissionSign,
+} = keys;
 
-export async function syncDevicePublicKey(): Promise<string> {
-	return (await deviceKeypair()).publicKey;
-}
+const bus = createSyncBus();
+export const { onSyncStatus, onSyncEvent } = bus;
 
-let session: MeshSession | null = null;
-/** Where this device's invite stands: waiting for a device (or for the user's answer), or sending a
- * vault the user let go. Null while no invite is open. */
-let invite: "waiting" | "sending" | null = null;
+const roster = createRosterHost({
+	storage: mobileStorage,
+	crypto: mobileCrypto,
+	syncCrypto: loadSyncCrypto,
+	slotMarks: mobileSlotMarks,
+	files: mobileFiles,
+	deviceKeypair: keys.deviceKeypair,
+	onVaultStateChange,
+	notifyExternalChange,
+	bus,
+});
 
-/**
- * The pairing approval the host is waiting on. Mobile runs the transport in-process, so this is
- * just a parked promise, but it is held at module scope for the same reason the extension holds
- * it in the offscreen: the joiner is on an open channel with nothing sent, and the UI that has to
- * answer may be remounted (or backgrounded) before it does. See ShellAdapter.approveEnrollment.
- */
-let pendingApproval: {
-	sas: string;
-	sasEmoji: number[];
-	label: string;
-	settle: (approved: boolean) => void;
-} | null = null;
+export const {
+	activeVaultId,
+	storedGroup,
+	rosterVerify,
+	restartRosterSync: restartSync,
+	queueApply,
+	refusedFor,
+	mailboxVaultDeps,
+	retargetActiveVault,
+	initRosterSync,
+} = roster;
 
-function settleApproval(approved: boolean): void {
-	const pending = pendingApproval;
-	pendingApproval = null;
-	pending?.settle(approved);
-}
+const enrollment = createEnrollmentHost({
+	crypto: { exportVek: async () => (await loadSyncCrypto()).export_vek() },
+	syncCrypto: loadSyncCrypto,
+	deviceKeypair: keys.deviceKeypair,
+	syncAdmissionSign: keys.syncAdmissionSign,
+	// Older versions kept the group, the device id and a plaintext keypair flat, not per vault: a
+	// fresh vault mustn't inherit them either.
+	clearSyncIdentity: async () => {
+		await Promise.all([
+			mobileStorage.removeMeta(GROUP_KEY),
+			mobileStorage.removeMeta(DEVICE_ID_KEY),
+			mobileStorage.removeMeta(DEVICE_KEYPAIR_KEY),
+		]);
+		await keys.clearSyncIdentity();
+	},
+	onVaultStateChange,
+	bus,
+	roster: {
+		syncTargetVaultId: roster.activeVaultId,
+		addToLocalRoster: roster.addToLocalRoster,
+		maybeStartRosterSync: roster.maybeStartRosterSync,
+		stopRosterSync: roster.stopRosterSync,
+		clearGroupState: roster.clearGroupState,
+	},
+});
 
-/** Answer the pending pairing prompt: true releases the vault, false burns the invite. */
-export async function approveEnrollment(approved: boolean): Promise<void> {
-	settleApproval(approved);
-}
-
-/** The prompt still outstanding, for a UI that mounted after it was raised. */
-export async function getPendingEnrollApproval(): Promise<EnrollApproval | null> {
-	if (!pendingApproval) return null;
-	const { sas, sasEmoji, label } = pendingApproval;
-	return { sas, sasEmoji, label };
-}
-
-export async function startEnrollInvite(opts: {
-	relayUrl: string;
-	iceUrl?: string;
-	groupKeyB64: string;
-	psk: string;
-	roster: RosterPayload;
-	entries: EntriesPayload;
-	passwordCheck?: { saltB64: string; slotIdB64: string; verifierB64: string };
-	recoverySlots?: WireRecoverySlot[];
-	/** The material to admission-sign the joiner (a password vault). */
-	admission?: Admission;
-	shortCode?: { code: ShortCode; pairingCode: string };
-}): Promise<void> {
-	const { admission } = opts;
-	const wasm = await loadSyncCrypto();
-	const { privateKey, publicKey } = await deviceKeypair();
-	// Pinned now, like the VEK below: the roster this enrollment writes to is the vault being
-	// shared, not whichever one is active by the time the joiner arrives.
-	const vaultId = await activeVaultId();
-	// Capture the VEK NOW, while the user is demonstrably in the vault they're sharing. An invite
-	// stays open for as long as the QR code is up, and the key here is process-global: reading it
-	// at send time (the old ambient export_vek() fallback in sendBundle) would ship whichever vault
-	// the user had switched to by then, handing the joiner a vault it could never open.
-	const vekB64 = await wasm.export_vek();
-	session?.stop();
-	settleApproval(false); // a new invite supersedes any prompt left over from the last one
-	session = await startEnroll("inviter", {
-		vekB64,
-		admission,
-		judge: admission
-			? inviterJudge(
-					admission,
-					opts.roster,
-					async (key, message, sig) => Boolean(await wasm.roster_verify?.(key, message, sig)),
-					syncAdmissionSign,
-				)
-			: undefined,
-		devicePubB64: publicKey,
-		// Park the transfer on the user's answer: authenticated is not the same as authorized.
-		approve: (sas, label) =>
-			new Promise<boolean>((resolve) => {
-				const settle = (approved: boolean) => {
-					if (approved) invite = "sending";
-					resolve(approved);
-				};
-				pendingApproval = { sas: sas.digits, sasEmoji: sas.emoji, label, settle };
-				emit({ kind: "enroll-approval", sas: sas.digits, sasEmoji: sas.emoji, label });
-			}),
-		// The window closed: refuse anything still parked on the prompt (nothing can be sent after
-		// this) and tell the UI, rather than leaving a dead prompt on screen.
-		onInviteExpired: () => {
-			invite = null;
-			settleApproval(false);
-			emit({ kind: "enroll-expired" });
-		},
-		onEnrollFailed: (message) => {
-			invite = null;
-			emit({ kind: "enroll-failed", message });
-		},
-		onEnrollAttemptFailed: (message) => emit({ kind: "enroll-attempt-failed", message }),
-		shortCode: opts.shortCode,
-		onShortCodeWrongTry: (triesLeft) => emit({ kind: "short-code-wrong-try", triesLeft }),
-		onShortCodeWithdrawn: () => emit({ kind: "short-code-withdrawn" }),
-		onShortCodeEnded: () => emit({ kind: "short-code-ended" }),
-		relayUrl: opts.relayUrl,
-		iceUrl: opts.iceUrl,
-		groupKeyB64: opts.groupKeyB64,
-		psk: opts.psk,
-		roster: opts.roster,
-		entries: opts.entries,
-		passwordCheck: opts.passwordCheck,
-		recoverySlots: opts.recoverySlots,
-		devicePrivB64: privateKey,
-		wasm,
-		report,
-		// Roster the joiner here FIRST, then tell the UI (it makes the same write), then start sync.
-		// Sync starts on unlock, and only for a vault already in a group; a first pairing is what
-		// makes the group, so without this nothing synced until the next lock and unlock.
-		onEnrolled: (entryJson) => {
-			invite = null;
-			void (async () => {
-				if (vaultId) await addJoiner(vaultId, entryJson);
-				emit({ kind: "enrolled", entryJson });
-				await maybeStartRosterSync();
-			})();
-		},
-	});
-	invite = "waiting";
-}
-
-/** The inviter's material for admitting a joiner: a re-entered password and who is admitting. */
-type Admission = InviteAdmission;
-
-/**
- * Add a freshly joined device, already admission-signed by `admit` if it could be, to this vault's
- * roster, as the desktop app's host does. Idempotent with the UI's own write: the roster merge is
- * a union. Reported, not thrown: the enrollment itself succeeded.
- */
-async function addJoiner(vaultId: string, entryJson: string): Promise<void> {
-	try {
-		const added = joinerRoster(entryJson);
-		if (!added) throw new Error("not a device introduction");
-		const key = syncKeyFor(GROUP_KEY, vaultId);
-		const wrote = await withSyncGroupLock(async () => {
-			const group = await mobileStorage.getMeta<GroupConfig>(key);
-			if (!group || !added.devices.every((d) => mayEnroll(group.roster, d))) return false;
-			await mobileStorage.setMeta(key, { ...group, roster: mergeRosters(group.roster, added) });
-			return true;
-		});
-		if (wrote) emit({ kind: "roster" });
-	} catch (e) {
-		report(`sync: could not add the new device to the roster (${(e as Error).message})`);
-	}
-}
-
-/** Fetch the full pairing code from the device showing this short one. */
-export async function claimShortCode(code: ShortCode): Promise<string> {
-	return claimOverRelay({ code, wasm: await loadSyncCrypto(), report });
-}
-
-export async function startEnrollJoin(opts: {
-	relayUrl: string;
-	iceUrl?: string;
-	groupKeyB64: string;
-	psk: string;
-	inviterPub: string;
-	ownEntry: RosterEntry;
-	ownRecord?: AdmissionRecord;
-	password?: string;
-	requirePasswordExchange?: boolean;
-}): Promise<void> {
-	const wasm = await loadSyncCrypto();
-	const { privateKey } = await deviceKeypair();
-	session?.stop();
-	invite = null;
-	session = await startEnroll("joiner", {
-		relayUrl: opts.relayUrl,
-		iceUrl: opts.iceUrl,
-		groupKeyB64: opts.groupKeyB64,
-		psk: opts.psk,
-		inviterPub: opts.inviterPub,
-		ownEntry: opts.ownEntry,
-		ownRecord: opts.ownRecord,
-		password: opts.password,
-		requirePasswordExchange: opts.requirePasswordExchange,
-		devicePrivB64: privateKey,
-		wasm,
-		report,
-		onSas: (sas) => emit({ kind: "sas", sas: sas.digits, sasEmoji: sas.emoji }),
-		onJoined: (r) => emit({ kind: "joined", vaultBlobB64: r.vaultBlobB64, roster: r.roster }),
-		onJoinError: (message) => emit({ kind: "join-error", message }),
-	});
-}
-
-export async function stopSync(): Promise<void> {
-	settleApproval(false);
-	session?.stop();
-	session = null;
-	invite = null;
-	stopRosterSync(); // full teardown: halt ongoing roster sync too, not just enrollment
-	report("disconnected");
-}
-
-function closeInvite(line: string): void {
-	settleApproval(false); // a refusal, not an approval
-	session?.stop();
-	session = null;
-	invite = null;
-	report(line);
-}
-
-/** Stop listening for a joiner, leaving ongoing sync alone. The pairing modal closing must not
- * cost an already-paired device its live sync. See ShellAdapter.stopEnrollInvite. */
-export async function stopEnrollInvite(): Promise<void> {
-	closeInvite("invite closed");
-}
-
-/**
- * End an invite still waiting when the vault locks. It holds the vault key, the entries and the
- * typed password, which a lock must not leave behind. A device on the approval prompt is refused,
- * and the session ends itself once it has told that device. A vault the user approved finishes
- * sending. Call once at boot; returns an unsubscribe.
- */
-export function endInviteOnLock(): () => void {
-	return onVaultStateChange((locked) => {
-		if (!locked || invite !== "waiting") return;
-		if (!pendingApproval) return closeInvite("invite closed: the vault locked");
-		invite = null;
-		settleApproval(false);
-		report("invite closed: the vault locked");
-	});
-}
-
-// --- ongoing roster sync (continuous merge after enrollment) ---
-
-// This device's HLC clock (own instance, seeded from the persisted device id, like
-// the extension's background clock). witnessRemote advances it past peers' stamps.
-// Keyed by vault id: the node id is per-vault (it lives in that vault's roster), so a clock built
-// for vault A must never be handed to a session syncing vault B. Callers pass the id their session
-// captured, not whatever is active now.
-let clockCache: { vaultId: string; clock: Promise<HybridClock> } | null = null;
-function getClock(vaultId: string): Promise<HybridClock> {
-	if (clockCache?.vaultId !== vaultId) {
-		clockCache = {
-			vaultId,
-			clock: (async () => {
-				const ns = (k: string) => syncKeyFor(k, vaultId);
-				const id = await ensureDeviceId(
-					(k) => mobileStorage.getMeta<string>(ns(k)),
-					(k, v) => mobileStorage.setMeta<string>(ns(k), v),
-				);
-				return makeClock(id);
-			})(),
-		};
-	}
-	return clockCache.clock;
-}
-
-/**
- * The reader/writer of the on-disk entries format for ONE vault, so a remote merge writes exactly
- * what a local edit does — into the file it read from.
- *
- * Pinned to `vaultId` rather than re-resolving the active vault per call. The old module-level
- * singleton read and wrote through `activeVaultId()` at each step, so a vault switch between a
- * merge's read and its write moved the target mid-flight; combined with mobile's ONE process-global
- * VEK that could seal entries under vault B's key into vault A's file, whose slots wrap A's key.
- * Neither the master password nor the recovery code can open that (both wrap the same VEK) — issue #27.
- */
-function makeBlobStore(vaultId: string) {
-	const pinned: StorageAdapter = {
-		...mobileStorage,
-		// Ignore any id the caller omits AND any it passes: this store serves one vault.
-		writeVaultBlob: async (blob) => mobileStorage.writeVaultBlob(blob, vaultId),
-	};
-	return createEntriesBlobStore({
-		crypto: mobileCrypto,
-		storage: pinned,
-		// A merge never seals new entries into a file whose unlock methods were put back.
-		readDecodedBlob: async () => {
-			const blob = decodeVaultBlob(await mobileStorage.readVaultBlob(vaultId));
-			await checkSlotMark(mobileSlotMarks, vaultId, blob);
-			return { blob };
-		},
-		// The backstop behind the id pinning above: merges are the one writer that can be holding a
-		// key belonging to a different vault, because the VEK here is process-global.
-		verifyVekBeforeWrite: true,
-	});
-}
-
-let rosterSession: MeshSession | null = null;
-/** Attachment bytes beside entry sync, over WebRTC only (direct or TURN), never the signalling
- * relay (see @core/sync/transport/blob-sync). Bound to the same vault as the session. */
-let blobSession: BlobSyncSession | null = null;
-/** The vault the live session syncs. Null when no session is running. */
-let sessionVaultId: string | null = null;
-
-// The attachment rows ask why a file hasn't arrived; only this vault's session can say.
-answerBlobStatus(async (vaultId, hashes) =>
-	blobSession && sessionVaultId === vaultId ? blobSession.status(hashes) : {},
-);
-/**
- * Bumped whenever the session is torn down or retargeted. A merge captures it on entry and refuses
- * to write if it has moved: without that, an apply that started before a vault switch could still
- * be mid-flight and land its write after the switch.
- */
-let sessionGen = 0;
-/** Serializes merges so two applies can't interleave their read-modify-write of the same blob. */
-let applyInFlight: Promise<unknown> = Promise.resolve();
-/** Entry versions refused at merge, per vault, shared by P2P and the mailbox. Cleared whenever
- * sync stops, so a refusal that came of a transient state (the wrong key mid-switch) can't outlive
- * the unlock it happened in. */
-const refusedByVault = new Map<string, Set<string>>();
-// Throttle the "last synced" stamp: peers rebroadcast every few seconds, so update at most ~30s.
-let lastSyncStampAt = 0;
-
-async function startRoster(): Promise<void> {
-	const vaultId = await activeVaultId();
-	if (!vaultId) return; // no vault
-	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
-	const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
-	if (!group?.groupKey) return; // not enrolled in a group yet
-	const admission = admissionStore(mobileStorage, (k) => syncKeyFor(k, vaultId));
-	const { privateKey, publicKey } = await deviceKeypair();
-	const relay = relayOrDefault(await mobileStorage.getMeta<string>(RELAY_KEY));
-	const iceUrl = (await mobileStorage.getMeta<string>(ICE_KEY)) ?? "";
-	const wasm = await loadSyncCrypto();
-	rosterSession?.stop();
-	blobSession?.stop();
-	blobSession = null;
-	// Everything below is pinned to THIS vaultId for the life of the session; a retarget stops the
-	// session and bumps the gen rather than letting the running one follow the active vault.
-	const blobStore = makeBlobStore(vaultId);
-	const gen = sessionGen;
-	const rejected = refusedFor(vaultId);
-	sessionVaultId = vaultId;
-	const fetchLocalRoster = async () => {
-		const g = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
-		return g ? encodeRoster(g.roster) : "";
-	};
-	rosterSession = await startRosterSync({
-		relayUrl: relay,
-		iceUrl,
-		groupKeyB64: group.groupKey,
-		devicePrivB64: privateKey,
-		devicePubB64: publicKey,
-		roster: group.roster,
-		wasm,
-		report,
-		fetchLocalRoster,
-		pushRemoteRoster: async (rosterJson) => {
-			if (await mergeRosterIntoGroup(mobileStorage, groupMetaKey, decodeRoster(rosterJson))) {
-				emit({ kind: "roster" });
-			}
-		},
-		fetchAdmission: () => admission.state(),
-		pushWaiting: async (json) => {
-			// Heard by a session since torn down or retargeted: keep nothing it heard.
-			if (gen !== sessionGen) return { kept: [], full: [] };
-			const added = WaitingListSchema.parse(JSON.parse(json));
-			const kept = await withSyncGroupLock(() => admission.addWaiting(added));
-			emit({ kind: "roster" });
-			return kept;
-		},
-		isDeclined: (publicKey) => admission.isDeclined(publicKey),
-		hearingLog: admission.hearingLog,
-		fetchLocalPayload: async () => encodeEntriesPayload(await blobStore.readEntriesPayload()),
-		pushRemotePayload: async (json) => {
-			// Queue behind any merge already running: applyRemotePayload is a read-modify-write of
-			// the whole blob, so two in parallel would race and the loser's edits would vanish.
-			await queueApply(async () => {
-				// The session this merge belongs to was torn down or retargeted while it waited. Its
-				// blobStore still points at the old vault, and (worse) the global VEK may now be
-				// another vault's, so writing here is exactly the corruption in issue #27. Drop it:
-				// the peer rebroadcasts, and the new session will merge it against the right vault.
-				if (gen !== sessionGen) {
-					report("sync: dropped a merge for a vault we've since left");
-					return;
-				}
-				const port = createVaultSyncPort({
-					store: blobStore,
-					crypto: mobileCrypto,
-					witnessRemote: async (stamps) => {
-						const clock = await getClock(vaultId);
-						for (const hlc of stamps) clock.witness(hlc);
-					},
-					onChanged: notifyExternalChange, // refresh the in-app list with the peer's edits
-				});
-				await applyRemotePayload(port, decodeEntriesPayload(json), { rejected });
-				// The merge may name attachments this device lacks.
-				blobSession?.poke();
-				// Every reconcile (changed or no-op) means "we're up to date with a peer". Throttle to
-				// ~30s (peers rebroadcast every few seconds); persist + emit the live tick for the in-process
-				// Sync UI (onSyncEvent "synced").
-				const at = Date.now();
-				if (at - lastSyncStampAt >= 30_000) {
-					lastSyncStampAt = at;
-					await mobileStorage.setMeta(syncKeyFor(SYNC_LAST_SYNCED_KEY, vaultId), at);
-					emit({ kind: "synced", at });
-				}
-			});
-		},
-	}).catch(async (e) => {
-		await noteSyncStart(mobileStorage, vaultId, relay, false);
-		throw e;
-	});
-	await noteSyncStart(mobileStorage, vaultId, relay, true);
-	if (gen !== sessionGen) return; // torn down while the session started
-	// Its own failure, reported: entry sync carries on without it.
-	try {
-		blobSession = await startBlobSync({
-			relayUrl: relay,
-			iceUrl,
-			groupKeyB64: group.groupKey,
-			devicePrivB64: privateKey,
-			devicePubB64: publicKey,
-			roster: group.roster,
-			wasm,
-			report,
-			fetchLocalRoster,
-			blobs: mobileFiles.forVault(vaultId).blobs,
-			wanted: async () => wantedFromPayload(await blobStore.readEntriesPayload()),
-			onReceived: blobArrived,
-		});
-	} catch (e) {
-		report(`file sync error: ${(e as Error).message}`);
-	}
-}
-
-/** The latest start. `rosterSession` is only set at the end of one, so a restart waits on this. */
-let lastStart: Promise<void> = Promise.resolve();
-
-async function maybeStartRosterSync(): Promise<void> {
-	if (rosterSession) return; // already running
-	const run = startRoster().catch((e) => report(`sync error: ${(e as Error).message}`));
-	lastStart = run;
-	await run;
-}
-
-/**
- * "Sync now": what an unlock does, without the lock. Every peer is dropped and found again. A start
- * still under way is let finish first, so its session is the one replaced rather than kept.
- */
-export async function restartSync(): Promise<void> {
-	if (await mobileCrypto.isLocked()) throw new Error("the vault is locked");
-	await lastStart;
-	stopRosterSync();
-	await maybeStartRosterSync();
-}
-
-function stopRosterSync(): void {
-	rosterSession?.stop();
-	rosterSession = null;
-	blobSession?.stop();
-	blobSession = null;
-	sessionVaultId = null;
-	refusedByVault.clear();
-	// Invalidate any merge still queued: it captured the old gen and must not write.
-	sessionGen++;
-}
-
-/** Run `apply` after the earlier merges, P2P's and the mailbox's alike. A failed merge still
- * reaches its caller, and the ones queued after it still run. */
-export function queueApply<T>(apply: () => Promise<T>): Promise<T> {
-	const run = applyInFlight.then(apply);
-	applyInFlight = run.catch(() => {});
-	return run;
-}
-
-/** The vault's refused entry versions, shared by P2P and the mailbox. */
-export function refusedFor(vaultId: string): Set<string> {
-	let refused = refusedByVault.get(vaultId);
-	if (!refused) {
-		refused = new Set<string>();
-		refusedByVault.set(vaultId, refused);
-	}
-	return refused;
-}
-
-/** The pieces the mailbox's vault port needs, over the same stores P2P merges into, pinned to
- * `vaultId` as a P2P session is. */
-export function mailboxVaultDeps(vaultId: string): {
-	sync: VaultSyncPort;
-	readEntries(): Promise<EntriesPayload>;
-	readRoster(): Promise<RosterPayload>;
-	readWaiting(): Promise<string[]>;
-	writeRoster(roster: RosterPayload): Promise<void>;
-	verifyRoster(rosterJson: string, keepWaiting: boolean): Promise<string | null>;
-} {
-	const store = makeBlobStore(vaultId);
-	const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
-	const admission = admissionStore(mobileStorage, (k) => syncKeyFor(k, vaultId));
-	// Never an empty roster: reconciling against one would remove every other member.
-	const readRoster = async () => {
-		const group = await mobileStorage.getMeta<GroupConfig>(groupMetaKey);
-		if (!group?.groupKey) throw new Error("no sync group for this vault");
-		return group.roster;
-	};
-	return {
-		sync: createVaultSyncPort({
-			store,
-			crypto: mobileCrypto,
-			witnessRemote: async (stamps) => {
-				const clock = await getClock(vaultId);
-				for (const hlc of stamps) clock.witness(hlc);
-			},
-			onChanged: notifyExternalChange,
-		}),
-		readEntries: () => store.readEntriesPayload(),
-		readRoster,
-		readWaiting: async () =>
-			waitingSigKeys(liveWaiting(await admission.waiting(), await readRoster())),
-		// Merged again into what is stored now, as P2P's roster push does.
-		async writeRoster(roster) {
-			if (await mergeRosterIntoGroup(mobileStorage, groupMetaKey, roster)) emit({ kind: "roster" });
-		},
-		async verifyRoster(rosterJson, keepWaiting) {
-			const local = await readRoster();
-			const judged = await judgeRosterEnvelope(
-				{ roster: local, wasm: await loadSyncCrypto(), fetchAdmission: () => admission.state() },
-				rosterJson,
-				local,
-			);
-			if (keepWaiting && judged && judged.waiting.length > 0) {
-				const waiting = judged.waiting;
-				await withSyncGroupLock(() => admission.addWaiting(waiting));
-				emit({ kind: "roster" });
-			}
-			return judged?.roster ?? null;
-		},
-	};
-}
-
-/**
- * Point sync at a different vault (or none). Stops the live session, invalidates queued merges, and
- * waits for any in-flight one to finish before returning, so the caller can then record the new
- * active vault knowing nothing is still writing against the old one.
- *
- * The shell calls this BEFORE persisting the new active id. Ordering matters: a merge that reads
- * `activeVaultId()` after the id moved but while the old session is still running is precisely how a
- * write landed in the wrong vault's file (issue #27).
- */
-export async function retargetActiveVault(next: string | null): Promise<void> {
-	if (sessionVaultId === next) return; // already pointed there; nothing to tear down
-	stopRosterSync();
-	// Drain: the write side of an already-started merge is gen-gated, but let it settle so we don't
-	// return while a file handle is still open on the vault we're leaving.
-	await applyInFlight.catch(() => {});
-	// Next getClock() re-seeds from the new vault's own device id rather than carrying the old one.
-	clockCache = null;
-}
-
-/** Wire ongoing roster sync to the vault lock state: run while unlocked + enrolled,
- * stop on lock (the VEK is gone, so merges can't decrypt). Call once at boot;
- * returns an unsubscribe. */
-export function initRosterSync(): () => void {
-	return onVaultStateChange((locked) => {
-		if (locked) stopRosterSync();
-		else void maybeStartRosterSync();
-	});
-}
-
-/** Clear ALL of this device's local sync state, for new-vault creation. Tears down any live mesh,
- * then drops the group, relays, device id + cached clock, and the Noise + Ed25519 keys (secure
- * store). Sync identity belongs to the vault, not the device, so a fresh vault must not inherit the
- * old group/mesh. Mirrors the extension's shell.resetSyncState (core createVault calls it). */
-export async function resetSyncState(): Promise<void> {
-	await stopSync(); // stop syncing the old group before its keys are gone
-	clockCache = null; // next getClock() re-seeds from a fresh device id
-	const ignore = () => {};
-	await Promise.all([
-		mobileStorage.removeMeta(GROUP_KEY),
-		mobileStorage.removeMeta(RELAY_KEY),
-		mobileStorage.removeMeta(ICE_KEY),
-		mobileStorage.removeMeta(DEVICE_ID_KEY),
-		mobileStorage.removeMeta(DEVICE_KEYPAIR_KEY), // legacy plaintext copy (pre-secureStorage)
-		secureStorage.remove(DEVICE_KEYPAIR_KEY).catch(ignore), // absent-key removal may reject
-		secureStorage.remove(SIGNING_KEY_KEY).catch(ignore),
-	]);
-}
+export const {
+	approveEnrollment,
+	getPendingEnrollApproval,
+	startEnrollInvite,
+	startEnrollJoin,
+	claimShortCode,
+	stopEnrollInvite,
+	endInviteOnLock,
+	stopSync,
+	resetSyncState,
+} = enrollment;

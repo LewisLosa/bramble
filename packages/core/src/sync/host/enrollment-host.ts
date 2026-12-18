@@ -25,7 +25,8 @@ export interface InviteLink {
 
 export interface EnrollmentHostDeps {
 	crypto: { exportVek(): Promise<string> };
-	syncCrypto: EnrollWasm & CourierWasm;
+	/** The sync primitives; resolved when needed, as mobile loads them (native or WASM). */
+	syncCrypto(): (EnrollWasm & CourierWasm) | Promise<EnrollWasm & CourierWasm>;
 	/** This device's Noise static keypair. */
 	deviceKeypair(): Promise<{ privateKey: string; publicKey: string }>;
 	syncAdmissionSign(password: string, saltB64: string, canonical: string): Promise<string>;
@@ -76,7 +77,7 @@ export interface JoinOptions {
 export type EnrollmentHost = ReturnType<typeof createEnrollmentHost>;
 
 export function createEnrollmentHost(deps: EnrollmentHostDeps) {
-	const { syncCrypto, roster, bus } = deps;
+	const { roster, bus } = deps;
 	const { report, emit } = bus;
 
 	/**
@@ -145,6 +146,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 	}
 
 	async function startEnrollInvite(opts: InviteOptions): Promise<void> {
+		const syncCrypto = await deps.syncCrypto();
 		const { privateKey, publicKey } = await deps.deviceKeypair();
 		// Pinned now, for the same reason the VEK is: an invite stays open as long as the code is on
 		// screen, and the roster this enrollment writes to must be the one the user is sharing, not
@@ -255,6 +257,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 	}
 
 	async function startEnrollJoin(opts: JoinOptions): Promise<void> {
+		const syncCrypto = await deps.syncCrypto();
 		const { privateKey } = await deps.deviceKeypair();
 		const mine = ++enrollGen;
 		session?.stop();
@@ -284,8 +287,8 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 	}
 
 	/** Fetch the full pairing code from the device showing this short one. */
-	function claimShortCode(code: ShortCode): Promise<string> {
-		return claimOverRelay({ code, wasm: syncCrypto, report });
+	async function claimShortCode(code: ShortCode): Promise<string> {
+		return claimOverRelay({ code, wasm: await deps.syncCrypto(), report });
 	}
 
 	/**

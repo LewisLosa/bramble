@@ -41,7 +41,7 @@ export const {
 } = createDeviceKeys({
 	store: credentialStore,
 	storage: desktopStorage,
-	syncCrypto: desktopSyncCrypto,
+	syncCrypto: () => desktopSyncCrypto,
 });
 
 /**

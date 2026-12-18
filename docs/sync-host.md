@@ -89,7 +89,11 @@ A host is made with what the platform provides:
    behaviour). **Done:** `sync/host/{bus,roster-host,enrollment-host,device-keys}.ts`; the
    desktop's `sync/{bus,keys,roster,transport}.ts` are its wiring, with the same exports, and its
    tests run unchanged against core's code (one mock now targets `@core/sync/apply-remote`, where
-   the host imports the merge from). The desktop's error wording is kept until mobile moves over.
-2. The bug fixes above, one commit each.
-3. Mobile onto the host; its tests of key rules stay with its store adapter.
+   the host imports the merge from).
+2. The bug fixes above, one commit each. **Done.**
+3. Mobile onto the host; its tests of key rules stay with its store adapter. **Done:**
+   `sync-manager.ts` is its wiring, with the same exports, and its tests run against core's code
+   (the same mock moved as the desktop's). Mobile gains what the desktop had (one start shared,
+   sync started for a vault already unlocked) and the fixes above. The host takes its sync crypto
+   as a function, resolved when needed, and both apps now say a key "can't be read".
 4. The CLI: its key store, `pair`, `sync`, `devices`.

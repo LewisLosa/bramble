@@ -31,7 +31,7 @@ const onTheLink = (pub: string): boolean => linkDevicePubs().has(pub);
 const host = createRosterHost({
 	storage: desktopStorage,
 	crypto: desktopCrypto,
-	syncCrypto: desktopSyncCrypto,
+	syncCrypto: () => desktopSyncCrypto,
 	slotMarks: desktopSlotMarks,
 	files: desktopFiles,
 	deviceKeypair: () => deviceKeypair(),

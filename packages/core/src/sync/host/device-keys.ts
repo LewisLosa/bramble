@@ -51,15 +51,10 @@ export function createDeviceKeys(deps: {
 	store: SecureStore;
 	/** Where the vaults' groups are recorded. */
 	storage: StorageAdapter;
-	syncCrypto: DeviceKeyCrypto;
-	/** What a key that is missing while it must exist says. */
-	messages?: { device: string; signing: string };
+	/** The sync primitives; resolved when needed, as mobile loads them (native or WASM). */
+	syncCrypto(): DeviceKeyCrypto | Promise<DeviceKeyCrypto>;
 }) {
 	const { store, storage, syncCrypto } = deps;
-	const messages = deps.messages ?? {
-		device: "this device's sync key is missing",
-		signing: "this device's signing key is missing",
-	};
 
 	/** The groups this device is in, across every vault: both keypairs are shared by all of them. */
 	const enrolledGroups = () => vaultSyncGroups((k) => storage.getMeta(k));
@@ -69,8 +64,9 @@ export function createDeviceKeys(deps: {
 		const stored = await store.get<DeviceKeypair>(DEVICE_KEYPAIR_KEY);
 		if (stored?.privateKey && stored?.publicKey) return stored;
 		// Absent while enrolled: the store lost it, or it didn't come across with the vault.
-		if ((await enrolledGroups()).length > 0) throw new Error(messages.device);
-		const generated = await syncCrypto.handshake_generate_keypair();
+		if ((await enrolledGroups()).length > 0)
+			throw new Error("this device's sync key can't be read");
+		const generated = await (await syncCrypto()).handshake_generate_keypair();
 		await store.set(DEVICE_KEYPAIR_KEY, generated);
 		return generated;
 	}
@@ -90,9 +86,9 @@ export function createDeviceKeys(deps: {
 					publicKey,
 				)
 			)
-				throw new Error(messages.signing);
+				throw new Error("this device's signing key can't be read");
 		}
-		const generated = await syncCrypto.roster_sig_generate_key();
+		const generated = await (await syncCrypto()).roster_sig_generate_key();
 		await store.set(SIGNING_KEY_KEY, generated);
 		return generated;
 	}
@@ -109,7 +105,7 @@ export function createDeviceKeys(deps: {
 		/** Ed25519-sign a canonical roster entry with this device's seed. */
 		async signRoster(canonical: string): Promise<string> {
 			const { secretKey } = await signingKeypair();
-			return syncCrypto.roster_sign(secretKey, canonical);
+			return (await syncCrypto()).roster_sign(secretKey, canonical);
 		},
 		/**
 		 * This device's admission verify key, derived from the master password and this device's
@@ -118,10 +114,10 @@ export function createDeviceKeys(deps: {
 		 * stored: it comes from a freshly typed password every time.
 		 */
 		async syncAdmissionPublicKey(password: string, saltB64: string): Promise<string> {
-			return syncCrypto.roster_admission_public_key(password, saltB64);
+			return (await syncCrypto()).roster_admission_public_key(password, saltB64);
 		},
 		async syncAdmissionSign(password: string, saltB64: string, canonical: string): Promise<string> {
-			return syncCrypto.roster_admission_sign(password, saltB64, canonical);
+			return (await syncCrypto()).roster_admission_sign(password, saltB64, canonical);
 		},
 		/**
 		 * Drop this device's sync identity, so a freshly created vault starts un-enrolled. Sync

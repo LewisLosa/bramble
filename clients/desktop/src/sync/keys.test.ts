@@ -54,7 +54,7 @@ describe("the Noise keypair", () => {
 
 	it("is never replaced on a device in a group", async () => {
 		enrol([entry("OLD")]);
-		await expect(syncDevicePublicKey()).rejects.toThrow("sync key is missing");
+		await expect(syncDevicePublicKey()).rejects.toThrow("sync key can't be read");
 		expect(h.secure.has("sync.deviceKeypair")).toBe(false);
 	});
 });
@@ -71,7 +71,7 @@ describe("the signing keypair", () => {
 
 	it("is never replaced once this device's entry is signed", async () => {
 		enrol([entry("ME", "my-sig")]);
-		await expect(syncSigningPublicKey()).rejects.toThrow("signing key is missing");
+		await expect(syncSigningPublicKey()).rejects.toThrow("signing key can't be read");
 		expect(h.secure.has("sync.signingKey")).toBe(false);
 	});
 });

@@ -64,7 +64,8 @@ export type RosterSessionOptions = Parameters<typeof startRosterSync>[0];
 export interface RosterHostDeps {
 	storage: StorageAdapter;
 	crypto: CryptoAdapter;
-	syncCrypto: RosterSyncWasm & BlobSyncWasm;
+	/** The sync primitives; resolved when needed, as mobile loads them (native or WASM). */
+	syncCrypto(): (RosterSyncWasm & BlobSyncWasm) | Promise<RosterSyncWasm & BlobSyncWasm>;
 	slotMarks: SlotMarkAdapter;
 	/** Each vault's attachment store; without it there is no file session. */
 	files?: { forVault(vaultId: string): { blobs: BlobStore } };
@@ -91,7 +92,7 @@ export interface RosterHostDeps {
 export type RosterHost = ReturnType<typeof createRosterHost>;
 
 export function createRosterHost(deps: RosterHostDeps) {
-	const { storage, crypto, syncCrypto, slotMarks, bus } = deps;
+	const { storage, crypto, slotMarks, bus } = deps;
 	const { report, emit } = bus;
 
 	/**
@@ -115,6 +116,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 
 	/** Ed25519 verify with a roster key; false where the sync crypto has none (an old plugin). */
 	async function rosterVerify(sigKey: string, message: string, sigB64: string): Promise<boolean> {
+		const syncCrypto = await deps.syncCrypto();
 		return (await syncCrypto.roster_verify?.(sigKey, message, sigB64)) === true;
 	}
 
@@ -221,6 +223,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 		const { privateKey, publicKey } = await deps.deviceKeypair();
 		const relay = relayOrDefault(await storage.getMeta<string>(RELAY_KEY));
 		const iceUrl = (await storage.getMeta<string>(ICE_KEY)) ?? "";
+		const syncCrypto = await deps.syncCrypto();
 
 		for (const session of rosterSessions) session.stop();
 		rosterSessions = [];
@@ -452,7 +455,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 			async verifyRoster(rosterJson, keepWaiting) {
 				const local = await readRoster();
 				const judged = await judgeRosterEnvelope(
-					{ roster: local, wasm: syncCrypto, fetchAdmission: () => admission.state() },
+					{ roster: local, wasm: await deps.syncCrypto(), fetchAdmission: () => admission.state() },
 					rosterJson,
 					local,
 				);
@@ -501,8 +504,8 @@ export function createRosterHost(deps: RosterHostDeps) {
 		// A host that starts onto a vault already unlocked sees no unlock event: on the desktop the
 		// key lives in the Rust process, which outlives the window, and on Wayland every reopen is
 		// this case, because closing destroys the window.
-		void crypto
-			.isLocked()
+		void Promise.resolve()
+			.then(() => crypto.isLocked())
 			.then((locked) => {
 				if (!locked) unlocked();
 			})

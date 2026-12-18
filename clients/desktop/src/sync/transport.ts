@@ -22,7 +22,7 @@ import {
 
 const host = createEnrollmentHost({
 	crypto: desktopCrypto,
-	syncCrypto: desktopSyncCrypto,
+	syncCrypto: () => desktopSyncCrypto,
 	deviceKeypair: () => deviceKeypair(),
 	syncAdmissionSign: (password, saltB64, canonical) =>
 		syncAdmissionSign(password, saltB64, canonical),

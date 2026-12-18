@@ -50,8 +50,9 @@ vi.mock("@capacitor/preferences", () => ({
 	Preferences: { get: async () => ({ value: null }), set: async () => {}, remove: async () => {} },
 }));
 
-vi.mock("@core/index", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@core/index")>();
+// Mocked where the sync host (core's sync/host/roster-host.ts) imports them from, not @core/index.
+vi.mock("@core/sync/apply-remote", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@core/sync/apply-remote")>();
 	return {
 		...actual,
 		// Pass the deps straight through so a test can reach the session's pinned store.
