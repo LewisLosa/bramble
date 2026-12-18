@@ -131,6 +131,19 @@ describe("fetchSiteIcon", () => {
 		]);
 	});
 
+	it("asks with the app's own browser user agent, never naming Bramble", async () => {
+		const s = site({
+			"https://shop.example/": page(`<link rel="icon" href="i.png">`),
+			"https://shop.example/i.png": png,
+		});
+		await fetchSiteIcon("shop.example", s);
+		expect(navigator.userAgent).toBeTruthy();
+		expect(s.asked.map((r) => r.headers)).toEqual([
+			{ "user-agent": navigator.userAgent },
+			{ "user-agent": navigator.userAgent },
+		]);
+	});
+
 	it("follows a redirect to www., reading the page's links from where it landed", async () => {
 		const s = site({
 			"https://shop.example/": { status: 301, headers: { location: "https://www.shop.example/" } },

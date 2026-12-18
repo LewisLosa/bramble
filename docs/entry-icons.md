@@ -144,10 +144,12 @@ saved.
 
 A setting in General (**Fetch site icons**), per device and off by default. When it's on,
 saving a login for a site the pack doesn't cover fetches that site's icon directly from the site:
-no proxy, no third-party service. The site only learns that someone loaded its icon: the
-extension's requests carry no `Origin` or `Referer` (checked in Chromium and Firefox), so nothing
-says they come from Bramble. It runs once, on the device that saved the login, and the result
-syncs to the others. **Fetch for existing logins** does the same for every login without an icon.
+no proxy, no third-party service. The site only learns that someone loaded its icon: nothing
+says the requests come from Bramble. The extension's carry no `Origin` or `Referer` (checked in
+Chromium and Firefox) and the browser's own `User-Agent`. Every other app sends the
+`User-Agent` of its own web view (`navigator.userAgent`), because its native HTTP would
+otherwise name Bramble (Android and iOS) or send none (the desktop). It runs once, on the
+device that saved the login, and the result syncs to the others. **Fetch for existing logins** does the same for every login without an icon.
 
 **How it runs.** A save adds the entry's id to a list this device keeps
 (`entry-icons/fetch-queue.ts`): saves in the app, and the extension's saves from a page's

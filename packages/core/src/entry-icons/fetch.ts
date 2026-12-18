@@ -97,6 +97,13 @@ function linkSize(link: Element, url: URL, touch: boolean): number {
 	return type.includes("svg") || url.pathname.endsWith(".svg") ? 1024 : 0;
 }
 
+/** The user agent of the app's own browser engine, so a request says no more than a browser's
+ *  would. Native HTTP would otherwise name Bramble (the phones) or send none (the desktop). */
+function browserLike(): Record<string, string> | undefined {
+	const agent = globalThis.navigator?.userAgent;
+	return agent ? { "user-agent": agent } : undefined;
+}
+
 /** The site's icon, encoded as a saved icon, or null when none could be had. */
 export async function fetchSiteIcon(
 	host: string,
@@ -123,6 +130,7 @@ export async function fetchSiteIcon(
 				res = await deps.http.send({
 					method: "GET",
 					url: url.href,
+					headers: browserLike(),
 					maxBytes,
 					timeoutMs: TIMEOUT_MS,
 					redirectTarget: true,
