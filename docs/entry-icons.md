@@ -9,9 +9,9 @@ lookup in `packages/core/src/entry-icons/builtin.ts`, card networks, and icons i
 the entry screen, the overview's recently used list, the extension's autofill menu and the
 desktop quick-access panel. Step 2 is built too: the `icon` field (`entry-icons/saved.ts`), its
 combine rule (rules version 2), and picking an icon from the tile beside the name (`entry-modes/icon.tsx`,
-`entry-icons/encode.ts`). Step 3 is dropped (see below). Step 4 is built in core, the
-extension and the desktop app (2026-12-18: redirects followed once checked); the mobile apps get it
-once their native transports' caps are checked on a device.
+`entry-icons/encode.ts`). Step 3 is dropped (see below). Step 4 is built in core and every
+app (2026-12-18: redirects followed once checked; the mobile transports checked in an Android
+emulator and an iOS simulator against a live site).
 From 2026-12-14 to 2026-12-17 all of it waited behind an `entryIcons` flag, built off; the flag is
 gone and icons show in every app. A device on an older release keeps drawing the coloured letter,
 and an icon saved elsewhere still syncs to it and survives an edit there.
@@ -259,6 +259,6 @@ Every image that isn't from the pack is untrusted: fetched icons and uploads ali
    This works on its own, with no setting and no network.
 2. The `icon` field, its combine rule, and picking an icon yourself.
 3. ~~Grabbing the tab's icon in the extension.~~ Dropped, see "Not doing: the open tab's icon".
-4. The fetch setting, on each platform. Built for the extension and desktop; mobile next.
+4. The fetch setting, on each platform. Built everywhere.
 
 Each step updates the help center and the translations.

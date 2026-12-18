@@ -205,9 +205,9 @@ export const CAPABILITIES = {
 	// Ctrl/Cmd with plus, minus and 0 step Settings' Text size. Desktop only: the extension popup
 	// keeps the browser's own zoom, and phones have no keyboard to speak of.
 	textSizeKeys: { extension: false, mobile: false, desktop: true },
-	// Fetching a site's icon from the site, a setting off by default (docs/entry-icons.md). On where
-	// the transport caps a reply's size and time and says where a redirect points.
-	iconFetch: { extension: true, mobile: false, desktop: true },
+	// Fetching a site's icon from the site, a setting off by default (docs/entry-icons.md). Every
+	// transport caps a reply's size and time and says where a redirect points.
+	iconFetch: true,
 } satisfies Record<string, Capability>;
 
 export type CapabilityKey = keyof typeof CAPABILITIES;

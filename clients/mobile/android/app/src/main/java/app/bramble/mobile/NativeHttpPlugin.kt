@@ -19,6 +19,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
+import okhttp3.Headers
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -27,6 +28,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 
 /**
  * Outbound HTTP for hosts the WebView cannot reach.
@@ -47,8 +49,9 @@ import okhttp3.Response
  * repo a day once (1255ab7b).
  *
  * **No redirects.** A redirect out of an API call means the session was rejected and the
- * destination is an HTML login page. The 3xx is returned as itself so the caller can say "bad
- * key" instead of failing opaquely on the login page.
+ * destination is an HTML login page. The 3xx is returned as itself, with its `location`, so the
+ * caller can say "bad key" instead of failing opaquely on the login page, or check where it points
+ * and follow it itself (a site's icon).
  */
 @CapacitorPlugin(name = "NativeHttp")
 class NativeHttpPlugin : Plugin() {
@@ -107,7 +110,17 @@ class NativeHttpPlugin : Plugin() {
             else -> (body ?: ByteArray(0))
                 .toRequestBody(headers["Content-Type"]?.toMediaTypeOrNull())
         }
-        enqueue(call, url, method, headers, requestBody, (body?.size ?: 0).toLong())
+        // A reply from a host that isn't one of the user's services (a site's icon) comes with caps
+        // on its size and time. getInt, because getLong reads a number this small as absent.
+        val maxBytes = call.getInt("maxBytes")?.toLong()
+        val timeoutMs = call.getInt("timeoutMs")?.toLong()
+        enqueue(
+            call, url, method, headers, requestBody, (body?.size ?: 0).toLong(),
+            timeoutMs = timeoutMs,
+            // A capped request is small and can simply fail if Bramble is left, so it doesn't hold
+            // the transfer service (and its notification) up for a long run of them.
+            keepAlive = maxBytes == null,
+        ) { response -> reply(response, readWithin(response.body, maxBytes)) }
     }
 
     /**
@@ -160,14 +173,14 @@ class NativeHttpPlugin : Plugin() {
         requestBody: RequestBody?,
         bodySize: Long,
         callLimit: Boolean = true,
+        timeoutMs: Long? = null,
+        keepAlive: Boolean = true,
         answer: (Response) -> JSObject = { response ->
-            JSObject()
-                .put("status", response.code)
-                .put("body", Base64.encodeToString(response.body?.bytes() ?: ByteArray(0), Base64.NO_WRAP))
+            reply(response, response.body?.bytes() ?: ByteArray(0))
         },
     ) {
         // Keeps the process running if Bramble is left mid-request. See TransferService.
-        val transfer = Transfers.begin(context)
+        val transfer = if (keepAlive) Transfers.begin(context) else null
         val pending: Call
         try {
             val request = Request.Builder()
@@ -183,17 +196,22 @@ class NativeHttpPlugin : Plugin() {
             val idle = 60L + bodySize / 8_192L
             pending = client.newBuilder()
                 .readTimeout(idle, TimeUnit.SECONDS)
-                .callTimeout(if (callLimit) maxOf(600L, 2 * idle) else 0L, TimeUnit.SECONDS)
+                .callTimeout(
+                    timeoutMs ?: if (callLimit) maxOf(600L, 2 * idle) * 1000 else 0L,
+                    TimeUnit.MILLISECONDS,
+                )
                 .build()
                 .newCall(request)
         } catch (e: Exception) {
             // A malformed URL or header: nothing was sent.
-            Transfers.end(transfer)
+            transfer?.let(Transfers::end)
             return call.reject(e.message ?: e.toString())
         }
 
-        transfer.call = pending
-        if (transfer.expired) pending.cancel()
+        if (transfer != null) {
+            transfer.call = pending
+            if (transfer.expired) pending.cancel()
+        }
         pending.enqueue(object : Callback {
             override fun onResponse(c: Call, response: Response) {
                 try {
@@ -201,7 +219,7 @@ class NativeHttpPlugin : Plugin() {
                 } catch (e: IOException) {
                     fail(e)
                 } finally {
-                    Transfers.end(transfer)
+                    transfer?.let(Transfers::end)
                 }
             }
 
@@ -209,12 +227,12 @@ class NativeHttpPlugin : Plugin() {
                 try {
                     fail(e)
                 } finally {
-                    Transfers.end(transfer)
+                    transfer?.let(Transfers::end)
                 }
             }
 
             private fun fail(e: IOException) {
-                if (Transfers.interrupted(transfer)) {
+                if (transfer != null && Transfers.interrupted(transfer)) {
                     // Same code as iOS, so the shared adapter reports it as interrupted, not failed.
                     call.reject("Bramble was closed before this finished", "interrupted")
                 } else {
@@ -248,6 +266,29 @@ internal fun refusal(e: IOException): String? = when {
             .any { it is CertificateException || it is CertPathValidatorException } ->
         "untrusted_certificate"
     else -> null
+}
+
+/** A reply for the webview: its status, its body as base64, and its headers. */
+private fun reply(response: Response, body: ByteArray): JSObject =
+    JSObject()
+        .put("status", response.code)
+        .put("body", Base64.encodeToString(body, Base64.NO_WRAP))
+        .put("headers", JSObject().apply { for ((k, v) in lowercased(response.headers)) put(k, v) })
+
+/** Header names lower-cased, as the other transports give them; a repeated header joined by ", ". */
+internal fun lowercased(headers: Headers): Map<String, String> =
+    headers.names().associate { name -> name.lowercase() to headers.values(name).joinToString(", ") }
+
+/** A reply's body, refused once it is more than [max] bytes: up front when it says so, else as
+ *  soon as that many have arrived. Read whole when there is no [max]. */
+internal fun readWithin(body: ResponseBody?, max: Long?): ByteArray {
+    if (body == null) return ByteArray(0)
+    if (max == null) return body.bytes()
+    val tooLong = { IOException("the reply is over $max bytes") }
+    if (body.contentLength() > max) throw tooLong()
+    val source = body.source()
+    if (source.request(max + 1)) throw tooLong()
+    return source.buffer.readByteArray()
 }
 
 /** The request's own User-Agent when it set one, else [userAgent]. */

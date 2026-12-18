@@ -52,17 +52,18 @@ function mount(target: string, on: boolean) {
 }
 
 describe("Fetch site icons", () => {
-	it("is off by default and only where the platform can fetch", () => {
-		mount("chromium", false);
-		expect(
-			screen
-				.getByRole("button", { name: "Toggle fetching site icons" })
-				.getAttribute("aria-pressed"),
-		).toBe("false");
-		expect(screen.queryByRole("button", { name: "Fetch for existing logins" })).toBeNull();
-		cleanup();
-		mount("ios", false);
-		expect(screen.queryByText("Fetch site icons")).toBeNull();
+	it("is off by default, in every app", () => {
+		for (const target of ["chromium", "firefox", "desktop", "android", "ios"]) {
+			mount(target, false);
+			expect(
+				screen
+					.getByRole("button", { name: "Toggle fetching site icons" })
+					.getAttribute("aria-pressed"),
+				target,
+			).toBe("false");
+			expect(screen.queryByRole("button", { name: "Fetch for existing logins" })).toBeNull();
+			cleanup();
+		}
 	});
 
 	it("queues every login without an icon that can have one", async () => {

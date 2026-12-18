@@ -19,8 +19,9 @@ import UIKit
  *
  * So: an ephemeral session that accepts no cookies and a delegate that refuses redirects. A
  * redirect out of an API call means the session was rejected and the destination is an HTML
- * login page, so the 3xx is returned as itself and the caller can say "bad key" rather than
- * failing opaquely somewhere else.
+ * login page, so the 3xx is returned as itself, with its `location`, and the caller can say "bad
+ * key" rather than failing opaquely somewhere else, or check where it points and follow it itself
+ * (a site's icon).
  */
 @objc(NativeHttpPlugin)
 public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -33,7 +34,7 @@ public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     /// Answers every redirect with "do not follow", which surfaces the 3xx as the response.
-    private class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+    fileprivate class RefuseRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(
             _ session: URLSession,
             task: URLSessionTask,
@@ -107,11 +108,87 @@ public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
             request.httpBody = body
         }
         request.timeoutInterval = timeout(forBody: request.httpBody?.count ?? 0)
+        // A reply from a host that isn't one of the user's services (a site's icon) comes with caps
+        // on its size and time, so it is read as it arrives rather than whole.
+        if let limit = call.getInt("maxBytes") {
+            let deadline = call.getInt("timeoutMs").map { DispatchTimeInterval.milliseconds($0) }
+            run(call) { done in
+                let task = self.session.dataTask(with: request)
+                task.delegate = CappedReply(limit: limit) { data, response, error in
+                    done(response, error) { http in Self.reply(http, data) }
+                }
+                if let deadline {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + deadline) { [weak task] in
+                        task?.cancel()
+                    }
+                }
+                return task
+            }
+            return
+        }
         run(call) { done in
             self.session.dataTask(with: request) { data, response, error in
-                done(response, error) { http in
-                    ["status": http.statusCode, "body": (data ?? Data()).base64EncodedString()]
-                }
+                done(response, error) { http in Self.reply(http, data ?? Data()) }
+            }
+        }
+    }
+
+    /// A reply for the webview: its status, its body as base64, and its headers, names lower-cased
+    /// as the other transports give them.
+    private static func reply(_ http: HTTPURLResponse, _ body: Data) -> PluginCallResultData {
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields {
+            if let name = name as? String, let value = value as? String {
+                headers[name.lowercased()] = value
+            }
+        }
+        return ["status": http.statusCode, "body": body.base64EncodedString(), "headers": headers]
+    }
+
+    /// What a capped reply fails with once it runs past its limit.
+    private struct ReplyTooLarge: LocalizedError {
+        let limit: Int
+        var errorDescription: String? { "the reply is over \(limit) bytes" }
+    }
+
+    /// Reads one reply up to `limit` bytes and fails it past that: up front when it says so, else
+    /// as soon as that many have arrived. A task's own delegate, so it refuses redirects too.
+    private final class CappedReply: RefuseRedirects, URLSessionDataDelegate {
+        private let limit: Int
+        private let finish: (Data, URLResponse?, Error?) -> Void
+        private var data = Data()
+        private var tooLarge = false
+
+        init(limit: Int, finish: @escaping (Data, URLResponse?, Error?) -> Void) {
+            self.limit = limit
+            self.finish = finish
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+        ) {
+            tooLarge = response.expectedContentLength > Int64(limit)
+            completionHandler(tooLarge ? .cancel : .allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+            guard !tooLarge else { return }
+            if data.count + chunk.count > limit {
+                tooLarge = true
+                dataTask.cancel()
+                return
+            }
+            data.append(chunk)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if tooLarge {
+                finish(Data(), nil, ReplyTooLarge(limit: limit))
+            } else {
+                finish(data, task.response, error)
             }
         }
     }
@@ -134,9 +211,7 @@ public class NativeHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         request.timeoutInterval = timeout(forBody: size)
         run(call) { done in
             self.session.uploadTask(with: request, fromFile: file) { data, response, error in
-                done(response, error) { http in
-                    ["status": http.statusCode, "body": (data ?? Data()).base64EncodedString()]
-                }
+                done(response, error) { http in Self.reply(http, data ?? Data()) }
             }
         }
     }
