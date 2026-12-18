@@ -293,6 +293,27 @@ describe("entries", () => {
 	});
 });
 
+describe("config", () => {
+	it("shows, reads and sets the idle lock, within its bounds, under the CLI's own key", async () => {
+		const { run, storage } = setup();
+		expect(await run("config")).toEqual({ config: { "idle-lock": 15 } });
+		expect(await run("config", { key: "idle-lock", value: "30" })).toEqual({
+			key: "idle-lock",
+			value: 30,
+		});
+		expect(await storage.getMeta("cli.idleLockMinutes")).toBe(30);
+		expect(await run("config", { key: "idle-lock" })).toEqual({ key: "idle-lock", value: 30 });
+		for (const bad of ["0", "1441", "2.5", "soon"]) {
+			await expect(run("config", { key: "idle-lock", value: bad })).rejects.toThrow(
+				"idle-lock takes whole minutes from 1 to 1440.",
+			);
+		}
+		await expect(run("config", { key: "constructor" })).rejects.toThrow(
+			'There\'s no setting called "constructor". Settings: idle-lock.',
+		);
+	});
+});
+
 describe("generate", () => {
 	it("makes passwords and passphrases within the generator's bounds, with no vault", async () => {
 		const { run } = setup();

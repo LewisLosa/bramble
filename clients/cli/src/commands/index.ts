@@ -3,6 +3,7 @@
 
 import type { ZodType } from "@core/zod";
 import { z } from "@core/zod";
+import { config, configArgs } from "./config";
 import type { Context, Result } from "./context";
 import * as entries from "./entries";
 import { generate, generateArgs } from "./generate";
@@ -31,6 +32,7 @@ export const COMMANDS: Record<string, Command> = {
 	edit: { args: entries.editArgs, run: entries.edit },
 	rm: { args: entries.rmArgs, run: entries.rm },
 	generate: { args: generateArgs, run: generate },
+	config: { args: configArgs, run: config },
 };
 
 export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {

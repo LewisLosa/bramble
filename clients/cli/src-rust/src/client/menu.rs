@@ -77,6 +77,7 @@ mod tests {
                 "select",
                 "vault create",
                 "vault remove",
+                "config",
             ]
         );
         let list = rows.iter().find(|c| c.label == "list").unwrap();

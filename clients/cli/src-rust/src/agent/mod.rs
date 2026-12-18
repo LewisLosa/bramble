@@ -34,26 +34,46 @@ use crate::{
     BUNDLE,
 };
 
+/// `bramble config idle-lock`, in minutes (src/commands/config.ts).
+pub const IDLE_LOCK_KEY: &str = "cli.idleLockMinutes";
+const IDLE_LOCK_MINUTES: std::ops::RangeInclusive<u64> = 1..=1440;
+const IDLE_LOCK_FALLBACK_MINUTES: u64 = 15;
+
 /// How long an unlocked vault stays open with nothing asked of it, and how long a locked agent
 /// waits for another command before it exits. Each can be set in the environment (seconds), for
-/// scripts and for tests.
+/// scripts and for tests; the idle lock otherwise comes from `config idle-lock`.
 pub struct Timers {
-    pub idle_lock: Duration,
+    pub idle_lock_override: Option<Duration>,
     pub exit_when_locked: Duration,
 }
 
 impl Timers {
     pub fn from_env() -> Self {
-        let secs = |name: &str, default: u64| {
+        let secs = |name: &str| {
             std::env::var(name)
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
-                .map_or(Duration::from_secs(default), Duration::from_secs)
+                .map(Duration::from_secs)
         };
         Timers {
-            idle_lock: secs("BRAMBLE_CLI_IDLE_LOCK_SECONDS", 15 * 60),
-            exit_when_locked: secs("BRAMBLE_CLI_EXIT_AFTER_SECONDS", 10),
+            idle_lock_override: secs("BRAMBLE_CLI_IDLE_LOCK_SECONDS"),
+            exit_when_locked: secs("BRAMBLE_CLI_EXIT_AFTER_SECONDS")
+                .unwrap_or(Duration::from_secs(10)),
         }
+    }
+
+    /// Read afresh each time the timer is set, so a change with `config` applies from the next
+    /// command on. A value out of bounds (edited by hand) is ignored, not obeyed.
+    pub fn idle_lock(&self, data_dir: &Path) -> Duration {
+        self.idle_lock_override.unwrap_or_else(|| {
+            let minutes = vault_store::get_meta(data_dir, IDLE_LOCK_KEY)
+                .ok()
+                .flatten()
+                .and_then(|v| v.as_u64())
+                .filter(|m| IDLE_LOCK_MINUTES.contains(m))
+                .unwrap_or(IDLE_LOCK_FALLBACK_MINUTES);
+            Duration::from_secs(minutes * 60)
+        })
     }
 }
 
@@ -120,7 +140,7 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
     let listener = UnixListener::bind(&socket).map_err(|e| format!("{}: {e}", socket.display()))?;
     vault_store::restrict_file(&socket)?;
 
-    let host = Rc::new(Host::new(data_dir));
+    let host = Rc::new(Host::new(data_dir.clone()));
     let engine = Engine::new(host.clone(), log.clone()).await?;
     engine.eval("bramble-cli.js", BUNDLE).await?;
     let drive_log = log.clone();
@@ -149,7 +169,7 @@ async fn serve(data_dir: PathBuf, timers: Timers, log: Rc<dyn Log>) -> Result<()
                         }
                     }
                 }
-                deadline = Instant::now() + if unlocked { timers.idle_lock } else { timers.exit_when_locked };
+                deadline = Instant::now() + if unlocked { timers.idle_lock(&data_dir) } else { timers.exit_when_locked };
             }
             _ = tokio::time::sleep_until(deadline) => {
                 if !unlocked {
@@ -331,4 +351,32 @@ async fn serve_connection(
     };
     let _ = send(&writer, &message).await;
     unlocked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_idle_lock_comes_from_config_within_bounds_unless_the_environment_sets_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let timers = Timers {
+            idle_lock_override: None,
+            exit_when_locked: Duration::from_secs(10),
+        };
+        assert_eq!(timers.idle_lock(dir.path()), Duration::from_secs(15 * 60));
+        for (stored, minutes) in [(30, 30), (0, 15), (1441, 15), (1440, 1440)] {
+            vault_store::set_meta(dir.path(), IDLE_LOCK_KEY.into(), json!(stored)).unwrap();
+            assert_eq!(
+                timers.idle_lock(dir.path()),
+                Duration::from_secs(minutes * 60),
+                "{stored}"
+            );
+        }
+        let overridden = Timers {
+            idle_lock_override: Some(Duration::from_secs(2)),
+            ..timers
+        };
+        assert_eq!(overridden.idle_lock(dir.path()), Duration::from_secs(2));
+    }
 }

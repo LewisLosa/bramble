@@ -63,6 +63,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "vaults", "unlock", "lock", "status", "select", "init", "vault",
         ],
     ),
+    ("Setup", &["config"]),
 ];
 
 /// Old rose for headings, bold names, as `vp` styles its help; plain where colour is off.
@@ -237,6 +238,14 @@ pub enum Command {
         avoid_ambiguous: bool,
     },
 
+    /// Show or change this app's settings: `config`, `config idle-lock`, `config idle-lock 30`
+    Config {
+        /// A setting's name (idle-lock)
+        key: Option<String>,
+        /// Its new value
+        value: Option<String>,
+    },
+
     /// Runs in the background, holding the open vault (started by the other commands)
     #[command(hide = true)]
     Agent,
@@ -407,6 +416,11 @@ pub fn request(command: Command) -> Result<(String, Value, Vec<PathBuf>), String
                 "symbols": if no_symbols { Some(false) } else { None },
                 "avoidAmbiguous": avoid_ambiguous.then_some(true),
             }),
+            vec![],
+        ),
+        Command::Config { key, value } => (
+            "config".into(),
+            json!({ "key": key, "value": value }),
             vec![],
         ),
         Command::Agent | Command::Selftest => return Err("not a request".into()),

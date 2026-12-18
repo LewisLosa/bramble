@@ -441,6 +441,18 @@ fn the_agent_keeps_nothing_open_that_its_client_was_handed() {
 }
 
 #[test]
+fn config_sets_the_idle_lock_where_the_agent_reads_it() {
+    let h = Home::new();
+    assert_eq!(h.ok(&["config"])["config"]["idle-lock"], 15);
+    h.ok(&["config", "idle-lock", "45"]);
+    assert_eq!(h.ok(&["config", "idle-lock"])["value"], 45);
+    // The key the TypeScript side writes is the one the agent's timer reads.
+    let stored = vault_store::get_meta(&h.data(), bramble_cli::agent::IDLE_LOCK_KEY).unwrap();
+    assert_eq!(stored, Some(serde_json::json!(45)));
+    h.fails(&["config", "idle-lock", "0"], "from 1 to 1440");
+}
+
+#[test]
 fn in_the_desktop_apps_folder_vaults_are_removed_in_the_app_only() {
     let h = Home::new();
     h.ok(&["init", "--name", "Work", "--master-password", PW]);

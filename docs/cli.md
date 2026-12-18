@@ -128,7 +128,7 @@ through its old name, `storage::ops`.
   executable and pid) to `agent.log`, by command name only, never the arguments.
 - The idle lock defaults to 15 minutes and a locked agent exits after 10 seconds;
   `BRAMBLE_CLI_IDLE_LOCK_SECONDS` and `BRAMBLE_CLI_EXIT_AFTER_SECONDS` change them (scripts, tests).
-  `config` will set the idle lock too.
+  `config idle-lock` sets the idle lock (Config, below).
 - Hardening in the agent: no core dumps; not dumpable on Linux (so other programs of the same user
   can't read its memory); no debugger attach on macOS; the vault key is wiped on lock.
 - The agent starts with nothing open but `/dev/null` on its standard streams: the client marks
@@ -232,6 +232,22 @@ $ bramble vaults
   vault the running app has open, and the app's sync, pairing and autofill follow it, so writing it
   from the CLI would point them at a vault the app isn't in. With nothing selected here, the CLI
   starts from the app's open vault (read only), else the only vault.
+
+## Config
+
+```
+bramble config                      every setting, its value and its bounds
+bramble config idle-lock            one setting's value
+bramble config idle-lock 30         change it
+```
+
+- One setting so far: `idle-lock`, how many minutes an unlocked vault stays open with nothing
+  asked of it. Whole minutes from 1 to 1440, 15 by default. No "never": an agent holding the key
+  until logout is a standing risk, and a day covers a working session.
+- Kept in `meta.json` under the CLI's own keys (`cli.idleLockMinutes`), so in the desktop app's
+  folder they sit apart from the app's settings. The agent reads it afresh each time it sets its
+  timer, so a change applies from the next command; a value edited by hand out of bounds is
+  ignored. `BRAMBLE_CLI_IDLE_LOCK_SECONDS` still overrides it (tests, scripts).
 
 ## Output
 
@@ -486,5 +502,4 @@ in the lockfile through vitest.
 ## Left to the builder
 
 - The exact JSON shapes of `--json` output (stable once released).
-- The idle timeout's bounds, and where `config` stores its values (`meta.json`).
 - Whether `get` copies to the clipboard (`--copy`) in v1.
