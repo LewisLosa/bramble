@@ -208,8 +208,8 @@ password's key. The fix is to update it, as with admission today.
 ## Not doing
 
 - **Read-only members.** Anyone with the vault key can write. An honest read-only would need every
-  device to check who signed each edit. Separate vaults cover it. A password that can't delete is
-  designed in [family-permissions.md](family-permissions.md), backed by Recently deleted.
+  device to check who signed each edit. Separate vaults cover it. A password that can't delete,
+  checked by signed deletes, is designed in [family-permissions.md](family-permissions.md).
 - **Accounts or email invites.** These need a server holding vaults, which Bramble doesn't run. A
   family admin doesn't: devices check an admin's signature themselves
   ([family-permissions.md](family-permissions.md)).

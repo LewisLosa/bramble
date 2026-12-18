@@ -6,24 +6,34 @@ admission review before any code.
 
 A family vault has a password per person. This adds two things on top. A password can be an
 **admin**, and only an admin can remove a person, someone else's device or another admin. A
-password can also be set so its holder **can't delete** entries. Every vault also gets **Recently
-deleted**, which keeps a deleted entry for 30 days on every device, so nothing a child deletes, with
-our app or a modified one, is lost.
+password can also be set so its holder **can't delete** entries. Both are enforced by signatures
+the other devices check, not only by the app hiding buttons. Every vault also gets **Recently
+deleted** and **Earlier versions**, which keep what a delete or an edit removed for 30 days on every
+device.
 
 This reverses "no roles" in multiple-passwords.md (decided 2026-12-18).
 
 ## What can be enforced
 
 Every device holds the vault key, so a device can always read every entry, change its own copy and
-leave the group. Nothing stops that. What can be enforced is what the other devices accept. A change
-that needs an admin carries a signature from an admin password's key, and a device drops a change
-whose signature doesn't check out, the way it drops a device no admission record names today
+leave the group. Nothing stops that. What can be enforced is what the other devices accept: a change
+carries a signature, and a device drops a change whose signer may not make it, the way it drops a
+device no admission record names today
 ([p2p-sync-revocation-hardening.md](p2p-sync-revocation-hardening.md), "Group admission key").
 
-The admin key comes from the admin's password and is never stored, so a device where that password
-was never typed can't sign as the admin. Every device holds every password's slot, though, so a
-member can guess an admin's password offline and then act as the admin. Making a password an admin
-holds it to a stronger strength check than the other roles.
+Two keys sign:
+
+- **An admin password's key** signs admin actions. It comes from the admin's password, typed each
+  time, and is never stored, so a device where that password was never typed can't sign as the
+  admin.
+- **A device's own signing key** signs its deletes. Every device already has one: the `sigKey` in
+  its roster entry, kept on the device ([sync-keys-at-rest.md](sync-keys-at-rest.md)). The `admit`
+  record that let the device in names it under one password's key, so a device's deletes carry that
+  password's role. Nobody types anything to delete.
+
+Every device holds every password's slot, so a member can guess an admin's password offline and then
+act as the admin. Making a password an admin holds it to a stronger strength check than the other
+roles.
 
 ## What people see
 
@@ -38,21 +48,21 @@ Settings, Passwords:
 ```
 
 Add a password and each row's menu offer three roles: Admin, Member and Can't delete. A Member can
-do everything but the admin actions below. Can't delete is a Member without Delete, bulk delete and
-Move to another vault.
+do everything but the admin actions below. Can't delete is a Member whose deletes other devices
+refuse: Delete, bulk delete, removing an attachment and Move to another vault. The app hides those.
 
 Admin actions ask for the admin's password each time, also on a device unlocked with Face ID or a
 security key:
 
 - Add or remove a password, or change its role
 - Remove a device that isn't your own
-- Delete forever from Recently deleted
+- Delete forever from Recently deleted or Earlier versions
 - Show the emergency code or make a new one
 
 Anyone can change their own password, add their own devices and remove their own devices.
 
-A vault with one password works as it does now: no roles, nothing signed, and removing a device
-asks for nothing new. Recently deleted is the one change it sees.
+A vault with one password works as it does now: no roles, nothing checked, and removing a device
+asks for nothing new. Recently deleted and Earlier versions are the changes it sees.
 
 ## Who is an admin
 
@@ -69,6 +79,10 @@ Roles ride on the admission records from multiple-passwords.md, merged by union 
 `role` and `drop` records apply in stamp order, ties broken by record id, and one that would leave
 no admin is skipped. Two admins demoting each other at once leaves the earlier change standing and
 one admin. The future-stamp guard (`isFutureStamp`) applies to these stamps as to the roster's.
+
+A device named by `admit` records under more than one password's key takes the highest of their
+roles. Only a password's own key can sign an `admit` under it, so a device can be raised only by
+someone who knows a higher password.
 
 ### The first admin
 
@@ -92,12 +106,19 @@ Once a vault has a second password, an updated device drops:
   under (removing your own device), nor the removed device itself (Stop syncing this device). Roster
   tombstones gain `by` and `sig`, and a signed copy beats an unsigned one at the same stamp.
 - An `add`, `role` or `drop` not signed by an admin key.
+- A changed password slot (`password.slot:<id>`) unless a `link` from that slot's current key names
+  the new one, and a `null` slot unless an admin's `drop` names it. Slots ride synced settings, so
+  without this any member could replace an admin's slot and the admin's password would stop opening
+  the vault on every device.
+- A security key's removal ([security-key-sync.md](security-key-sync.md)) unless it's signed by an
+  admin or by the password that added the key. Key records gain the adding password's key.
 - A group key rotation ([group-key-rotation.md](group-key-rotation.md)) not started by an admin, so
   nobody can rotate an admin out.
+- A delete from a Can't delete password (below).
 
-Older builds keep taking unsigned removals until they update, as with admission today. When one
-passes such a removal on, updated devices still drop it, because the missing signature travels
-with it.
+Older builds keep taking unsigned changes until they update, as with admission today. When one
+passes such a change on, updated devices still drop it, because the missing signature travels with
+it.
 
 ### The emergency code belongs to admins
 
@@ -107,34 +128,49 @@ only to an admin, and making a new one is an admin action.
 
 ## Can't delete
 
-The app hides Delete, bulk delete and Move to another vault from a Can't delete password. That's
-all the enforcement there is: a modified app can still delete. Recently deleted covers it, since
-what a modified app deletes stays on every other device.
+Every build signs its deletes from the release that brings this, in every vault, so a vault already
+has signed history when it gets a second password.
 
-Edits aren't covered. The password changelog ([password-changelog.md](password-changelog.md)) keeps
-the old password when our app changes one, but a modified app can overwrite an entry and its
-changelog. Backups cover that.
+- **A delete carries `by` and `sig`.** `by` is the deleting device's roster id, and `sig` is its
+  signing key over the delete's id, stamp and history (`id`, `hlc`, `vv`, `floor`). File deletions
+  (`fileTombstones`, `fileCascades`) are signed the same way.
+- **Deletes stay separate.** Today two deletes of one entry join into one tombstone
+  (`mergeTombstones` in `vault-merge.ts`), which can't carry two signatures. A tombstone keeps each
+  signed delete, and the tombstone a device acts on joins only the deletes it accepted.
+- **A device checks each delete.** It verifies `sig` against the device's `sigKey`, finds the
+  password that admitted the device, and drops the delete if that password is Can't delete, or if
+  the delete is unsigned once the vault has a second password. The entry stays on every updated
+  device. The deleting device shows it gone until the entry's next edit reaches it.
+- **Move to another vault** is a delete in the vault it leaves, so it's refused too.
 
-## Recently deleted
+Edits aren't signed, and a Can't delete password can edit. A modified app could overwrite an entry
+with nothing, so Earlier versions keeps what every edit replaced (below), and nothing is lost.
+
+## Recently deleted and Earlier versions
 
 On every vault, family or not.
 
-- When a delete removes an entry from this device, whether made here or merged in from another
-  device, the device keeps the last sealed version it held. So does a conflict choice that drops a
-  version ([sync-conflicts.md](sync-conflicts.md)).
-- Kept on this device only, in a per-vault store beside the quarantine store
+- When a delete removes an entry from this device, whether made here or merged in, the device
+  keeps the last sealed version it held: **Recently deleted**.
+- When an edit or a conflict choice ([sync-conflicts.md](sync-conflicts.md)) replaces the version
+  this device held, it keeps the replaced one: **Earlier versions**, shown on the entry.
+- Both live on this device only, in a per-vault store beside the quarantine store
   ([sync-vault-pinning-and-quarantine.md](sync-vault-pinning-and-quarantine.md), Task 3), with the
-  time the delete reached this device. The time is this device's, so a delete stamped in the past
-  can't make it expire sooner.
+  time the change reached this device. The time is this device's, so a change stamped in the past
+  can't make anything expire sooner.
 - Kept 30 days, sealed as it arrived; nothing is decrypted to keep it. A key rotation re-seals it
   with the rest of the vault, and deleting the vault deletes it.
-- Files the entry held stay for the same 30 days: the cascade that removes them waits.
-- Restore writes the kept version back as a new version whose history includes the delete
-  (`heldVersions` in `vault-merge.ts` already returns the tombstone), so `survivors` keeps it in
-  every merge and it reaches the other devices as an ordinary edit. Anyone can restore.
+- A deleted entry's files keep their records already (a delete only marks them, `fileCascades`), and
+  their blobs are kept the same 30 days, so a restore shows them again (`shownFiles`).
+- Restore writes the kept version back as a new version whose history includes what replaced it
+  (`heldVersions` in `vault-merge.ts` already returns the tombstone and siblings), so `survivors`
+  keeps it in every merge and it reaches the other devices as an ordinary edit. Anyone can restore.
 - Delete forever clears it on every device with a `purge` record, carried with the admission
   records. On a family vault an admin signs it; on a one-password vault it's a confirm, unsigned.
   Once a vault has a second password, devices drop unsigned purges.
+
+Entries are a few KB, so 30 days of edits costs little. Files are records of their own that point at
+their entry ([file-attachments.md](file-attachments.md)), so an edit copies no file data.
 
 ## The mailbox
 
@@ -144,19 +180,17 @@ size ([mailbox-service.md](mailbox-service.md), "Sizes").
 
 ## Rollout
 
-Recently deleted first, on its own. It changes nothing on the wire, and it's what protects a family
-from a modified app on a Can't delete password.
-
-Roles follow multiple-passwords.md's two releases. The read side learns the records, pins the
-founding key and refuses unsigned removals in vaults with two passwords. The write side shows
-roles.
+1. **Recently deleted and Earlier versions,** on their own. Nothing changes on the wire.
+2. **Read side,** with multiple-passwords.md's read side: every build signs its deletes, keeps
+   signed deletes apart, learns the role records and pins the founding key. Nothing is refused yet.
+3. **Write side:** roles appear, and devices start refusing in vaults with a second password.
 
 ## Not doing
 
-- **Signed entry writes**, so devices could refuse a Can't delete password's deletes, or members who
-  can only read. Every write and delete would carry its author's signature through the merge, the
-  combining of concurrent edits, and older builds that rewrite the payload. Recently deleted gets a
-  family the same result, nothing lost, for a fraction of the work.
+- **Signed edits,** so a Can't delete password couldn't edit, or members who can only read. A
+  signature would have to cover the sealed entry, which recording a use rewrites without a new stamp
+  (`touch`), and combined edits are written by no device (`MERGE_WRITER_PREFIX` in `causal.ts`).
+  Earlier versions keeps what an edit replaced, so nothing is lost without it.
 - **Hiding entries from a password.** Anyone with the vault key reads everything. What one person
   shouldn't see goes in a vault only their password opens.
 
@@ -166,3 +200,5 @@ roles.
 - Stamps on `add` as well as `role` and `drop`, and re-adding a dropped password as a new key.
 - Record caps: a device with no key keeps four records per device and four links. `role` and
   `purge` records come on top, so check the caps against a family of eight.
+- Keeping signed deletes apart against the merge's laws (commutative, associative, idempotent) and
+  older builds that join them.
