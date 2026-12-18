@@ -4,9 +4,9 @@ Status: design, not built (2026-12-18). Builds on [multiple-passwords.md](multip
 which isn't built either. The admin part decides who may remove whom, so it joins that doc's
 admission review before any code.
 
-A family vault has a password per person. This adds two things on top. A password can be an
-**admin**, and only an admin can remove a person, someone else's device or another admin. A
-password can also be set so its holder **can't delete** entries. Both are enforced by signatures
+A family vault has a password per person. This adds two things on top. A password or a security
+key can be an **admin**, and only an admin can remove a person, someone else's device or another
+admin. A password can also be set so its holder **can't delete** entries. Both are enforced by signatures
 the other devices check, not only by the app hiding buttons. Every vault also gets **Recently
 deleted** and **Earlier versions**, which keep what a delete or an edit removed for 30 days on every
 device.
@@ -21,11 +21,12 @@ carries a signature, and a device drops a change whose signer may not make it, t
 device no admission record names today
 ([p2p-sync-revocation-hardening.md](p2p-sync-revocation-hardening.md), "Group admission key").
 
-Two keys sign:
+Two kinds of key sign:
 
-- **An admin password's key** signs admin actions. It comes from the admin's password, typed each
-  time, and is never stored, so a device where that password was never typed can't sign as the
-  admin.
+- **An admin key** signs admin actions. It comes from an admin password, typed each time, or from
+  an admin security key, touched with its PIN each time (see [Security keys as
+  admins](#security-keys-as-admins)). It is never stored, so a device where that password was never
+  typed, or that key never touched, can't sign as the admin.
 - **A device's own signing key** signs its deletes. Every device already has one: the `sigKey` in
   its roster entry, kept on the device ([sync-keys-at-rest.md](sync-keys-at-rest.md)). The `admit`
   record that let the device in names it under one password's key, so a device's deletes carry that
@@ -33,7 +34,12 @@ Two keys sign:
 
 Every device holds every password's slot, so a member can guess an admin's password offline and then
 act as the admin. Making a password an admin holds it to a stronger strength check than the other
-roles.
+roles. A security key can't be guessed, so a family that wants no way around its admins makes two
+security keys the admins and every password a Member.
+
+Whatever signs, it hands its power to the app it's used in. An admin who types their password into,
+or touches their key on, a device running a modified app has given that app what it needs to act as
+them. Admin actions belong on the admin's own devices.
 
 ## What people see
 
@@ -51,10 +57,24 @@ Add a password and each row's menu offer three roles: Admin, Member and Can't de
 do everything but the admin actions below. Can't delete is a Member whose deletes other devices
 refuse: Delete, bulk delete, removing an attachment and Move to another vault. The app hides those.
 
-Admin actions ask for the admin's password each time, also on a device unlocked with Face ID or a
-security key:
+Settings, Security keys, once a vault has a second password:
+
+```
+ Security keys
+   Sam's YubiKey     Admin     ⋯
+   Alex's key                  ⋯
+   + Add a security key
+```
+
+A key's menu has Make admin or Remove admin, and Remove. A security key is an admin or it isn't. It
+has no Member or Can't delete, because a device's role comes from the password it joined with, not
+from how it's unlocked.
+
+Admin actions ask for an admin's password or an admin security key each time, also on a device
+unlocked with Face ID. One prompt takes either: type the password, or touch any admin key.
 
 - Add or remove a password, or change its role
+- Make a security key an admin, or remove one
 - Remove a device that isn't your own
 - Delete forever from Recently deleted or Earlier versions
 - Show the emergency code or make a new one
@@ -70,14 +90,15 @@ asks for nothing new. Recently deleted and Earlier versions are the changes it s
 
 Roles ride on the admission records from multiple-passwords.md, merged by union in the roster:
 
-- `add { from, key, role, sig }` names a new password's admission key and its role. `from` must be
-  an admin key.
-- `role { from, key, role, hlc, sig }` changes a password's role. `from` must be an admin key.
+- `add { from, key, role, slot?, sig }` names a new password's admission key and its role, or, with
+  `slot`, a security key's admin key (below). `from` must be an admin key.
+- `role { from, key, role, hlc, sig }` changes a password's role, or makes a security key an admin or
+  not. `from` must be an admin key.
 - `drop { from, key, hlc, sig }` removes a password. `from` must be an admin key.
 - `link { from, to, sig }`, a password change, carries the old key's role to the new key.
 
 `role` and `drop` records apply in stamp order, ties broken by record id, and one that would leave
-no admin is skipped. Two admins demoting each other at once leaves the earlier change standing and
+no admin, password or security key, is skipped. Two admins demoting each other at once leaves the earlier change standing and
 one admin. The future-stamp guard (`isFutureStamp`) applies to these stamps as to the roster's.
 
 A device named by `admit` records under more than one password's key takes the highest of their
@@ -98,6 +119,32 @@ your own password into the device showing the code. So a child's device can plan
 key only on a device whose owner typed their password into the child's device. A device that hears
 a different founding key from a member keeps its own and says so in the sync log.
 
+### Security keys as admins
+
+A security key's admin key comes from the key's PRF, the secret Bramble already reads to unlock with
+it ([security-keys.md](security-keys.md)), under a salt of its own:
+
+    adminSalt = SHA-256("bramble/admin-prf/v1\n" + foundingKey)
+    adminKey  = Ed25519(HKDF(PRF(credential, adminSalt), "bramble/admin-key/v1"))
+
+- **The same on every device.** Only keys that travel ([security-key-sync.md](security-key-sync.md))
+  can be admins: under `bramble.sh`, a roaming key, its secret read with the PIN. One credential
+  answers on every device, and the salt comes from the pinned founding key, so every device derives
+  the same admin key and the salt never changes.
+- **One salt for every admin key.** PRF output differs per credential, so one salt still gives each
+  key its own admin key, and one prompt can ask for it from whichever admin key is plugged in. The
+  device derives the public half and finds the admin record that names it.
+- **Apart from unlocking.** Unlocking reads the key's PRF under its slot's salt; only an admin action
+  reads it under `adminSalt`. Our app never derives the admin key at unlock.
+- **Making a key an admin** takes an admin action plus a touch of that key, with its PIN, to derive
+  its public half. The `add` names it, with `slot` pointing at the key's `unlockKey:<slotId>` record
+  so the list can show its name.
+- **Removing the key** from the vault drops its admin role, and is an admin action while it is one.
+- **Lost key.** Another admin removes it. With no admin left who can sign, the emergency code makes
+  one (below). The app nudges a family to keep two admins.
+
+Admin keys need `securityKeySync` on, since a key that doesn't travel answers on one device only.
+
 ### What devices refuse
 
 Once a vault has a second password, an updated device drops:
@@ -111,7 +158,8 @@ Once a vault has a second password, an updated device drops:
   without this any member could replace an admin's slot and the admin's password would stop opening
   the vault on every device.
 - A security key's removal ([security-key-sync.md](security-key-sync.md)) unless it's signed by an
-  admin or by the password that added the key. Key records gain the adding password's key.
+  admin or by the password that added the key, and only by an admin if the key is an admin. Key
+  records gain the adding password's key.
 - A group key rotation ([group-key-rotation.md](group-key-rotation.md)) not started by an admin, so
   nobody can rotate an admin out.
 - A delete from a Can't delete password (below).
@@ -125,6 +173,10 @@ it.
 The emergency code unlocks the vault and vouches for a new password ([remote-erase.md](remote-erase.md)),
 so whoever holds it can reset an admin's password and become the admin. Settings shows the code
 only to an admin, and making a new one is an admin action.
+
+It is also the way back when no admin can sign: every admin password forgotten, every admin key
+lost. The code derives one more key under its own label, pinned on each device as the erase key is,
+and that key may sign a `role` record making any password or security key an admin.
 
 ## Can't delete
 
@@ -184,6 +236,7 @@ size ([mailbox-service.md](mailbox-service.md), "Sizes").
 2. **Read side,** with multiple-passwords.md's read side: every build signs its deletes, keeps
    signed deletes apart, learns the role records and pins the founding key. Nothing is refused yet.
 3. **Write side:** roles appear, and devices start refusing in vaults with a second password.
+   Admin security keys appear where `securityKeySync` is on.
 
 ## Not doing
 
@@ -193,6 +246,12 @@ size ([mailbox-service.md](mailbox-service.md), "Sizes").
   Earlier versions keeps what an edit replaced, so nothing is lost without it.
 - **Hiding entries from a password.** Anyone with the vault key reads everything. What one person
   shouldn't see goes in a vault only their password opens.
+- **Signing with the security key's own WebAuthn signature.** It would keep the signing key in the
+  hardware, but it buys little: a touch on a modified app still signs the one record that app asks
+  for, and "make Robin an admin" is one record. A security key slot keeps no public key (only
+  `credentialId` and its salt, [vault-format.md](vault-format.md)), so every admin key would be
+  registered again, and each app builds the signed data its own way. A key from the PRF works like a
+  password's.
 
 ## Open for the review
 
@@ -202,3 +261,5 @@ size ([mailbox-service.md](mailbox-service.md), "Sizes").
   `purge` records come on top, so check the caps against a family of eight.
 - Keeping signed deletes apart against the merge's laws (commutative, associative, idempotent) and
   older builds that join them.
+- One `adminSalt` for every admin key: check one prompt reads it from whichever key answers on each
+  backend (browsers, authenticator-rs, Windows, AuthenticationServices, yubikit).
