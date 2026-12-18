@@ -211,8 +211,26 @@ bramble unlock [vault] [--master-password P]           the selected vault when n
 - `vault remove` matches the apps' removal from the unlock screen: no master password, since
   nothing is open, but the vault's name typed to confirm (or `--yes`). It removes the vault from
   this device only; other devices keep it. An open vault is locked first.
-- `<vault>` is an id, a name (any case) or the start of a unique name. `--vault <vault>` picks one
-  for a single command without changing the selection.
+- `<vault>` is a number, an id, a name (any case) or the start of a unique name. `--vault <vault>`
+  picks one for a single command without changing the selection.
+- The number is the one `vault list` shows (`bramble select 2`): the registry's `number`, the N of
+  "Vault N", given when the vault is added and kept. Removing vault 2 leaves 1 and 3, so a number
+  a script already uses never moves to another vault. A name made only of digits is reached by its
+  id or its number.
+
+```
+$ bramble vault list
+  1  Personal
+* 3  Family     unlocked
+  4  Vault 4
+```
+
+- `*` is the selected vault: the one `select` chose, or the last one created or unlocked here
+  (unlocking selects, even a vault already open). The CLI keeps it under its own key,
+  `cli.selected-vault`, never the desktop's `active-vault`: in the desktop's folder that key is the
+  vault the running app has open, and the app's sync, pairing and autofill follow it, so writing it
+  from the CLI would point them at a vault the app isn't in. With nothing selected here, the CLI
+  starts from the app's open vault (read only), else the only vault.
 
 ## Output
 

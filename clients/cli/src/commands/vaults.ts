@@ -4,7 +4,7 @@ import type { RandomAccessSource } from "@core/backup/zip";
 import { z } from "@core/zod";
 import { invoke } from "../host";
 import { WrongPasswordError } from "../session/session";
-import { chooseVault, readVaults, setActiveVault } from "../session/vaults";
+import { chooseVault, readVaults, selectVault, type VaultSummary } from "../session/vaults";
 import { type Context, masterPassword, PASSWORD_FLAG, type Result, vaultFor } from "./context";
 import { pickVault } from "./pick";
 
@@ -70,13 +70,20 @@ export async function list(ctx: Context): Promise<Result> {
 		selected: v.id === selected?.id,
 		unlocked: v.id === open,
 	}));
-	const text =
-		rows.length === 0
-			? "No vaults on this device. Create one with `bramble vault create`."
-			: rows
-					.map((v) => `${v.selected ? "*" : " "} ${v.name}${v.unlocked ? "  (unlocked)" : ""}`)
-					.join("\n");
-	return { data: { vaults: rows }, text };
+	return { data: { vaults: rows }, text: vaultTable(rows) };
+}
+
+/** Number, name, and which is selected (`*`, as git marks its branch) and unlocked. */
+function vaultTable(rows: (VaultSummary & { selected: boolean; unlocked: boolean })[]): string {
+	if (rows.length === 0) return "No vaults on this device. Create one with `bramble vault create`.";
+	const numbers = Math.max(...rows.map((v) => String(v.number).length));
+	const names = Math.max(...rows.map((v) => v.name.length));
+	return rows
+		.map((v) => {
+			const line = `${v.selected ? "*" : " "} ${String(v.number).padStart(numbers)}  ${v.name}`;
+			return v.unlocked ? `${line.padEnd(numbers + 4 + names)}  unlocked` : line;
+		})
+		.join("\n");
 }
 
 export const removeArgs = z.object({ vault: z.string().optional(), yes: z.boolean().optional() });
@@ -103,7 +110,7 @@ export const vaultArg = z.object({ vault: z.string().optional() });
 
 export async function select(ctx: Context, args: z.infer<typeof vaultArg>): Promise<Result> {
 	const vault = await pickVault(ctx, await readVaults(ctx.storage), args.vault, "bramble select %");
-	await setActiveVault(ctx.storage, vault.id);
+	await selectVault(ctx.storage, vault.id);
 	return { data: { vault }, text: `${vault.name} is selected.` };
 }
 
@@ -112,6 +119,8 @@ export const unlockArgs = z.object({ vault: z.string().optional() });
 export async function unlock(ctx: Context, args: z.infer<typeof unlockArgs>): Promise<Result> {
 	const vault = await vaultFor(ctx, args.vault ?? ctx.vault, "bramble unlock %");
 	if (ctx.session.open?.id === vault.id) {
+		// Unlocking selects, open already or not, so the next command uses this one.
+		await selectVault(ctx.storage, vault.id);
 		return { data: { vault }, text: `${vault.name} is already unlocked.` };
 	}
 	const password = await masterPassword(ctx, `Master password for ${vault.name}:`);

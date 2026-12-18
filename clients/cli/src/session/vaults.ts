@@ -11,25 +11,44 @@ import {
 	VAULT_REGISTRY_KEY,
 } from "@core/vault/vault-registry";
 
-/** The desktop shell's key for the same thing (clients/desktop/src-tauri/src/pairing.rs). */
-export const ACTIVE_VAULT_KEY = "active-vault";
+/**
+ * The vault this app has selected. Its own key, never the desktop app's `active-vault`: in the
+ * desktop's folder (docs/cli.md, "Sharing the desktop app's vaults") that one says which vault the
+ * running app has open, and its sync, pairing and autofill follow it
+ * (clients/desktop/src/sync/roster.ts, src-tauri/src/pairing.rs). Writing it from here would point
+ * them at a vault the app isn't in.
+ */
+export const SELECTED_VAULT_KEY = "cli.selected-vault";
+
+/** The desktop app's open vault: read as where to start when nothing was selected here. */
+const APP_OPEN_VAULT_KEY = "active-vault";
 
 export interface VaultSummary {
 	id: string;
 	/** As the apps show it: the label, or "Vault N" for one without. */
 	name: string;
+	/**
+	 * Its number on this device, as `vault list` shows it and `select 2` takes it: kept in the
+	 * registry from when it was added, so a delete never moves another vault onto a number a script
+	 * already uses. The N of "Vault N".
+	 */
+	number: number;
 }
 
 export async function readVaults(storage: StorageAdapter): Promise<VaultSummary[]> {
 	const listed = listedVaults(parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY)));
-	return listed.map((v, i) => ({ id: v.id, name: displayLabel(v, i) }));
+	return listed.map((v, i) => ({ id: v.id, name: displayLabel(v, i), number: v.number ?? i + 1 }));
 }
 
 /**
- * A vault by id, by name (ignoring case), or by the start of a unique name. Ambiguity is an error
- * that lists what matched, so a script never acts on a guess.
+ * A vault by number, by id, by name (ignoring case), or by the start of a unique name. Ambiguity
+ * is an error that lists what matched, so a script never acts on a guess.
  */
 export function findVault(vaults: VaultSummary[], query: string): VaultSummary {
+	const byNumber = /^\d+$/.test(query.trim())
+		? vaults.find((v) => v.number === Number(query.trim()))
+		: undefined;
+	if (byNumber) return byNumber;
 	const byId = vaults.find((v) => v.id === query);
 	if (byId) return byId;
 	const q = query.trim().toLowerCase();
@@ -38,8 +57,8 @@ export function findVault(vaults: VaultSummary[], query: string): VaultSummary {
 		exact.length > 0 ? exact : vaults.filter((v) => v.name.toLowerCase().startsWith(q));
 	if (matches.length === 1) return matches[0] as VaultSummary;
 	if (matches.length === 0) throw new Error(`No vault called "${query}" on this device.`);
-	const list = matches.map((v) => `  ${v.name} (${v.id})`).join("\n");
-	throw new Error(`More than one vault matches "${query}"; name it by id:\n${list}`);
+	const list = matches.map((v) => `  ${v.number}  ${v.name}`).join("\n");
+	throw new Error(`More than one vault matches "${query}"; name it by number:\n${list}`);
 }
 
 export async function addVaultRecord(storage: StorageAdapter, label: string): Promise<string> {
@@ -55,20 +74,27 @@ export async function addVaultRecord(storage: StorageAdapter, label: string): Pr
 export async function forgetVaultRecord(storage: StorageAdapter, id: string): Promise<void> {
 	const current = parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY));
 	await storage.setMeta(VAULT_REGISTRY_KEY, removeVault(current, id));
-	if ((await storage.getMeta<string>(ACTIVE_VAULT_KEY)) === id) {
-		await storage.removeMeta(ACTIVE_VAULT_KEY);
+	if ((await storage.getMeta<string>(SELECTED_VAULT_KEY)) === id) {
+		await storage.removeMeta(SELECTED_VAULT_KEY);
 	}
 }
 
-export async function setActiveVault(storage: StorageAdapter, id: string): Promise<void> {
-	await storage.setMeta(ACTIVE_VAULT_KEY, id);
+export async function selectVault(storage: StorageAdapter, id: string): Promise<void> {
+	await storage.setMeta(SELECTED_VAULT_KEY, id);
 }
 
-/** The vault chosen with `select` (or last created or unlocked), else the only one; else none. */
+/**
+ * The vault chosen with `select` (or last created or unlocked here); else, sharing the desktop
+ * app's folder, the one the app has open; else the only one; else none.
+ */
 export async function selectedVault(storage: StorageAdapter): Promise<VaultSummary | undefined> {
 	const vaults = await readVaults(storage);
-	const active = await storage.getMeta<string>(ACTIVE_VAULT_KEY);
-	return vaults.find((v) => v.id === active) ?? (vaults.length === 1 ? vaults[0] : undefined);
+	for (const key of [SELECTED_VAULT_KEY, APP_OPEN_VAULT_KEY]) {
+		const id = await storage.getMeta<string>(key);
+		const found = vaults.find((v) => v.id === id);
+		if (found) return found;
+	}
+	return vaults.length === 1 ? vaults[0] : undefined;
 }
 
 /**
@@ -83,7 +109,7 @@ export async function chooseVault(storage: StorageAdapter, named?: string): Prom
 	if (named) return findVault(vaults, named);
 	const chosen = await selectedVault(storage);
 	if (!chosen) {
-		const list = vaults.map((v) => `  ${v.name}`).join("\n");
+		const list = vaults.map((v) => `  ${v.number}  ${v.name}`).join("\n");
 		throw new Error(
 			`This device has more than one vault. Pick one with --vault, or \`bramble select\`:\n${list}`,
 		);

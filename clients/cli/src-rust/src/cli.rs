@@ -26,7 +26,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub json: bool,
 
-    /// Use this vault (a name, the start of one, or an id) instead of the selected one
+    /// Use this vault (its number, name or id) instead of the selected one
     #[arg(long, global = true, value_name = "VAULT")]
     pub vault: Option<String>,
 
@@ -144,10 +144,16 @@ pub enum Command {
     Vault(VaultCommand),
 
     /// Choose the vault later commands use
-    Select { vault: Option<String> },
+    Select {
+        /// Its number from `vault list`, its name, or its id
+        vault: Option<String>,
+    },
 
     /// Unlock a vault: the one named, or the selected one
-    Unlock { vault: Option<String> },
+    Unlock {
+        /// Its number from `vault list`, its name, or its id
+        vault: Option<String>,
+    },
 
     /// Lock now
     Lock,
@@ -244,6 +250,7 @@ pub enum VaultCommand {
     /// Remove a vault from this device (other devices keep it)
     #[command(visible_alias = "rm")]
     Remove {
+        /// Its number from `vault list`, its name, or its id
         vault: Option<String>,
         /// Don't ask for the vault's name
         #[arg(long, short)]

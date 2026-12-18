@@ -73,8 +73,12 @@ export async function pickVault(
 		throw new Error("There's no vault on this device yet. Create one with `bramble init`.");
 	}
 	if (vaults.length === 1) return vaults[0] as VaultSummary;
-	if (!ctx.ui.pickers) throw new Error(`Name a vault: \`${command.replace("%", "<vault>")}\`.`);
-	const choices = vaults.map((v) => ({ label: v.name, detail: v.id, value: v.id }));
+	if (!ctx.ui.pickers) {
+		throw new Error(
+			`Name a vault, by number or name: \`${command.replace("%", "<vault>")}\` (\`bramble vault list\` shows them).`,
+		);
+	}
+	const choices = vaults.map((v) => ({ label: `${v.number}  ${v.name}`, value: v.id }));
 	const id = await ctx.ui.select("Select a vault", choices, "a vault's name");
 	const vault = vaults.find((v) => v.id === id) as VaultSummary;
 	await tip(ctx, command.replace("%", shellWord(vault.name)));

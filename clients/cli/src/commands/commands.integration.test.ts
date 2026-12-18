@@ -9,6 +9,7 @@ import type { VaultCrypto } from "@core/wasm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Host, setHost } from "../host";
 import { VaultSession, WrongPasswordError } from "../session/session";
+import { SELECTED_VAULT_KEY } from "../session/vaults";
 import { memoryStorage } from "../testing/memory-storage";
 import { scriptedUi } from "../testing/scripted-ui";
 import { NeedsTerminal, type Ui } from "../ui";
@@ -27,6 +28,8 @@ beforeAll(async () => {
 });
 
 const PW = "correct horse battery staple";
+
+const id = (vault: unknown) => (vault as { id: string }).id;
 
 function setup(ui: Ui = scriptedUi(), extra: Partial<Context> = {}) {
 	const storage = memoryStorage();
@@ -93,6 +96,40 @@ describe("vaults", () => {
 			unlocked: { name: "Beta" },
 			selected: { name: "Beta" },
 		});
+	});
+
+	it("numbers the vaults, keeps a removed vault's number unused, and selects by number", async () => {
+		const s = setup(scriptedUi(), { password: PW });
+		for (const name of ["Personal", "Work", "Family"]) await s.run("vault.create", { name });
+		await s.run("vault.remove", { vault: "2", yes: true });
+		await s.run("vault.create", { name: "" });
+		expect(await s.run("select", { vault: "3" })).toMatchObject({ vault: { name: "Family" } });
+		await s.run("unlock", { vault: "4" });
+		const listed = await runCommand("vault.list", {}, s.ctx());
+		expect(listed.text).toBe(
+			["  1  Personal", "  3  Family", "* 4  Vault 4   unlocked"].join("\n"),
+		);
+		expect(listed.data.vaults).toMatchObject([
+			{ number: 1, name: "Personal", selected: false },
+			{ number: 3, name: "Family", selected: false },
+			{ number: 4, name: "Vault 4", selected: true, unlocked: true },
+		]);
+		await expect(s.run("select", { vault: "2" })).rejects.toThrow('No vault called "2"');
+	});
+
+	it("keeps its own selection, never writing the desktop app's open vault, but starts from it", async () => {
+		const s = setup(scriptedUi(), { password: PW });
+		const work = id((await s.run("vault.create", { name: "Work" })).vault);
+		const home = id((await s.run("vault.create", { name: "Home" })).vault);
+		// As in the desktop app's folder, with the app in Work and nothing selected here.
+		await s.storage.setMeta("active-vault", work);
+		await s.storage.removeMeta(SELECTED_VAULT_KEY);
+		expect(await s.run("status")).toMatchObject({ selected: { name: "Work" } });
+		await s.run("select", { vault: "Home" });
+		await s.run("unlock", { vault: "Home" });
+		expect(await s.storage.getMeta("active-vault")).toBe(work);
+		expect(await s.storage.getMeta(SELECTED_VAULT_KEY)).toBe(home);
+		expect(await s.run("status")).toMatchObject({ selected: { name: "Home" } });
 	});
 
 	it("removes a vault from this device, after its name is typed or with --yes", async () => {
@@ -374,13 +411,13 @@ describe("the interactive mode", () => {
 	});
 
 	it("picks a vault for unlock when several have none selected, and for vault rm", async () => {
-		const ui = scriptedUi(["Beta", "Alpha", "Alpha"]);
+		const ui = scriptedUi(["2  Beta", "1  Alpha", "Alpha"]);
 		const { run, storage } = setup(ui, { password: PW });
 		const quiet = { ui: scriptedUi() };
 		await run("vault.create", { name: "Alpha" }, quiet);
 		await run("vault.create", { name: "Beta" }, quiet);
 		await run("lock", {}, quiet);
-		await storage.removeMeta("active-vault");
+		await storage.removeMeta(SELECTED_VAULT_KEY);
 		expect(await run("unlock", {})).toMatchObject({ vault: { name: "Beta" } });
 		await run("vault.remove", {});
 		expect(ui.asked).toEqual([

@@ -34,7 +34,7 @@ import {
 	addVaultRecord,
 	forgetVaultRecord,
 	readVaults,
-	setActiveVault,
+	selectVault,
 	type VaultSummary,
 } from "./vaults";
 
@@ -249,7 +249,7 @@ export class VaultSession {
 			clock: async () => clock,
 		});
 		this.#open = { vault, state: { ...base, diskSeen: opened.diskSeen }, mutations };
-		await setActiveVault(this.storage, vault.id);
+		await selectVault(this.storage, vault.id);
 	}
 }
 
