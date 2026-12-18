@@ -57,6 +57,24 @@ fn tag_from(var: impl Fn(&str) -> Option<String>) -> String {
     tag.replace('_', "-")
 }
 
+/// `bramble config language`'s choice, kept in meta.json as the TypeScript half's `config` stores
+/// it (`cli.language`): read here too, since `--help` and the menu are drawn before any agent runs.
+/// None for "auto", or anything that isn't a language this build ships.
+fn configured() -> Option<String> {
+    let data_dir = crate::paths::data_dir().ok()?;
+    let value = vault_store::get_meta(&data_dir, LANGUAGE_KEY).ok()??;
+    let code = value.as_str()?;
+    (code == "en" || CATALOGS.iter().any(|(c, _)| *c == code)).then(|| code.to_owned())
+}
+
+/// The meta.json key for `bramble config language`.
+pub const LANGUAGE_KEY: &str = "cli.language";
+
+/// The language chosen with `config language`, else the terminal's.
+fn chosen_tag() -> String {
+    configured().unwrap_or_else(terminal_tag)
+}
+
 /// A shipped language for `tag`, by core's `resolveLocale` rules: an exact match ("pt-BR"), else the
 /// language alone against any shipped one ("pt" is "pt-BR", "es-419" is "es"); else English.
 pub fn resolve(tag: &str) -> &'static str {
@@ -85,12 +103,13 @@ pub fn speak_english() {
     ENGLISH.store(true, Ordering::Relaxed);
 }
 
-/// The language a request asks the agent to answer in: the terminal's, or English for `--json`.
+/// The language a request asks the agent to answer in: the one chosen with `config language`, else
+/// the terminal's; English for `--json`.
 pub fn request_tag(json: bool) -> String {
     if json || ENGLISH.load(Ordering::Relaxed) {
         String::new()
     } else {
-        terminal_tag()
+        chosen_tag()
     }
 }
 
@@ -101,7 +120,7 @@ fn active() -> &'static Catalog {
         if cfg!(test) || ENGLISH.load(Ordering::Relaxed) {
             return Catalog::new();
         }
-        catalog(resolve(&terminal_tag()))
+        catalog(resolve(&chosen_tag()))
     })
 }
 
@@ -277,18 +296,23 @@ mod tests {
                 english.insert(text.clone(), text);
             }
         }
-        let written = format!(
-            "{}\n",
-            serde_json::to_string_pretty(&english).expect("json")
-        );
         let path = root.join("locales/en.json");
         if std::env::var_os("BRAMBLE_WRITE_LOCALES").is_some() {
+            // Tab-indented, as Biome formats it and the translation scripts write the others.
+            let mut written = Vec::new();
+            let indent = serde_json::ser::PrettyFormatter::with_indent(b"\t");
+            let mut out = serde_json::Serializer::with_formatter(&mut written, indent);
+            serde::Serialize::serialize(&english, &mut out).expect("json");
+            written.push(b'\n');
             std::fs::write(&path, &written).expect("write en.json");
             return;
         }
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        // Compared as JSON, not as text: a formatter may lay it out as it likes.
+        let current: BTreeMap<String, String> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default())
+                .unwrap_or_default();
         assert!(
-            current == written,
+            current == english,
             "locales/en.json isn't the English in the code: \
              BRAMBLE_WRITE_LOCALES=1 cargo test --lib en_json, then pnpm i18n:native"
         );

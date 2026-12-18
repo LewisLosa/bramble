@@ -26,8 +26,8 @@ msgid "\"{typed}\" isn't field=value."
 msgstr "\"{typed}\" isn't field=value."
 
 #: clients/cli/src/commands/config.ts
-msgid "{about} ({min} to {max})"
-msgstr "{about} ({min} to {max})"
+msgid "{about} ({range})"
+msgstr "{about} ({range})"
 
 #: clients/cli/src/commands/import.ts
 msgid "{added, plural, one {Imported # entry into {vaultName} ({kinds}), tagged {importTag}.} other {Imported # entries into {vaultName} ({kinds}), tagged {importTag}.}}"
@@ -97,6 +97,10 @@ msgstr "{leftSimilar, plural, one {# entry looks like one already there and was 
 #: clients/cli/src/commands/import.ts
 msgid "{lookAlike, plural, one {# entry looks like one already in {vaultName}, in another app's shape. Add it too?} other {# entries look like ones already in {vaultName}, in another app's shape. Add them too?}}"
 msgstr "{lookAlike, plural, one {# entry looks like one already in {vaultName}, in another app's shape. Add it too?} other {# entries look like ones already in {vaultName}, in another app's shape. Add them too?}}"
+
+#: clients/cli/src/commands/config.ts
+msgid "{min} to {max}"
+msgstr "{min} to {max}"
 
 #: clients/cli/src/commands/import.ts
 msgid "{n, plural, one {# card} other {# cards}}"
@@ -886,6 +890,10 @@ msgstr "The field needs a name. Nothing was changed."
 msgid "The KeePass file needs a password. Nothing was exported."
 msgstr "The KeePass file needs a password. Nothing was exported."
 
+#: clients/cli/src/commands/config.ts
+msgid "The language bramble speaks; auto follows the terminal's"
+msgstr "The language bramble speaks; auto follows the terminal's"
+
 #: clients/cli/src/commands/vaults.ts
 msgid "The master password can't be empty."
 msgstr "The master password can't be empty."
@@ -918,6 +926,10 @@ msgstr "The vault didn't open."
 #: clients/cli/src/sync/keys.ts
 msgid "The vault is locked."
 msgstr "The vault is locked."
+
+#: clients/cli/src/commands/config.ts
+msgid "There's no language called \"{typed}\". Languages: {languages}."
+msgstr "There's no language called \"{typed}\". Languages: {languages}."
 
 #: clients/cli/src/commands/config.ts
 msgid "There's no setting called \"{settingName}\". Settings: {settingNames}."

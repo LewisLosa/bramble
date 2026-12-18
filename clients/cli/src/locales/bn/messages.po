@@ -26,8 +26,8 @@ msgid "\"{typed}\" isn't field=value."
 msgstr "\"{typed}\" ফিল্ড=মান নয়।"
 
 #: clients/cli/src/commands/config.ts
-msgid "{about} ({min} to {max})"
-msgstr "{about} ({min} থেকে {max})"
+msgid "{about} ({range})"
+msgstr "{about} ({range})"
 
 #: clients/cli/src/commands/import.ts
 msgid "{added, plural, one {Imported # entry into {vaultName} ({kinds}), tagged {importTag}.} other {Imported # entries into {vaultName} ({kinds}), tagged {importTag}.}}"
@@ -97,6 +97,10 @@ msgstr "{leftSimilar, plural, one {# এন্ট্রি ইতিমধ্য
 #: clients/cli/src/commands/import.ts
 msgid "{lookAlike, plural, one {# entry looks like one already in {vaultName}, in another app's shape. Add it too?} other {# entries look like ones already in {vaultName}, in another app's shape. Add them too?}}"
 msgstr "{lookAlike, plural, one {{vaultName}-এ ইতিমধ্যে থাকা একটি এন্ট্রির মতো # টি এন্ট্রি দেখা যাচ্ছে, অন্য একটি অ্যাপের আকারে। এটিও যোগ করবেন?} other {{vaultName}-এ ইতিমধ্যে থাকা এন্ট্রির মতো # টি এন্ট্রি দেখা যাচ্ছে, অন্য একটি অ্যাপের আকারে। এগুলোও যোগ করবেন?}}"
+
+#: clients/cli/src/commands/config.ts
+msgid "{min} to {max}"
+msgstr "{min} থেকে {max}"
 
 #: clients/cli/src/commands/import.ts
 msgid "{n, plural, one {# card} other {# cards}}"
@@ -886,6 +890,10 @@ msgstr "ক্ষেত্রটিকে একটি নাম দিতে �
 msgid "The KeePass file needs a password. Nothing was exported."
 msgstr "KeePass ফাইলের একটি পাসওয়ার্ড প্রয়োজন। কিছুই রপ্তানি করা হয়নি।"
 
+#: clients/cli/src/commands/config.ts
+msgid "The language bramble speaks; auto follows the terminal's"
+msgstr "bramble যে ভাষায় কথা বলে; auto টার্মিনালের ভাষাই অনুসরণ করে"
+
 #: clients/cli/src/commands/vaults.ts
 msgid "The master password can't be empty."
 msgstr "মাস্টার পাসওয়ার্ড খালি রাখা যাবে না।"
@@ -918,6 +926,10 @@ msgstr "ভল্ট খোলে না।"
 #: clients/cli/src/sync/keys.ts
 msgid "The vault is locked."
 msgstr "ভল্ট লক করা আছে।"
+
+#: clients/cli/src/commands/config.ts
+msgid "There's no language called \"{typed}\". Languages: {languages}."
+msgstr "\"{typed}\" নামে কোনো ভাষা নেই। ভাষাসমূহ: {languages}।"
 
 #: clients/cli/src/commands/config.ts
 msgid "There's no setting called \"{settingName}\". Settings: {settingNames}."

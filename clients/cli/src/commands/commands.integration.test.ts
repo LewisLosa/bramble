@@ -340,7 +340,7 @@ describe("entries", () => {
 describe("config", () => {
 	it("shows, reads and sets the idle lock, within its bounds, under the CLI's own key", async () => {
 		const { run, storage } = setup();
-		expect(await run("config")).toEqual({ config: { "idle-lock": 15 } });
+		expect(await run("config")).toEqual({ config: { "idle-lock": 15, language: "auto" } });
 		expect(await run("config", { key: "idle-lock", value: "30" })).toEqual({
 			key: "idle-lock",
 			value: 30,
@@ -353,8 +353,43 @@ describe("config", () => {
 			);
 		}
 		await expect(run("config", { key: "constructor" })).rejects.toThrow(
-			'There\'s no setting called "constructor". Settings: idle-lock.',
+			'There\'s no setting called "constructor". Settings: idle-lock, language.',
 		);
+	});
+
+	it("sets the language to a shipped one, by code or the language alone, or back to auto", async () => {
+		const { run, storage } = setup();
+		expect(await run("config", { key: "language" })).toEqual({ key: "language", value: "auto" });
+		for (const [typed, stored] of [
+			["de", "de"],
+			["pt", "pt-BR"],
+			["PT_br", "pt-BR"],
+			["es-419", "es"],
+			["Deutsch", "de"],
+			["한국어", "ko"],
+			["auto", "auto"],
+		]) {
+			expect(await run("config", { key: "language", value: typed })).toEqual({
+				key: "language",
+				value: stored,
+			});
+			expect(await storage.getMeta("cli.language")).toBe(stored);
+		}
+		await expect(run("config", { key: "language", value: "ja" })).rejects.toThrow(
+			'There\'s no language called "ja". Languages: auto, en, de, es, fr, pt-BR, it, ko, bn.',
+		);
+		// Edited by hand to something it doesn't take: read as auto, not obeyed.
+		await storage.setMeta("cli.language", "klingon");
+		expect(await run("config", { key: "language" })).toEqual({ key: "language", value: "auto" });
+	});
+
+	it("lists every setting with its value and what it can be, lined up", async () => {
+		const { ctx } = setup();
+		const { text } = await runCommand("config", {}, ctx());
+		expect(text.split("\n")).toEqual([
+			"idle-lock  15 minutes  How long an unlocked vault stays open with nothing asked of it (1 to 1440)",
+			"language   auto        The language bramble speaks; auto follows the terminal's (auto, en, de, es, fr, pt-BR, it, ko, bn)",
+		]);
 	});
 });
 

@@ -295,18 +295,26 @@ same core code (`packages/core/src/import`):
 ## Config
 
 ```
-bramble config                      every setting, its value and its bounds
+bramble config                      every setting, its value and what it can be
 bramble config idle-lock            one setting's value
 bramble config idle-lock 30         change it
+bramble config language de          the language bramble speaks; `auto` follows the terminal
 ```
 
-- One setting so far: `idle-lock`, how many minutes an unlocked vault stays open with nothing
-  asked of it. Whole minutes from 1 to 1440, 15 by default. No "never": an agent holding the key
-  until logout is a standing risk, and a day covers a working session.
-- Kept in `meta.json` under the CLI's own keys (`cli.idleLockMinutes`), so in the desktop app's
-  folder they sit apart from the app's settings. The agent reads it afresh each time it sets its
-  timer, so a change applies from the next command; a value edited by hand out of bounds is
-  ignored. `BRAMBLE_CLI_IDLE_LOCK_SECONDS` still overrides it (tests, scripts).
+`config <setting> <value>`, as `git config` reads, rather than `--set`: one shape for every
+setting, and the one a script can't get wrong.
+
+- `idle-lock`: how many minutes an unlocked vault stays open with nothing asked of it. Whole
+  minutes from 1 to 1440, 15 by default. No "never": an agent holding the key until logout is a
+  standing risk, and a day covers a working session.
+- `language`: `auto` (the default, the terminal's language) or one the apps ship, by its code,
+  the language alone (`pt` is `pt-BR`) or its own name (`Deutsch`). It wins over the terminal's; `--json` stays English.
+- Kept in `meta.json` under the CLI's own keys (`cli.idleLockMinutes`, `cli.language`), so in the
+  desktop app's folder they sit apart from the app's settings. The agent reads the idle lock
+  afresh each time it sets its timer, so a change applies from the next command; the client reads
+  the language itself, since `--help` and the menu are drawn before any agent runs. A value edited
+  by hand to something the setting doesn't take is ignored. `BRAMBLE_CLI_IDLE_LOCK_SECONDS` still
+  overrides the idle lock (tests, scripts).
 
 ## Output
 
@@ -329,8 +337,8 @@ Everything the CLI says to a person is translated, in the languages the apps shi
 (`scripts/i18n/locales.mjs`). It mirrors the desktop app, which keeps the text its Rust draws (the
 tray, the menu bar) apart from the Lingui catalogs its webview reads.
 
-- **The language** comes from the terminal: the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that
-  is set (`de_DE.UTF-8` reads as `de-DE`; `C` and `POSIX` as English), matched to a shipped
+- **The language** is `bramble config language`'s when one is chosen ("Config"), else the
+  terminal's: the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set (`de_DE.UTF-8` reads as `de-DE`; `C` and `POSIX` as English), matched to a shipped
   language by core's `resolveLocale` rules ("pt" is Brazilian Portuguese, "es-419" Spanish).
   Windows has no such variables; it gets the system's language in phase 4.
 - **What commands say** (results, questions, errors, the symbols' names) is in the TypeScript, as

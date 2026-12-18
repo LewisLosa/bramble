@@ -378,9 +378,9 @@ pub enum Command {
     /// Save the vault as a backup file, or as a KeePass database
     Export(ExportArgs),
 
-    /// Show or change this app's settings: `config`, `config idle-lock`, `config idle-lock 30`
+    /// Show or change this app's settings: `config`, `config language`, `config idle-lock 30`
     Config {
-        /// A setting's name (idle-lock)
+        /// A setting's name (idle-lock, language)
         key: Option<String>,
         /// Its new value
         value: Option<String>,

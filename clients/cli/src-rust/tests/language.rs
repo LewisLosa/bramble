@@ -140,6 +140,48 @@ fn one_agent_answers_each_terminal_in_its_own_language() {
 }
 
 #[test]
+fn a_language_chosen_with_config_wins_over_the_terminals() {
+    let home = tempfile::tempdir().unwrap();
+    let created = bramble(
+        home.path(),
+        ENGLISH,
+        &["init", "--master-password", PW, "--json"],
+    );
+    assert!(created.status.success(), "{}", complained(&created));
+    let set = bramble(home.path(), ENGLISH, &["config", "language", "de"]);
+    assert!(set.status.success(), "{}", complained(&set));
+    assert_eq!(
+        said(&bramble(home.path(), ENGLISH, &["config", "language"])),
+        "de"
+    );
+
+    // An English terminal, in German: the help (the Rust half) and a command (the TypeScript's).
+    let help = said(&bramble(home.path(), ENGLISH, &["--help"]));
+    assert!(help.contains(&rust_german("Lock now")), "{help}");
+    let _ = bramble(home.path(), ENGLISH, &["lock"]);
+    assert_eq!(
+        said(&bramble(home.path(), ENGLISH, &["lock"])),
+        command_german("Nothing was unlocked.")
+    );
+    // Still English for scripts.
+    let json = said(&bramble(home.path(), ENGLISH, &["lock", "--json"]));
+    assert!(json.contains("\"success\":true"), "{json}");
+    let wrong = said(&bramble(
+        home.path(),
+        ENGLISH,
+        &["unlock", "--master-password", "nope", "--json"],
+    ));
+    assert!(wrong.contains("Incorrect master password"), "{wrong}");
+
+    // Back to following the terminal.
+    bramble(home.path(), ENGLISH, &["config", "language", "auto"]);
+    assert_eq!(
+        said(&bramble(home.path(), ENGLISH, &["lock"])),
+        "Nothing was unlocked."
+    );
+}
+
+#[test]
 fn a_translated_command_line_reads_its_arguments_in_the_same_order() {
     let home = tempfile::tempdir().unwrap();
     let created = bramble(
