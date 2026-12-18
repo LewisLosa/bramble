@@ -21,6 +21,7 @@ comments point here instead of repeating it.
 | [totp-uri-handler.md](totp-uri-handler.md) | Appearing in iOS's and macOS's "Set Up Codes In" and Android's chooser by handling inbound `otpauth://` URIs (macOS planned), and why an arriving URI is both untrusted and a secret |
 | [recovery-codes.md](recovery-codes.md) | High-entropy offline recovery codes (the UI's emergency code): format, entropy, normalization |
 | [remote-erase.md](remote-erase.md) | Design: erasing a lost device with an order signed by a key from the emergency code, pinned per device, a reset that reaches every device, and the code vouching for a new master password |
+| [sync-host.md](sync-host.md) | Design: the sync host the desktop and mobile apps each carried, moved into core for them and the CLI: what moves, the adapters, where the two had drifted and what the host does, the bugs found on the way |
 | [sync-keys-at-rest.md](sync-keys-at-rest.md) | The extension's sync private keys sealed under the vault key: keys kept in memory during a join, the copy made when the vault key changes and when the old one goes, the keys of removed vaults, and what stays plain |
 | [vault-key-rotation.md](vault-key-rotation.md) | Rotate secret: a new vault key that leaves the sync group (and the lost device) behind, attachment keys wrapped again, and pairing a device left behind again in place, keeping what it changed |
 | [group-key-rotation.md](group-key-rotation.md) | Design: handing a rotated key to every remaining device over sync and the mailbox, sealed to each device, including offline ones |
