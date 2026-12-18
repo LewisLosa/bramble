@@ -6,6 +6,7 @@
 pub mod crypto;
 pub mod fs;
 pub mod storage;
+pub mod sync_crypto;
 pub mod ui;
 
 use std::{cell::RefCell, future::Future, path::PathBuf, pin::Pin, rc::Rc};
@@ -105,6 +106,9 @@ pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
     }
     if let Some(name) = command.strip_prefix("fs_") {
         return fs::dispatch(host, name, args, bytes);
+    }
+    if let Some(name) = command.strip_prefix("sync_") {
+        return sync_crypto::dispatch(name, args).await;
     }
     if let Some(name) = command.strip_prefix("net_") {
         return crate::net::http::dispatch(name, args, bytes).await;
