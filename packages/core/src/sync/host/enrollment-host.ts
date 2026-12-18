@@ -27,8 +27,8 @@ export interface EnrollmentHostDeps {
 	crypto: { exportVek(): Promise<string> };
 	/** The sync primitives; resolved when needed, as mobile loads them (native or WASM). */
 	syncCrypto(): (EnrollWasm & CourierWasm) | Promise<EnrollWasm & CourierWasm>;
-	/** This device's Noise static keypair. */
-	deviceKeypair(): Promise<{ privateKey: string; publicKey: string }>;
+	/** This device's Noise static keypair for a vault (desktop and mobile keep one for all). */
+	deviceKeypair(vaultId: string | undefined): Promise<{ privateKey: string; publicKey: string }>;
 	syncAdmissionSign(password: string, saltB64: string, canonical: string): Promise<string>;
 	/** Drop this device's sync keys, for a reset. */
 	clearSyncIdentity(): Promise<void>;
@@ -72,6 +72,8 @@ export interface JoinOptions {
 	ownRecord?: AdmissionRecord;
 	password?: string;
 	requirePasswordExchange?: boolean;
+	/** The vault being joined into, for a host that keeps keys per vault. */
+	vaultId?: string;
 }
 
 export type EnrollmentHost = ReturnType<typeof createEnrollmentHost>;
@@ -147,11 +149,11 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 
 	async function startEnrollInvite(opts: InviteOptions): Promise<void> {
 		const syncCrypto = await deps.syncCrypto();
-		const { privateKey, publicKey } = await deps.deviceKeypair();
 		// Pinned now, for the same reason the VEK is: an invite stays open as long as the code is on
 		// screen, and the roster this enrollment writes to must be the one the user is sharing, not
 		// whichever vault they switched to before the joiner arrived.
 		const vaultId = await roster.syncTargetVaultId();
+		const { privateKey, publicKey } = await deps.deviceKeypair(vaultId);
 		// Captured now, while the user is demonstrably in the vault they are sharing. The VEK is
 		// process-global and an invite stays open as long as the code is on screen, so reading it
 		// at send time would ship whichever vault they had switched to by then, handing the joiner
@@ -258,7 +260,7 @@ export function createEnrollmentHost(deps: EnrollmentHostDeps) {
 
 	async function startEnrollJoin(opts: JoinOptions): Promise<void> {
 		const syncCrypto = await deps.syncCrypto();
-		const { privateKey } = await deps.deviceKeypair();
+		const { privateKey } = await deps.deviceKeypair(opts.vaultId);
 		const mine = ++enrollGen;
 		session?.stop();
 		invite = null;

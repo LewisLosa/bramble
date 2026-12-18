@@ -68,7 +68,7 @@ const TELL_HOST_MS = 10_000;
  * it unsigned (verify-if-present tolerates that during the phase-1 rollout). A legacy per-device
  * `admission` is dropped on the way: nothing checks it, and released builds drop a re-stamped entry
  * that still carries one. */
-async function signOwnEntry(shell: ShellAdapter, entry: RosterEntry): Promise<RosterEntry> {
+async function signOwnEntry(shell: EnrollmentShell, entry: RosterEntry): Promise<RosterEntry> {
 	const { admission: _legacy, ...own } = entry;
 	if (!shell.syncSigningPublicKey || !shell.signRoster) return own;
 	const sigKey = await shell.syncSigningPublicKey();
@@ -134,6 +134,22 @@ export interface JoinedGroup {
 	ownRecord?: AdmissionRecord;
 }
 
+/** The host's side of enrollment: its keys, its device's name, and its enrollment sessions. */
+export type EnrollmentShell = Pick<
+	ShellAdapter,
+	| "deviceLabel"
+	| "onSyncEvent"
+	| "signRoster"
+	| "startEnrollInvite"
+	| "startEnrollJoin"
+	| "stopSyncSpike"
+	| "syncAdmissionPublicKey"
+	| "syncAdmissionSign"
+	| "syncDevicePublicKey"
+	| "syncRosterChanged"
+	| "syncSigningPublicKey"
+>;
+
 /** What enrollment needs from the vault it runs in, and the host. */
 export interface SyncEnrollmentDeps {
 	/** Storage bound to the active vault: its blob methods address the active vault, and its
@@ -153,7 +169,7 @@ export interface SyncEnrollmentDeps {
 	/** Run a write to the stored group after any other in flight (useVault's lock). Nothing native is
 	 * awaited inside it: the sync host waits on it. */
 	oneGroupWriteAtATime: <T>(run: () => Promise<T>) => Promise<T>;
-	shell: ShellAdapter;
+	shell: EnrollmentShell;
 	/** Unsubscribe for the inviter's enrolled-device listener (adds the joiner to the roster). Pass
 	 * one that outlives this enrollment when it is rebuilt as its inputs change, as a React ref does. */
 	enrollUnsubRef?: { current: (() => void) | null };

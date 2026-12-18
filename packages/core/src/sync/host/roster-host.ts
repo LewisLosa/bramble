@@ -66,11 +66,14 @@ export interface RosterHostDeps {
 	crypto: CryptoAdapter;
 	/** The sync primitives; resolved when needed, as mobile loads them (native or WASM). */
 	syncCrypto(): (RosterSyncWasm & BlobSyncWasm) | Promise<RosterSyncWasm & BlobSyncWasm>;
-	slotMarks: SlotMarkAdapter;
+	/** Where the marks of each vault's unlock methods are kept; none in the CLI. */
+	slotMarks?: SlotMarkAdapter;
 	/** Each vault's attachment store; without it there is no file session. */
 	files?: { forVault(vaultId: string): { blobs: BlobStore } };
-	/** This device's Noise static keypair. */
-	deviceKeypair(): Promise<{ privateKey: string; publicKey: string }>;
+	/** This device's Noise static keypair for a vault (desktop and mobile keep one for all). */
+	deviceKeypair(vaultId: string): Promise<{ privateKey: string; publicKey: string }>;
+	/** The vault that syncs, where it isn't the recorded active one (the CLI's open vault). */
+	activeVaultId?(): Promise<string | undefined>;
 	onVaultStateChange(cb: (locked: boolean) => void): () => void;
 	/** Refresh the open vault's list after a merge changed it. */
 	notifyExternalChange(): void;
@@ -103,6 +106,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 	 * not in, which is how a merge sealed under one vault's key landed in another's file.
 	 */
 	async function activeVaultId(): Promise<string | undefined> {
+		if (deps.activeVaultId) return deps.activeVaultId();
 		const active = await storage.getMeta<string>(ACTIVE_VAULT_KEY);
 		if (active) return active;
 		const registry = parseRegistry(await storage.getMeta(VAULT_REGISTRY_KEY));
@@ -220,7 +224,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 		if (!group?.groupKey) return; // not enrolled in a group yet
 		const admission = admissionStore(storage, (k) => syncKeyFor(k, vaultId));
 
-		const { privateKey, publicKey } = await deps.deviceKeypair();
+		const { privateKey, publicKey } = await deps.deviceKeypair(vaultId);
 		const relay = relayOrDefault(await storage.getMeta<string>(RELAY_KEY));
 		const iceUrl = (await storage.getMeta<string>(ICE_KEY)) ?? "";
 		const syncCrypto = await deps.syncCrypto();
