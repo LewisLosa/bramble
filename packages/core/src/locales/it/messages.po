@@ -3346,8 +3346,8 @@ msgid "Heart"
 msgstr "Cuore"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Hidden"
-msgstr "Nascosto"
+#~ msgid "Hidden"
+#~ msgstr "Nascosto"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Hidden from the list and autofill."
@@ -8145,8 +8145,8 @@ msgid "Very weak"
 msgstr "Molto debole"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Visible"
-msgstr "Visibile"
+#~ msgid "Visible"
+#~ msgstr "Visibile"
 
 #. placeholder {0}: linkPending.label
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

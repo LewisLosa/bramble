@@ -3346,8 +3346,8 @@ msgid "Heart"
 msgstr "হৃদয়"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Hidden"
-msgstr "লুকানো"
+#~ msgid "Hidden"
+#~ msgstr "লুকানো"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Hidden from the list and autofill."
@@ -8133,8 +8133,8 @@ msgid "Very weak"
 msgstr "খুব দুর্বল"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Visible"
-msgstr "দৃশ্যমান"
+#~ msgid "Visible"
+#~ msgstr "দৃশ্যমান"
 
 #. placeholder {0}: linkPending.label
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

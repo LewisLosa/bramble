@@ -416,16 +416,6 @@ export async function enableSecurityKeySync(page: Page) {
 	});
 }
 
-/** Turn the custom field types and reordering on for this install (the customFieldTypes flag ships
- *  off) from any extension page. Pages opened after this offer them. */
-export async function enableCustomFieldTypes(page: Page) {
-	await page.evaluate(async () => {
-		const key = "dev.flagOverrides";
-		const held = ((await chrome.storage.local.get(key))[key] ?? {}) as Record<string, boolean>;
-		await chrome.storage.local.set({ [key]: { ...held, customFieldTypes: true } });
-	});
-}
-
 /** Turn identities on for this install (the identityEntries flag is off until its flip) and reload
  *  the popup so its add menu offers them. */
 export async function enableIdentities(popup: Page) {

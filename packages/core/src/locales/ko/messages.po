@@ -3178,8 +3178,8 @@ msgid "Heart"
 msgstr "하트"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Hidden"
-msgstr "숨김"
+#~ msgid "Hidden"
+#~ msgstr "숨김"
 
 #: packages/core/src/app/screens/EntryDetail/EntryDetail.tsx
 msgid "Hidden from the list and autofill."
@@ -7719,8 +7719,8 @@ msgid "Very weak"
 msgstr "매우 약함"
 
 #: packages/core/src/app/entry-modes/custom-fields.tsx
-msgid "Visible"
-msgstr "표시"
+#~ msgid "Visible"
+#~ msgstr "표시"
 
 #. placeholder {0}: linkPending.label
 #: packages/core/src/app/screens/Settings/components/BrowserPairingSection.tsx

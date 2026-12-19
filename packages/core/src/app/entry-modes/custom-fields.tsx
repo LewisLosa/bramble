@@ -3,7 +3,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Copy, Eye, EyeOff, GripVertical, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
-import { useFlag } from "../../hooks/useFlag";
 import type { CustomField, EntryType } from "../../hooks/useVault";
 import { linkTarget } from "../../util/url";
 import {
@@ -120,7 +119,6 @@ export function CustomFieldsEditor({ entryType }: { entryType: EntryType }) {
 	const { fields, append, remove, move } = useFieldArray({ control, name: CUSTOM_FIELDS_NAME });
 	const values = (useWatch({ control, name: CUSTOM_FIELDS_NAME }) ?? []) as CustomFieldFormValue[];
 	const sort = useDragReorder(fields.length, move);
-	const typesOn = useFlag("customFieldTypes");
 
 	return (
 		<div>
@@ -153,24 +151,21 @@ export function CustomFieldsEditor({ entryType }: { entryType: EntryType }) {
 										"opacity-60 transition-transform duration-150 ease-out",
 								)}
 							>
-								{typesOn && (
-									<button
-										type="button"
-										{...sort.handleProps(index, name)}
-										aria-label={t`Move ${name}`}
-										className={cn(
-											"icon-sized shrink-0 self-start mt-3 -ml-1 p-0.5 rounded touch-none cursor-grab",
-											"text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-											lifted && "text-tint-ink cursor-grabbing",
-										)}
-									>
-										<GripVertical className="w-4 h-4" />
-									</button>
-								)}
+								<button
+									type="button"
+									{...sort.handleProps(index, name)}
+									aria-label={t`Move ${name}`}
+									className={cn(
+										"icon-sized shrink-0 self-start mt-3 -ml-1 p-0.5 rounded touch-none cursor-grab",
+										"text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+										lifted && "text-tint-ink cursor-grabbing",
+									)}
+								>
+									<GripVertical className="w-4 h-4" />
+								</button>
 								<CustomFieldRow
 									index={index}
 									entryType={entryType}
-									typesOn={typesOn}
 									savedCodes={(field as unknown as CustomFieldFormValue).type === "codes"}
 									onRemove={() => remove(index)}
 								/>
@@ -193,15 +188,11 @@ export function CustomFieldsEditor({ entryType }: { entryType: EntryType }) {
 function CustomFieldRow({
 	index,
 	entryType,
-	typesOn,
 	savedCodes,
 	onRemove,
 }: {
 	index: number;
 	entryType: EntryType;
-	/** The customFieldTypes flag: off, the menu offers Visible and Hidden, and a type a field already
-	 *  has. */
-	typesOn: boolean;
 	/** The field opened as recovery codes, so it has saved codes to go back to. */
 	savedCodes: boolean;
 	onRemove: () => void;
@@ -271,13 +262,11 @@ function CustomFieldRow({
 							onChange: (e) => onTypeChange(e.target.value as CustomFieldKind),
 						})}
 					>
-						<option value="text">{typesOn ? t`Text` : t`Visible`}</option>
-						<option value="password">{typesOn ? t`Password` : t`Hidden`}</option>
-						{(typesOn || type === "link") && (
-							<option value="link">{t({ message: "Link", context: "custom field type" })}</option>
-						)}
-						{(typesOn || type === "codes") && <option value="codes">{t`Recovery codes`}</option>}
-						{((typesOn && entryType === "login") || type === "login-id") && (
+						<option value="text">{t`Text`}</option>
+						<option value="password">{t`Password`}</option>
+						<option value="link">{t({ message: "Link", context: "custom field type" })}</option>
+						<option value="codes">{t`Recovery codes`}</option>
+						{(entryType === "login" || type === "login-id") && (
 							<option value="login-id">{t`Login ID`}</option>
 						)}
 					</SelectField>

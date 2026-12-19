@@ -24,10 +24,6 @@ export interface Flags {
 	 * keys under the shared rpID. Off, keys stay on the device that added them, as before, and
 	 * Chrome keeps its implicit rpID for new ones. See docs/security-key-sync.md. */
 	securityKeySync: boolean;
-	/** Offer the custom field types Link, Recovery codes and Login ID (named Text and Password beside
-	 * them), and reordering fields by a handle. Off, the editor offers Visible and Hidden as before; a
-	 * field that already has a type still shows, fills and syncs as one. See docs/custom-fields.md. */
-	customFieldTypes: boolean;
 }
 
 export const flags: Flags = flagsJson;

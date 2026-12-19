@@ -1,14 +1,6 @@
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import {
-	createVault,
-	enableCustomFieldTypes,
-	entryRow,
-	lock,
-	openPopup,
-	unlock,
-	waitOutPickerClickGuard,
-} from "./helpers";
+import { createVault, entryRow, lock, openPopup, unlock, waitOutPickerClickGuard } from "./helpers";
 
 // Custom field types end to end (docs/custom-fields.md): a Login ID, pasted recovery codes and a
 // Link, reordered from the keyboard, then a code marked used and the Login ID filled on a page.
@@ -38,7 +30,6 @@ test("a login's Login ID, recovery codes and link, from the form to the page", a
 }) => {
 	const popup = await context.newPage();
 	await createVault(popup, extensionId);
-	await enableCustomFieldTypes(popup);
 	await openPopup(popup, extensionId);
 
 	await popup.getByRole("button", { name: /Add New/i }).click();

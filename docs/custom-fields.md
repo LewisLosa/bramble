@@ -1,27 +1,12 @@
 # Custom fields
 
 Extra named fields on any entry. This covers their types, their order, recovery codes, links and the
-Login ID (#352, #265). Status: built (2026-12-15), behind the `customFieldTypes` flag, **off**
-(`packages/core/src/flags.json`).
+Login ID (#352, #265). Status: built (2026-12-15). It was behind a `customFieldTypes` flag until
+2026-12-19, when the flag came out and the help text went back, gated on that commit.
 
-## The flag
-
-Off, the editor's Type menu offers **Visible** and **Hidden** as before, and fields have no handle to
-move them. What stays the same either way: a field that already has a type (made where the flag is
-on) shows as that type in the details and in the editor, fills, syncs and combines as one, and
-survives an edit; the desktop opens the same link schemes; the combine rules stay at version 3.
-
-A development build has it on (CONTRIBUTING.md). To try it in another build, switch
-`customFieldTypes` on in the flags panel (Ctrl+Shift+Alt+F, Cmd+Shift+Option+F on a Mac). The e2e spec turns it on with `enableCustomFieldTypes`.
-
-Turning it on for a release, in the same commit or right after it:
-
-- `"customFieldTypes": true`, then drop the flag: its read in `custom-fields.tsx`, the Visible and
-  Hidden labels, the tests' `setOverride` calls and `enableCustomFieldTypes`.
-- Put back the help text that came out with the flag: b133e868f (the new `custom-fields.mdx` and
-  gated lines in `what-you-can-store.mdx`, `identities.mdx`, `autofill-in-the-browser.mdx` and
-  `save-passwords-iphone.mdx`). Gate it on the commit that turns the flag on, not on 5c26fbaa.
-- Add it to that release's notes.
+Apps released while the flag was off offer **Visible** and **Hidden** and no handle to move a field.
+A field that already has a type shows as that type there too, fills, syncs and combines as one, and
+survives an edit; they open the same link schemes, and the combine rules are version 3 in both.
 
 ## Types
 

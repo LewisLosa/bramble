@@ -82,9 +82,9 @@ describe("development builds", () => {
 	it("start with every overridable flag on, and the panel can still turn one off", () => {
 		vi.stubEnv("MODE", "development");
 		for (const name of OVERRIDABLE) expect(flagValue(name), name).toBe(true);
-		expect(defaultValue("customFieldTypes")).toBe(true);
-		setOverride("customFieldTypes", false);
-		expect(flagValue("customFieldTypes")).toBe(false);
+		expect(defaultValue("identityEntries")).toBe(true);
+		setOverride("identityEntries", false);
+		expect(flagValue("identityEntries")).toBe(false);
 	});
 
 	it("leave release builds and tests on flags.json", () => {
