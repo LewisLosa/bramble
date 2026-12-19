@@ -29,6 +29,12 @@ export async function askFor(
 	return ctx.ui.text(ctx.i18n._(prompt), ctx.i18n._(error));
 }
 
+/** `command` with `word` in place of its first `%`; later ones belong to flags the user typed. */
+function fill(command: string, word: string): string {
+	const at = command.indexOf("%");
+	return command.slice(0, at) + word + command.slice(at + 1);
+}
+
 /** How a tip names `entry`: by name when that is unambiguous, else by id. */
 export function entryWord(entries: Entry[], entry: Entry): string {
 	return shellWord(matchEntries(entries, entry.name).length === 1 ? entry.name : entry.id);
@@ -55,7 +61,7 @@ export async function pickEntry(
 		throw new CliError(query === undefined ? msg`No entries.` : msg`No entry called "${query}".`);
 	}
 	if (!ctx.ui.pickers) {
-		const commandLine = command.replace("%", "<entry>");
+		const commandLine = fill(command, "<entry>");
 		throw new CliError(msg`Name an entry: \`${commandLine}\`.`);
 	}
 	const choices = among.map((e) => {
@@ -68,7 +74,7 @@ export async function pickEntry(
 		ctx.i18n._(msg`an entry's name`),
 	);
 	const entry = among.find((e) => e.id === id) as Entry;
-	if (showTip) await tip(ctx, command.replace("%", entryWord(entries, entry)));
+	if (showTip) await tip(ctx, fill(command, entryWord(entries, entry)));
 	return entry;
 }
 
@@ -85,7 +91,7 @@ export async function pickVault(
 	}
 	if (vaults.length === 1) return vaults[0] as VaultSummary;
 	if (!ctx.ui.pickers) {
-		const commandLine = command.replace("%", "<vault>");
+		const commandLine = fill(command, "<vault>");
 		throw new CliError(
 			msg`Name a vault, by number or name: \`${commandLine}\` (\`bramble vaults\` shows them).`,
 		);
@@ -97,6 +103,6 @@ export async function pickVault(
 		ctx.i18n._(msg`a vault's name`),
 	);
 	const vault = vaults.find((v) => v.id === id) as VaultSummary;
-	await tip(ctx, command.replace("%", shellWord(vault.name)));
+	await tip(ctx, fill(command, shellWord(vault.name)));
 	return vault;
 }
