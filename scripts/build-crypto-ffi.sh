@@ -36,14 +36,14 @@ ffi_android="--no-default-features --features ffi,scrub"
 # pays no webrtc-rs size. So: Swift bindings + the iOS staticlib carry `webrtc`; Kotlin
 # bindings + the Android .so do not. See docs/p2p-sync.md.
 ffi_ios="--no-default-features --features ffi,webrtc,scrub"
-# Where the built artifacts are installed into the committed native projects
-# (gitignored generated paths the Xcode/Gradle projects reference directly).
 # The oldest OS each app supports. Without these, the C and assembly that crates build with cc
 # target the installed SDK's version, which the apps don't require. Keep them equal to
 # IPHONEOS_DEPLOYMENT_TARGET in App.xcodeproj and DEPLOYMENT in build-appex.mjs
 # (deployment-targets.test.ts checks).
 ios_min="15.0"
 macos_min="13.0"
+# Where the built artifacts are installed into the committed native projects
+# (gitignored generated paths the Xcode/Gradle projects reference directly).
 ios_ffi="$mobile/ios/App/VaultCryptoFFI"
 and_jni="$mobile/android/app/src/main/jniLibs"
 and_kt="$mobile/android/app/src/main/java/uniffi/vault_crypto"
