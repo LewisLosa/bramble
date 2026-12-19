@@ -140,6 +140,7 @@ interface NativeCryptoPlugin {
 		magicVersionB64: string;
 	}): Promise<{ value: boolean }>;
 	encryptEntry(o: { plaintextJson: string }): Promise<EncryptedPayload>;
+	encryptEntries(o: { plaintextJsons: string[] }): Promise<{ values: EncryptedPayload[] }>;
 	decryptEntry(o: {
 		ciphertext: string;
 		iv: string;
@@ -376,6 +377,8 @@ const nativeModule: VaultCrypto = {
 		).value,
 
 	encrypt_entry: (plaintextJson) => Native.encryptEntry({ plaintextJson }),
+	encrypt_entries: async (plaintextJsons) =>
+		(await Native.encryptEntries({ plaintextJsons })).values,
 	decrypt_entry: async (ciphertext, iv, wrappedDek, dekIv) =>
 		(await Native.decryptEntry({ ciphertext, iv, wrappedDek, dekIv })).value,
 	decrypt_entries: async (entries) => (await Native.decryptEntries({ entries })).values,

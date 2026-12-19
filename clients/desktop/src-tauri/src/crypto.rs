@@ -188,6 +188,13 @@ pub fn crypto_encrypt_entry(plaintext_json: String) -> CmdResult<EncryptedPayloa
     map(vault_crypto::encrypt_entry(plaintext_json))
 }
 
+/// Batch form: a save seals every entry, so one IPC round trip rather than one per entry.
+/// Order matches `plaintext_jsons`.
+#[tauri::command]
+pub fn crypto_encrypt_entries(plaintext_jsons: Vec<String>) -> CmdResult<Vec<EncryptedPayload>> {
+    map(vault_crypto::encrypt_entries_core(&plaintext_jsons))
+}
+
 #[tauri::command]
 pub fn crypto_decrypt_entry(payload: EncryptedPayload) -> CmdResult<String> {
     map(vault_crypto::decrypt_entry(

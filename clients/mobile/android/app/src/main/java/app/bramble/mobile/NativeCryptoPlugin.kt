@@ -262,6 +262,31 @@ class NativeCryptoPlugin : Plugin() {
         }
     }
 
+    // Seal the whole vault in one bridge call, as decryptEntries opens it: a save re-encrypts
+    // every entry, and one call each took seconds for 2,000 entries.
+    @PluginMethod
+    fun encryptEntries(call: PluginCall) {
+        val plaintexts = call.getArray("plaintextJsons")
+        if (plaintexts == null) {
+            call.reject("Missing plaintextJsons")
+            return
+        }
+        call.runCrypto {
+            val jsons = (0 until plaintexts.length()).map { plaintexts.getString(it) }
+            val values = JSArray()
+            for (p in uniffi.vault_crypto.encryptEntries(jsons)) {
+                values.put(
+                    JSObject()
+                        .put("ciphertext", p.ciphertext)
+                        .put("iv", p.iv)
+                        .put("wrappedDek", p.wrappedDek)
+                        .put("dekIv", p.dekIv)
+                )
+            }
+            call.resolve(JSObject().put("values", values))
+        }
+    }
+
     @PluginMethod
     fun encryptWithVek(call: PluginCall) {
         val pt = str(call, "plaintext") ?: return

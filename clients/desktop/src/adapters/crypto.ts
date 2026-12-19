@@ -152,6 +152,8 @@ export const desktopCrypto: CryptoAdapter & { exportVek(): Promise<string> } = {
 
 	encryptEntry: (plaintextJson) =>
 		invoke<EncryptedPayload>("crypto_encrypt_entry", { plaintextJson }),
+	encryptEntries: (plaintextJsons) =>
+		invoke<EncryptedPayload[]>("crypto_encrypt_entries", { plaintextJsons }),
 	decryptEntry: (payload) => invoke<string>("crypto_decrypt_entry", { payload }),
 	// One IPC round trip for the whole vault, not one per entry.
 	decryptEntries: (payloads) => invoke<(string | null)[]>("crypto_decrypt_entries", { payloads }),

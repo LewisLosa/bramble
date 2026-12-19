@@ -114,6 +114,12 @@ export function buildCryptoAdapter(
 		async encryptEntry(plaintextJson) {
 			return (await getWasm()).encrypt_entry(plaintextJson);
 		},
+		async encryptEntries(plaintextJsons) {
+			const m = await getWasm();
+			// As decryptEntries: one bridge call on native, an in-process loop on wasm.
+			if (m.encrypt_entries) return m.encrypt_entries(plaintextJsons);
+			return Promise.all(plaintextJsons.map((json) => m.encrypt_entry(json)));
+		},
 		async decryptEntry(p) {
 			return (await getWasm()).decrypt_entry(p.ciphertext, p.iv, p.wrappedDek, p.dekIv);
 		},

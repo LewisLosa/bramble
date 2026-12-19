@@ -543,27 +543,43 @@ fn wrap_vek_webauthn_core(
     })
 }
 
-fn encrypt_entry_core(plaintext_json: &str) -> Result<EncryptedPayload, CryptoError> {
-    with_vek(|vek| {
-        let mut dek = Zeroizing::new([0u8; DEK_LEN]);
-        random_bytes(dek.as_mut_slice())?;
+fn seal_entry(vek: &[u8], plaintext_json: &str) -> Result<EncryptedPayload, CryptoError> {
+    let mut dek = Zeroizing::new([0u8; DEK_LEN]);
+    random_bytes(dek.as_mut_slice())?;
 
-        let mut iv = [0u8; IV_LEN];
-        random_bytes(&mut iv)?;
+    let mut iv = [0u8; IV_LEN];
+    random_bytes(&mut iv)?;
 
-        let mut dek_iv = [0u8; IV_LEN];
-        random_bytes(&mut dek_iv)?;
+    let mut dek_iv = [0u8; IV_LEN];
+    random_bytes(&mut dek_iv)?;
 
-        let ciphertext = aes_encrypt(dek.as_slice(), &iv, plaintext_json.as_bytes())?;
-        let wrapped_dek = aes_encrypt(vek, &dek_iv, dek.as_slice())?;
+    let ciphertext = aes_encrypt(dek.as_slice(), &iv, plaintext_json.as_bytes())?;
+    let wrapped_dek = aes_encrypt(vek, &dek_iv, dek.as_slice())?;
 
-        Ok(EncryptedPayload {
-            ciphertext: B64.encode(&ciphertext),
-            iv: B64.encode(iv),
-            wrapped_dek: B64.encode(&wrapped_dek),
-            dek_iv: B64.encode(dek_iv),
-        })
+    Ok(EncryptedPayload {
+        ciphertext: B64.encode(&ciphertext),
+        iv: B64.encode(iv),
+        wrapped_dek: B64.encode(&wrapped_dek),
+        dek_iv: B64.encode(dek_iv),
     })
+}
+
+fn encrypt_entry_core(plaintext_json: &str) -> Result<EncryptedPayload, CryptoError> {
+    with_vek(|vek| seal_entry(vek, plaintext_json))
+}
+
+/// Seal a whole vault's entries in one VEK section, in order, each under a fresh DEK.
+pub fn encrypt_entries_core(
+    plaintext_jsons: &[String],
+) -> Result<Vec<EncryptedPayload>, CryptoError> {
+    with_vek(|vek| plaintext_jsons.iter().map(|p| seal_entry(vek, p)).collect())
+}
+
+/// Batch encrypt for the native hosts; see `encrypt_entries_core`.
+#[cfg(feature = "ffi")]
+#[uniffi::export]
+pub fn encrypt_entries(plaintext_jsons: Vec<String>) -> Result<Vec<EncryptedPayload>, CryptoError> {
+    encrypt_entries_core(&plaintext_jsons)
 }
 
 /// Seal a file at `src_path` into `dst_path`, returning its manifest fields.
@@ -1862,6 +1878,27 @@ mod tests {
         let p = encrypt_entry_core(json).unwrap();
         let back = decrypt_entry(p.ciphertext, p.iv, p.wrapped_dek, p.dek_iv).unwrap();
         assert_eq!(back, json);
+        lock();
+    }
+
+    // A save seals the whole vault in one call: each entry under its own DEK, all under one VEK.
+    #[test]
+    fn encrypt_entries_seals_each_under_its_own_dek() {
+        let _guard = VEK_SLOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        lock();
+        assert!(encrypt_entries_core(&["{}".to_string()]).is_err());
+        unlock_with_vek(B64.encode([0x11u8; KEY_LEN])).unwrap();
+        let jsons = vec![
+            "{\"title\":\"A\"}".to_string(),
+            "{\"title\":\"B\"}".to_string(),
+        ];
+        let sealed = encrypt_entries_core(&jsons).unwrap();
+        assert_eq!(sealed.len(), 2);
+        assert_ne!(sealed[0].wrapped_dek, sealed[1].wrapped_dek);
+        assert_ne!(sealed[0].iv, sealed[1].iv);
+        let back = decrypt_entries_core(&sealed).unwrap();
+        assert_eq!(back, jsons.into_iter().map(Some).collect::<Vec<_>>());
+        assert!(encrypt_entries_core(&[]).unwrap().is_empty());
         lock();
     }
 

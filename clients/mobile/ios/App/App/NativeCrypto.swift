@@ -28,6 +28,7 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		CAPPluginMethod(name: "unwrapVekWebauthn", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "verifyWebauthnSlot", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "encryptEntry", returnType: CAPPluginReturnPromise),
+		CAPPluginMethod(name: "encryptEntries", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "decryptEntry", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "decryptEntries", returnType: CAPPluginReturnPromise),
 		CAPPluginMethod(name: "encryptWithVek", returnType: CAPPluginReturnPromise),
@@ -230,6 +231,22 @@ public class NativeCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 		do {
 			let p = try App.encryptEntry(plaintextJson: json)
 			call.resolve(["ciphertext": p.ciphertext, "iv": p.iv, "wrappedDek": p.wrappedDek, "dekIv": p.dekIv])
+		} catch { fail(call, error) }
+	}
+
+	// Seal the whole vault in one bridge call, as decryptEntries opens it.
+	@objc func encryptEntries(_ call: CAPPluginCall) {
+		let items = call.getArray("plaintextJsons") ?? []
+		let jsons = items.compactMap { $0 as? String }
+		guard jsons.count == items.count else {
+			call.reject("Malformed entry in encryptEntries")
+			return
+		}
+		do {
+			let values: [Any] = try App.encryptEntries(plaintextJsons: jsons).map {
+				["ciphertext": $0.ciphertext, "iv": $0.iv, "wrappedDek": $0.wrappedDek, "dekIv": $0.dekIv]
+			}
+			call.resolve(["values": values])
 		} catch { fail(call, error) }
 	}
 

@@ -14,6 +14,9 @@ const native = vi.hoisted(() => ({
 	handshakeStartInitiator: vi.fn(async (_o: object) => ({ sessionId: 3, message: "M" })),
 	handshakeStartResponder: vi.fn(async (_o: object) => ({ value: 4 })),
 	unwrapVekPassword: vi.fn(async (): Promise<{ value: boolean }> => ({ value: true })),
+	encryptEntries: vi.fn(async (_o: object) => ({
+		values: [{ ciphertext: "c", iv: "i", wrappedDek: "w", dekIv: "d" }],
+	})),
 }));
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
 
@@ -29,6 +32,16 @@ describe("native crypto: mailbox", () => {
 		expect(native.mailboxId).toHaveBeenCalledWith({ groupKeyB64: "G" });
 		expect(native.mailboxSeal).toHaveBeenCalledWith({ groupKeyB64: "G", aad: "A", plaintext: "P" });
 		expect(native.mailboxOpen).toHaveBeenCalledWith({ groupKeyB64: "G", aad: "A", sealedB64: "S" });
+	});
+});
+
+describe("native crypto: entries", () => {
+	it("seals a whole vault's entries in one call to the native plugin", async () => {
+		const m = await loadNativeCrypto();
+		expect(await m.encrypt_entries?.(["{}"])).toEqual([
+			{ ciphertext: "c", iv: "i", wrappedDek: "w", dekIv: "d" },
+		]);
+		expect(native.encryptEntries).toHaveBeenCalledWith({ plaintextJsons: ["{}"] });
 	});
 });
 

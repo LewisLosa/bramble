@@ -88,6 +88,8 @@ export interface VaultCrypto {
 	// in-process and return them all in one bridge call. Absent on the wasm module,
 	// where buildCryptoAdapter falls back to a per-entry loop.
 	decrypt_entries?(entries: EncryptedPayload[]): Awaitable<(string | null)[]>;
+	// Optional batch encrypt, the same way round: one bridge call seals a whole vault's entries.
+	encrypt_entries?(plaintextJsons: string[]): Awaitable<EncryptedPayload[]>;
 	encrypt_with_vek(plaintext: string): Awaitable<VekEncrypted>;
 	decrypt_with_vek(iv: string, ciphertext: string): Awaitable<string>;
 	/** The group's mailbox id, from the VEK salted by the group key (core-rust mailbox.rs). */

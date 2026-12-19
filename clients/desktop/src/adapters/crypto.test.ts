@@ -157,6 +157,15 @@ describe("desktop crypto coverage", () => {
 	});
 });
 
+describe("desktop entries", () => {
+	it("seals a whole vault's entries in one command", async () => {
+		const sealed = [{ ciphertext: "c", iv: "i", wrappedDek: "w", dekIv: "d" }];
+		h.replies.crypto_encrypt_entries = sealed;
+		expect(await desktopCrypto.encryptEntries?.(["{}"])).toEqual(sealed);
+		expect(h.calls).toEqual([{ cmd: "crypto_encrypt_entries", args: { plaintextJsons: ["{}"] } }]);
+	});
+});
+
 describe("desktop mailbox crypto", () => {
 	it("invokes the mailbox commands with camelCase arguments", async () => {
 		h.replies.crypto_mailbox_id = "id";

@@ -124,6 +124,27 @@ describe("buildCryptoAdapter", () => {
 		expect(wasm.passkey_prf_eval).toHaveBeenCalledWith("c2Vj", "Zmlyc3Q=", undefined);
 	});
 
+	it("encryptEntries falls back to a per-entry loop when the module has no batch", async () => {
+		const wasm = fakeWasm(); // no encrypt_entries (wasm module)
+		const a = buildCryptoAdapter(asWasm(wasm));
+		const sealed = { ciphertext: "c", iv: "i", wrappedDek: "wd", dekIv: "di" };
+		expect(await a.encryptEntries?.(["p1", "p2"])).toEqual([sealed, sealed]);
+		expect(wasm.encrypt_entry).toHaveBeenCalledTimes(2);
+	});
+
+	it("encryptEntries uses the module batch (one call) when present", async () => {
+		const sealed = [
+			{ ciphertext: "c1", iv: "i1", wrappedDek: "w1", dekIv: "d1" },
+			{ ciphertext: "c2", iv: "i2", wrappedDek: "w2", dekIv: "d2" },
+		];
+		const wasm = { ...fakeWasm(), encrypt_entries: vi.fn(() => sealed) };
+		const a = buildCryptoAdapter(asWasm(wasm));
+		expect(await a.encryptEntries?.(["p1", "p2"])).toEqual(sealed);
+		expect(wasm.encrypt_entries).toHaveBeenCalledTimes(1);
+		expect(wasm.encrypt_entries).toHaveBeenCalledWith(["p1", "p2"]);
+		expect(wasm.encrypt_entry).not.toHaveBeenCalled();
+	});
+
 	it("decryptEntries falls back to a per-entry loop when the module has no batch", async () => {
 		const wasm = fakeWasm(); // no decrypt_entries (wasm module)
 		const a = buildCryptoAdapter(asWasm(wasm));

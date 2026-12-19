@@ -388,6 +388,7 @@ pub fn run() {
             security_key::security_key_cancel,
             crypto::crypto_verify_webauthn_slot,
             crypto::crypto_encrypt_entry,
+            crypto::crypto_encrypt_entries,
             crypto::crypto_decrypt_entry,
             crypto::crypto_decrypt_entries,
             crypto::crypto_encrypt_with_vek,
