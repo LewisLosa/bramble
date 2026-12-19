@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MailboxApiError, type MailboxServer } from "./api";
-import type { MailboxConfig, MailboxStatusRecord } from "./config";
+import { HOSTED_MAILBOX_URL, type MailboxConfig, type MailboxStatusRecord } from "./config";
 import { createMailboxDriver, type MailboxDriverDeps, type MailboxEngine } from "./driver";
 import { accountKeyOf } from "./protocol";
 
@@ -403,6 +403,26 @@ describe("the account behind a hosted mailbox", () => {
 		await vi.waitFor(() => expect(s.records).toHaveLength(1));
 		return driver;
 	}
+
+	it("sends the number to Bramble's mailbox, or to a local one a test build stands in for it", async () => {
+		const s = hosted();
+		s.api.accountStatus.mockResolvedValue(FIGURES);
+		await opened(s);
+		expect(s.deps.build).toHaveBeenCalledWith(
+			"v1",
+			{ url: HOSTED_MAILBOX_URL, account: A },
+			expect.any(Function),
+		);
+		const local = hosted();
+		local.api.accountStatus.mockResolvedValue(FIGURES);
+		local.deps.hostedUrl = async () => "http://127.0.0.1:7999";
+		await opened(local);
+		expect(local.deps.build).toHaveBeenCalledWith(
+			"v1",
+			{ url: "http://127.0.0.1:7999", account: A },
+			expect.any(Function),
+		);
+	});
 
 	it("records the account's status after a round, at most every 5 minutes", async () => {
 		const s = hosted();

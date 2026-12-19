@@ -68,12 +68,17 @@ export function readMailboxSettings(settings: SyncedSettings | undefined): Mailb
 }
 
 /** Where the settings point; null for none, or for the hosted mailbox while it is off here. Only
- * the hosted mailbox is ever sent the account number. */
-export function mailboxServer(settings: MailboxSettings, hosted: boolean): MailboxServer | null {
+ * the hosted mailbox is ever sent the account number. `hostedUrl` is Bramble's unless a test stands
+ * a local server in for it. */
+export function mailboxServer(
+	settings: MailboxSettings,
+	hosted: boolean,
+	hostedUrl: string = HOSTED_MAILBOX_URL,
+): MailboxServer | null {
 	const { config, account } = settings;
 	if (!config) return null;
 	if (config.kind === "hosted") {
-		return hosted ? { url: HOSTED_MAILBOX_URL, ...(account ? { account } : {}) } : null;
+		return hosted ? { url: hostedUrl, ...(account ? { account } : {}) } : null;
 	}
 	return { url: config.url, ...(config.token ? { token: config.token } : {}) };
 }

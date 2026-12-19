@@ -46,6 +46,8 @@ export interface MailboxDriverDeps {
 	now(): number;
 	/** Whether Bramble's hosted mailbox is on for this target. */
 	hosted: boolean;
+	/** A local server standing in for the hosted mailbox, in a test build; Bramble's otherwise. */
+	hostedUrl?(): Promise<string | undefined>;
 }
 
 export interface MailboxDriver {
@@ -144,7 +146,11 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 			deps.alarms.clear(MAILBOX_ALARM);
 			return record(vaultId, "waiting");
 		}
-		const server = mailboxServer(await deps.readSettings(vaultId), deps.hosted);
+		const server = mailboxServer(
+			await deps.readSettings(vaultId),
+			deps.hosted,
+			await deps.hostedUrl?.(),
+		);
 		const key = server ? `${server.url}|${server.token ?? ""}|${server.account ?? ""}` : null;
 		// Another vault's or another number's figures are never shown under this one.
 		if (account && (account.vaultId !== vaultId || account.number !== server?.account)) {

@@ -209,6 +209,9 @@ async function setUpDesktopVault(): Promise<void> {
 
 export interface Desktop {
 	home: string;
+	/** Quit the app and start it again on the same home: what it holds in memory goes, and it opens
+	 * locked. */
+	restart(): Promise<void>;
 	/** Browsers the desktop has linked to any of its vaults, from its own pairing record. */
 	linkedBrowsers(): number;
 }
@@ -465,11 +468,17 @@ export const test = base.extend<
 			// The save panel can't be answered, so the debug build saves exports here instead.
 			const saves = path.join(home, "Saves");
 			mkdirSync(saves);
-			const app = spawn(DESKTOP_BIN, [], {
-				cwd: TAURI,
-				env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home, BRAMBLE_E2E_SAVE_DIR: saves },
-				stdio: ["ignore", out, out],
-			});
+			const launch = () =>
+				spawn(DESKTOP_BIN, [], {
+					cwd: TAURI,
+					env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home, BRAMBLE_E2E_SAVE_DIR: saves },
+					stdio: ["ignore", out, out],
+				});
+			const quit = async (running: ChildProcess) => {
+				running.kill();
+				await new Promise((r) => (running.exitCode === null ? running.once("exit", r) : r(null)));
+			};
+			let app = launch();
 			try {
 				await waitForDesktop(app, log);
 				await setUpDesktopVault();
@@ -479,6 +488,11 @@ export const test = base.extend<
 				);
 				await use({
 					home,
+					restart: async () => {
+						await quit(app);
+						app = launch();
+						await waitForDesktop(app, log);
+					},
 					// Each vault keeps its own list now; `peers` is the frozen app-wide one before them.
 					linkedBrowsers: () => {
 						if (!existsSync(pairing)) return 0;
@@ -491,8 +505,7 @@ export const test = base.extend<
 					},
 				});
 			} finally {
-				app.kill();
-				await new Promise((r) => (app.exitCode === null ? app.once("exit", r) : r(null)));
+				await quit(app);
 				rmSync(home, { recursive: true, force: true });
 				changed = keychainSettings() !== before;
 				if (changed)

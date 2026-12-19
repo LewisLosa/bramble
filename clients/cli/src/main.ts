@@ -32,18 +32,25 @@ interface Request {
 /** The agent's one session: one open vault at a time, its key in Rust. */
 const session = new VaultSession(cliStorage, cliCrypto);
 
-const where = () => invoke<{ dataDir: string; sharedWithDesktop: boolean }>("storage_where");
+const where = () =>
+	invoke<{
+		dataDir: string;
+		sharedWithDesktop: boolean;
+		os: string;
+		/** A debug build's stand-in for the hosted mailbox, for tests; never in a release. */
+		testHostedMailbox: string | null;
+	}>("storage_where");
 
 /** The folder in use doesn't change while the agent runs. */
-let shared: Promise<boolean> | null = null;
-const sharedWithDesktop = () => {
-	shared ??= where().then((w) => w.sharedWithDesktop);
-	return shared;
+let folderInUse: ReturnType<typeof where> | null = null;
+const folder = () => {
+	folderInUse ??= where();
+	return folderInUse;
 };
 
 /** Sync and the mailbox, while a vault is unlocked: in the desktop app's folder, while the app
  * isn't syncing it (docs/cli.md, "Sharing the desktop app's vaults"). */
-const sync = createCliSync({ storage: cliStorage, session, sharedWithDesktop });
+const sync = createCliSync({ storage: cliStorage, session, folder });
 sync.start();
 
 // The desktop app may share these vault files: core's write lock also takes the one across

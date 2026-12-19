@@ -328,6 +328,16 @@ selection in the desktop app writing a .bramble that another of its vaults opens
 and the vault window refusing to load another page or take a link dropped outside a text field.
 Each test is a flow that once failed when run this way.
 
+`cli-shared-folder.spec.ts` needs no browser either: the command-line app in the desktop app's
+folder as the app's own device (docs/cli.md, "Sharing the desktop app's vaults"). With the app
+unlocked the CLI leaves sync to it; locked, the CLI pairs a second CLI (the laptop) into the app's
+vault and syncs; unlocking takes the sync lease back, and the app syncs with the laptop on the same
+keys and carries on with the device's mailbox, the real server (`services/mailbox`) on a port of
+its own. Then through the mailbox with nobody online together, both ways. It needs the CLI's debug
+build too (`cargo build` in `clients/cli/src-rust`). macOS ties a keychain item to the program that
+made it, so the spec has the app drop its keys and puts new ones in the scratch keychain readable by
+any program (`security add-generic-password -A`), then restarts the app: a real install asks once.
+
 ```sh
 pnpm test:e2e:desktop-link
 ```

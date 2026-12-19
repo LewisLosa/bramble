@@ -41,6 +41,19 @@ struct KeyValue {
     value: Value,
 }
 
+/// Tests only: a local server standing in for Bramble's hosted mailbox, from
+/// BRAMBLE_TEST_HOSTED_MAILBOX. Not in a release build, so nothing there can send an account number
+/// anywhere but Bramble's mailbox.
+#[cfg(debug_assertions)]
+fn test_hosted_mailbox() -> Option<String> {
+    std::env::var("BRAMBLE_TEST_HOSTED_MAILBOX").ok()
+}
+
+#[cfg(not(debug_assertions))]
+fn test_hosted_mailbox() -> Option<String> {
+    None
+}
+
 pub fn dispatch(host: &Host, name: &str, raw: Value, bytes: Option<Vec<u8>>) -> CmdResult {
     let root = host.data_dir.as_path();
     let vault = |raw: Value| args::<Vault>(raw).map(|v| v.vault_id);
@@ -91,6 +104,9 @@ pub fn dispatch(host: &Host, name: &str, raw: Value, bytes: Option<Vec<u8>>) -> 
         "where" => Ok(Reply::Json(serde_json::json!({
             "dataDir": root,
             "sharedWithDesktop": crate::paths::is_desktop_dir(root),
+            // "macos", "linux", "windows": the desktop app's name for this device follows it.
+            "os": std::env::consts::OS,
+            "testHostedMailbox": test_hosted_mailbox(),
         }))),
         other => Err(format!("unknown command storage_{other}")),
     }

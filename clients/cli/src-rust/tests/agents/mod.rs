@@ -14,23 +14,46 @@ use serde_json::{json, Value};
 
 pub const PW: &str = "correct horse battery staple";
 
-pub struct Home(tempfile::TempDir);
+pub struct Home {
+    dir: tempfile::TempDir,
+    /// More for every command this home runs, its agent's included.
+    env: Vec<(String, String)>,
+}
 
 impl Home {
     pub fn new() -> Self {
-        Home(tempfile::tempdir().unwrap())
+        Self::with_env(&[])
+    }
+
+    pub fn with_env(env: &[(&str, &str)]) -> Self {
+        Home {
+            dir: tempfile::tempdir().unwrap(),
+            env: env
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        }
+    }
+
+    /// The bramble binary, set up for this home.
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_bramble"));
+        command
+            .env("BRAMBLE_CLI_HOME", self.data())
+            .env("BRAMBLE_CLI_EXIT_AFTER_SECONDS", "1")
+            .envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        command
     }
 
     pub fn data(&self) -> PathBuf {
-        self.0.path().join("home")
+        self.dir.path().join("home")
     }
 
     pub fn run(&self, args: &[&str]) -> (i32, Value) {
-        let out = Command::new(env!("CARGO_BIN_EXE_bramble"))
+        let out = self
+            .command()
             .args(args)
             .args(["--json", "--master-password", PW])
-            .env("BRAMBLE_CLI_HOME", self.data())
-            .env("BRAMBLE_CLI_EXIT_AFTER_SECONDS", "1")
             .stdin(Stdio::null())
             .output()
             .unwrap();
@@ -46,11 +69,10 @@ impl Home {
 
     /// `run`, with `input` piped in on standard input, as `pbpaste | bramble ...` does.
     pub fn run_piped(&self, args: &[&str], input: &str) -> (i32, Value) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_bramble"))
+        let mut child = self
+            .command()
             .args(args)
             .args(["--json", "--master-password", PW])
-            .env("BRAMBLE_CLI_HOME", self.data())
-            .env("BRAMBLE_CLI_EXIT_AFTER_SECONDS", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -175,16 +197,12 @@ pub fn pair(a: &Home, b: &Home, relay_url: &str, device_name: &str) -> Paired {
                 if joining.is_none() {
                     if let Some(code) = short_code(line) {
                         // B joins while A waits, as another person's device would.
-                        let data = b.data();
-                        let name = device_name.to_string();
+                        let mut join = b.command();
+                        join.args(["pair", &code, "--json", "--master-password", PW])
+                            .args(["--device-name", device_name])
+                            .stdin(Stdio::null());
                         joining = Some(std::thread::spawn(move || {
-                            let out = Command::new(env!("CARGO_BIN_EXE_bramble"))
-                                .args(["pair", &code, "--json", "--master-password", PW])
-                                .args(["--device-name", &name])
-                                .env("BRAMBLE_CLI_HOME", data)
-                                .stdin(Stdio::null())
-                                .output()
-                                .unwrap();
+                            let out = join.output().unwrap();
                             String::from_utf8_lossy(&out.stdout).to_string()
                         }));
                     }

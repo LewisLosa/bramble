@@ -3,7 +3,8 @@
 //! rarely online together. Setting the mailbox up from the command line, its secrets piped in. And
 //! the agent hands sync to the desktop app as soon as the app wants it.
 //!
-//! Nothing here reaches Bramble's hosted mailbox: an account number good enough to send would.
+//! Nothing here reaches Bramble's hosted mailbox: for an account number, the repo's server stands
+//! in for it, as a debug build lets a test say (BRAMBLE_TEST_HOSTED_MAILBOX).
 #![cfg(unix)]
 
 mod agents;
@@ -196,4 +197,78 @@ fn an_account_number_comes_in_on_standard_input_and_never_beside_the_password() 
         "{both}"
     );
     assert!(mailbox_of(&a)["mailbox"].is_null(), "nothing was set");
+}
+
+#[test]
+fn the_hosted_mailbox_takes_an_account_number_from_a_pipe_and_shows_the_account() {
+    // A release build has no stand-in for the hosted mailbox, so this would reach Bramble's.
+    if !cfg!(debug_assertions) {
+        eprintln!(
+            "skipped: needs a debug build, whose hosted mailbox a local server can stand in for"
+        );
+        return;
+    }
+    const NUMBER: &str = "1234567890 1234567890 12345";
+    const OTHER: &str = "9999988888777776666655555";
+    // Far off, as the CLI reads it against today; the server's own clock is earlier still.
+    const PAID: i64 = 4_073_000_000_000;
+    let accounts = format!(
+        r#"{{"{}":{{"paidThrough":{PAID},"frozen":false,"usedBytes":12000000,"quotaBytes":1000000000,"renewal":null}}}}"#,
+        NUMBER.replace(' ', "")
+    );
+    let mailbox = common::start_mailbox_with(&[("ACCOUNTS", &accounts)]);
+    eprintln!("DEBUG accounts={accounts} url={}", mailbox.url);
+    let probe = std::process::Command::new("curl")
+        .args([
+            "-s",
+            "-H",
+            &format!("x-bramble-account: {NUMBER}"),
+            &format!("{}/v1/accounts/status", mailbox.url),
+        ])
+        .output()
+        .unwrap();
+    eprintln!("DEBUG status={}", String::from_utf8_lossy(&probe.stdout));
+    let env = [("BRAMBLE_TEST_HOSTED_MAILBOX", mailbox.url.as_str())];
+    let relay = common::start_relay();
+    let a = Home::with_env(&env);
+    let b = Home::with_env(&env);
+    a.ok(&["init", "--name", "Work"]);
+    agents::pair(&a, &b, &format!("ws://127.0.0.1:{}", relay.port), "Laptop");
+
+    let (code, set) = a.run_piped(&["mailbox", "account"], &format!("{NUMBER}\n"));
+    assert_eq!(code, 0, "{set}");
+    assert_eq!(set["mailbox"]["kind"], "hosted");
+    assert_eq!(set["status"], "synced", "{set}\nA's log:\n{}", a.log());
+    let shown = mailbox_of(&a);
+    assert_eq!(shown["hasAccount"], true, "{shown}");
+    assert_eq!(shown["account"]["paidThrough"], PAID, "{shown}");
+    assert_eq!(shown["account"]["usedBytes"], 12_000_000);
+
+    // B has the number with the vault, and syncs through the same account.
+    eventually("B to sync through the hosted mailbox", || {
+        let shown = b.run(&["mailbox"]).1;
+        shown["status"] == "synced" && shown["account"]["paidThrough"] == PAID
+    });
+
+    // A number the mailbox doesn't know is said so, and the right one again puts it right.
+    let (_, other) = a.run_piped(&["mailbox", "account"], &format!("{OTHER}\n"));
+    assert_eq!(other["status"], "account_unknown", "{other}");
+    assert_eq!(mailbox_of(&a)["account"]["unknown"], true);
+    let (_, again) = a.run_piped(&["mailbox", "account"], &format!("{NUMBER}\n"));
+    assert_eq!(again["status"], "synced", "{again}");
+    assert_eq!(mailbox_of(&a)["account"]["paidThrough"], PAID);
+
+    // Neither number is anywhere in the clear: they live in the vault, sealed.
+    for home in [&a, &b] {
+        let meta = std::fs::read_to_string(home.data().join("meta.json")).unwrap();
+        let log = home.log();
+        for number in [NUMBER.replace(' ', ""), OTHER.to_string()] {
+            assert!(!meta.contains(&number), "a number in meta.json");
+            assert!(!log.contains(&number), "a number in the agent's log");
+        }
+        assert!(
+            !meta.contains("12345 67890"),
+            "a formatted number in meta.json"
+        );
+    }
 }

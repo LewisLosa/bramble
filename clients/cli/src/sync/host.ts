@@ -17,6 +17,7 @@ import { createSyncGate } from "@core/sync/host/sync-gate";
 import { createInProcessMailbox, type MailboxStatusRecord } from "@core/sync/mailbox";
 import { createSyncEnrollment, type EnrollmentShell } from "@core/sync/sync-enrollment";
 import { syncKeyFor } from "@core/sync/sync-keys";
+import { desktopDeviceLabel } from "@core/util/device-label";
 import { makeVaultScopedStorage } from "@core/vault/scoped-storage";
 import { msg } from "@lingui/core/macro";
 import { cliCrypto } from "../adapters/crypto";
@@ -34,17 +35,18 @@ export type CliSync = ReturnType<typeof createCliSync>;
 export function createCliSync(deps: {
 	storage: StorageAdapter;
 	session: VaultSession;
-	/** Whether the data dir is the desktop app's: it doesn't change while the agent runs. */
-	sharedWithDesktop(): Promise<boolean>;
+	/** The data dir in use, the desktop app's or not, and the OS: they don't change while it runs. */
+	folder(): Promise<{ sharedWithDesktop: boolean; os: string; testHostedMailbox: string | null }>;
 }) {
 	const { storage, session } = deps;
+	const sharedWithDesktop = async () => (await deps.folder()).sharedWithDesktop;
 	const bus = createSyncBus();
 	const keys = createFolderSyncKeys({
 		storage,
 		openVaultId: () => session.open?.id,
 		exportVek: () => cliCrypto.exportVek(),
 		syncCrypto: cliSyncCrypto,
-		sharedWithDesktop: deps.sharedWithDesktop,
+		sharedWithDesktop,
 	});
 	const onVaultStateChange = (cb: (locked: boolean) => void) => session.onVaultState(cb);
 
@@ -52,7 +54,7 @@ export function createCliSync(deps: {
 	 * and syncs whenever it runs, so this app leaves sync to it. */
 	const desktopShares = async () => ((await storage.getMeta<number>(SHARED_SYNC_KEY)) ?? 0) >= 1;
 	/** Whether this app may ask for the lease at all. */
-	const mayClaim = async () => !(await deps.sharedWithDesktop()) || (await desktopShares());
+	const mayClaim = async () => !(await sharedWithDesktop()) || (await desktopShares());
 
 	const gate = createSyncGate({
 		onVaultStateChange,
@@ -107,6 +109,13 @@ export function createCliSync(deps: {
 		},
 	});
 
+	/** What this device is called where it makes or joins a group: in the desktop app's folder it
+	 * is the app's device, so the app's own name for it ("Mac desktop"). */
+	async function ownLabel(): Promise<string> {
+		const { sharedWithDesktop: shared, os } = await deps.folder();
+		return shared ? desktopDeviceLabel(os === "macos" ? "Macintosh" : os) : DEVICE_LABEL;
+	}
+
 	/** One write to a stored group at a time, as useVault's lock: the sync host waits on it. */
 	let groupWrites: Promise<unknown> = Promise.resolve();
 	const oneGroupWriteAtATime = <T>(run: () => Promise<T>): Promise<T> => {
@@ -120,7 +129,7 @@ export function createCliSync(deps: {
 	function enrollmentFor(vault: VaultSummary, opts: { deviceName?: string } = {}) {
 		const vaultId = vault.id;
 		const shell: EnrollmentShell = {
-			deviceLabel: () => opts.deviceName?.trim() || DEVICE_LABEL,
+			deviceLabel: async () => opts.deviceName?.trim() || (await ownLabel()),
 			onSyncEvent: bus.onSyncEvent,
 			signRoster: async (canonical) =>
 				cliSyncCrypto.roster_sign((await keys.signingKeypair(vaultId)).secretKey, canonical),
@@ -181,6 +190,7 @@ export function createCliSync(deps: {
 		},
 		// The desktop app's switch: in its folder the two are one device.
 		hosted: can("mailboxHosted", "desktop"),
+		hostedUrl: async () => (await deps.folder()).testHostedMailbox ?? undefined,
 	});
 
 	// What runs as this device finishes before the desktop app may sync as it.
@@ -216,7 +226,7 @@ export function createCliSync(deps: {
 	/** Why this app can't sync the open vault now, in the desktop app's folder: an app too old to
 	 * share it, or the app syncing it. Null when it can. */
 	async function blockedBy(): Promise<"update-desktop" | "desktop-syncing" | null> {
-		if (!(await deps.sharedWithDesktop())) return null;
+		if (!(await sharedWithDesktop())) return null;
 		if (!(await desktopShares())) return "update-desktop";
 		await gate.retry();
 		if (gate.holding()) return null;

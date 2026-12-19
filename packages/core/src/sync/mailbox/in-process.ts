@@ -63,6 +63,8 @@ export interface InProcessMailboxPlatform {
 	onWake?(cb: () => void): () => void;
 	/** Whether Bramble's hosted mailbox is on for this target. */
 	hosted: boolean;
+	/** A local server standing in for the hosted mailbox, in a test build; Bramble's otherwise. */
+	hostedUrl?(): Promise<string | undefined>;
 }
 
 export interface InProcessMailbox {
@@ -164,6 +166,7 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 		keepAlive: (run) => run(),
 		now: Date.now,
 		hosted: platform.hosted,
+		hostedUrl: platform.hostedUrl,
 	});
 
 	return {

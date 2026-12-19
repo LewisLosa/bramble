@@ -650,8 +650,13 @@ Tip: run this directly with `bramble get GitHub`
 - The mailbox, end to end (`tests/mailbox.rs`): two agents never unlocked together sync an entry
   through the repo's in-memory server (`services/mailbox/src/test/serve.ts`) with the relay gone;
   `server`'s token comes in on a real pipe, wrong, missing and right, and is nowhere in the clear
-  after; `off`, `on` and `stop` across both agents; the account number's input paths. Nothing
-  reaches the hosted mailbox: a number good enough to send would.
+  after; `off`, `on` and `stop` across both agents; the account number's input paths. The hosted
+  mailbox with an account, its figures, an unknown number and back, against the repo's server
+  standing in for Bramble's: a debug build takes `BRAMBLE_TEST_HOSTED_MAILBOX` for its address
+  (core's `hostedUrl`), a release build has no such thing, and the test skips itself under
+  `--release` rather than reach Bramble's.
+- With the real desktop app (`e2e/desktop-link/cli-shared-folder.spec.ts`, macOS): the two take
+  turns on the sync lease as one device, through the real mailbox server too (e2e/README.md).
 - The desktop's folder (`tests/desktop_folder.rs`): an older desktop app is left to sync alone,
   everywhere. The rest reaches the OS credential store, so it runs only on Linux with
   `BRAMBLE_TEST_KEYRING=1`, in CI under its own gnome-keyring: the CLI syncs as the app's device
