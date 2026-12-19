@@ -582,6 +582,7 @@ function TargetCard({
 					</Button>
 				)}
 				<InlineConfirm
+					align="start"
 					confirmLabel={<Trans>Remove</Trans>}
 					busyLabel={<Trans>Removing…</Trans>}
 					onConfirm={onRemove}

@@ -1251,6 +1251,7 @@ export function SyncConnectSection() {
 
 			{inGroup && (
 				<InlineConfirm
+					align="start"
 					variant="destructiveOutline"
 					armed={confirmDisconnect}
 					onArmedChange={setConfirmDisconnect}

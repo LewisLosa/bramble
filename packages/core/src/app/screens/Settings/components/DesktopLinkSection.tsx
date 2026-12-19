@@ -251,6 +251,7 @@ export function DesktopLinkSection() {
 					    is a roster change every device sees, and it lives with the devices. Saying which
 					    this is, and what it does not do, is the whole point of the confirmation. */}
 					<InlineConfirm
+						align="start"
 						variant="destructiveOutline"
 						armed={confirmUnlink}
 						onArmedChange={setConfirmUnlink}

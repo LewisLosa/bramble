@@ -18,6 +18,8 @@ export interface InlineConfirmProps {
 	variant?: "destructive" | "destructiveOutline";
 	/** `stacked` puts the prompt above two equal buttons, for a narrow menu. */
 	layout?: "inline" | "stacked";
+	/** The side the buttons keep when the note or prompt is wider: the side the trigger sat on. */
+	align?: "start" | "end";
 	/** Controlled arming, for a caller that rearranges around the question. */
 	armed?: boolean;
 	onArmedChange?: (armed: boolean) => void;
@@ -40,6 +42,7 @@ export function InlineConfirm({
 	note,
 	variant = "destructive",
 	layout = "inline",
+	align = "end",
 	armed: armedProp,
 	onArmedChange,
 	onError,
@@ -128,9 +131,15 @@ export function InlineConfirm({
 					<div className="flex items-center gap-2">{buttons}</div>
 				</>
 			) : (
-				<span className="inline-flex flex-wrap items-center justify-end gap-2">
+				<span
+					className={cn(
+						"inline-flex flex-wrap items-center gap-2",
+						align === "start" ? "justify-start" : "justify-end",
+					)}
+				>
 					{prompt && <span className="text-xs text-foreground">{prompt}</span>}
-					{buttons}
+					{/* Cancel and the confirm wrap together, never one per line. */}
+					<span className="inline-flex items-center gap-2">{buttons}</span>
 				</span>
 			)}
 			{error && <p className="text-xs text-destructive">{error}</p>}

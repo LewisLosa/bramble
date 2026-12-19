@@ -224,6 +224,7 @@ export function MailboxSection({ connected }: { connected: boolean }) {
 			</Section>
 			<div className="pt-6">
 				<InlineConfirm
+					align="start"
 					variant="destructiveOutline"
 					armed={confirmStop}
 					onArmedChange={setConfirmStop}
