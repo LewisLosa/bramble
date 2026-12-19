@@ -1,4 +1,13 @@
-import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, useId } from "react";
+import {
+	type ComponentProps,
+	type CSSProperties,
+	forwardRef,
+	type ReactNode,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { FieldOutline, type FieldSize } from "./field-outline";
 import { cn } from "./utils";
 
@@ -80,6 +89,23 @@ const SIZES: Record<FieldSize, SizeClasses> = {
 	},
 };
 
+/** Room the trailing buttons take, measured: endPad only fits one, and a second would cover the text. */
+function useEndRoom(enabled: boolean) {
+	const ref = useRef<HTMLDivElement>(null);
+	const [room, setRoom] = useState<number>();
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!enabled || !el || typeof ResizeObserver === "undefined") return;
+		// Its right inset (right-2), its width, and a gap before the text.
+		const measure = () => setRoom(el.offsetWidth ? el.offsetWidth + 12 : undefined);
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		measure();
+		return () => observer.disconnect();
+	}, [enabled]);
+	return [ref, room] as const;
+}
+
 /**
  * A filled text field. Its label rests inside it like a placeholder. With a leading icon, the
  * label goes once the field has a value, and the icon is what names it from then on; without one,
@@ -93,12 +119,13 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 	const id = useId();
 	const invalid = Boolean(error);
 	const sized = SIZES[size];
+	const [endRef, endRoom] = useEndRoom(Boolean(endAdornment));
 	// The label stays on one line, cut short only if a very large text size leaves no room: at rest
 	// between the adornments, and once floated (drawn at 75%) across the whole top edge.
 	const adorned = Boolean(startAdornment);
 	// The label stays on one line, cut short only if a very large text size leaves no room.
 	const labelRoom = {
-		"--label-room": `calc(100% - ${adorned ? sized.adornedInset : sized.inset} - ${endAdornment ? sized.adornedInset : sized.inset})`,
+		"--label-room": `calc(100% - ${adorned ? sized.adornedInset : sized.inset} - ${endRoom ? `${endRoom}px` : endAdornment ? sized.adornedInset : sized.inset})`,
 		"--label-room-floated": `calc((100% - 2 * ${sized.inset}) / 0.72)`,
 	} as CSSProperties;
 	return (
@@ -131,6 +158,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 						className,
 					)}
 					{...props}
+					style={endRoom ? { paddingRight: endRoom, ...props.style } : props.style}
 				/>
 				<FieldOutline
 					invalid={invalid}
@@ -156,7 +184,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 					{label}
 				</label>
 				{endAdornment && (
-					<div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
+					<div
+						ref={endRef}
+						className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10"
+					>
 						{endAdornment}
 					</div>
 				)}
