@@ -21,8 +21,8 @@ Touch ID and no watch. Unit tests cover the labels, the policies and that macOS 
 control; whether a watch opens each kind of item, and the silent upgrade of older items, need a Mac
 with a watch.
 
-Linux, a fingerprint through fprintd that holds the key only for the session, was decided on
-2026-12-10 and is not built; see [Linux](#linux).
+Linux, a fingerprint through fprintd that holds the key only for the session, is built.
+[Linux](#linux) says what was tried on a real reader and what was not.
 
 ## What already exists
 
@@ -175,7 +175,12 @@ Crate: `windows` (already in the tree at 0.62) with the `Foundation`, `Security_
 ## Linux
 
 **Decision (2026-12-10):** a fingerprint through fprintd that holds the key only for the session,
-with the trade-off spelled out in Settings. Not built.
+with the trade-off spelled out in Settings. Built in `biometric_linux.rs`.
+
+Tried on NixOS (dwl, Wayland) with a Synaptics reader: after an idle auto-lock the unlock screen
+shows "Touch the fingerprint reader" and an enrolled finger opens the vault. After the Lock button,
+a screen lock or an app restart, only the master password does. Three wrong fingers wipe the key.
+Not tried: sleep (that machine does not suspend), GNOME, KDE and the Flatpak.
 
 There is no hardware-backed equivalent. fprintd only answers whether a finger matched, and Secret
 Service and the kernel keyring hand their secrets to any program running as the user, so nothing
@@ -199,6 +204,7 @@ vault's key is not in the app at all.
 - **Every other lock wipes it:** the Lock button, the screen locking, another user taking the
   screen, sleep, a failed-scan limit and a time cap. For sleep, a logind delay inhibitor holds
   suspend until `PrepareForSleep` has wiped the cache, so it never reaches a hibernation image.
+  Without that inhibitor (no reader at start, or logind refuses it) no key is kept.
 - **Unlock** claims the default device and verifies any enrolled finger. Only `verify-match` from
   the current owner of `net.reactivated.Fprint`, on the device the app claimed and while its own
   verify runs, counts, since the system bus lets any process send the app a signal. A scan runs
@@ -210,6 +216,18 @@ vault's key is not in the app at all.
   fingerprint label.
 - **Copy.** The Settings row says in one short line that the key stays in memory while locked, and
   that a restart needs the master password.
+
+As built, three details differ from the list above:
+
+- **Arming lives in memory.** Rust cannot tell which vault a password unlock opened, so the core
+  arms the gate again after every password unlock while the stored switch is on. The cache keeps
+  a key at an idle lock only if it hashes to the armed one.
+- **The unlock screen listens instead of asking.** While the window has focus, the screen runs a
+  scan beside the password field with no time limit, and starts another after a miss. Focus loss
+  ends the scan. "Unlock on open" is hidden, since a scan is already running whenever it could
+  fire.
+- **Limits.** Three failed scans and 8 hours after the idle lock wipe the key, and so does a clock
+  set back.
 
 ## Core and UI changes
 
@@ -226,7 +244,7 @@ vault's key is not in the app at all.
 2. Windows Hello, tested on a real Windows machine: first that two signatures over one challenge
    match, then the prompt's placement over the app window.
 3. The spotlight prompt.
-4. Linux, after item 3 of vek-residency-hardening.md, tested with a real fingerprint reader.
+4. Linux, after item 3 of vek-residency-hardening.md, tested with a real fingerprint reader. Built.
 
 Paired extension unlock through the desktop ("Deferred: extension unlock delegation" in
 desktop-port.md) builds on this, but also needs desktop sync first.

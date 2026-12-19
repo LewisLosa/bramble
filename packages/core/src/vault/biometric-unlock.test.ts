@@ -225,6 +225,17 @@ describe("biometricUnlockFlow", () => {
 });
 
 describe("reconcileBiometricGate", () => {
+	it("arms a session-only gate whose switch is on, though it reports nothing armed", async () => {
+		const biometric = fakeBiometric({ enableIsSilent: false });
+		await reconcileBiometricGate({
+			biometric,
+			vaultId: VID,
+			allowPasscode: false,
+			sessionGate: true,
+		});
+		expect(biometric.enable).toHaveBeenCalledWith(VID, false);
+	});
+
 	it("re-caches the VEK under the gate the setting now asks for", async () => {
 		const biometric = fakeBiometric({ isEnabled: vi.fn(async () => true) });
 		await reconcileBiometricGate({ biometric, vaultId: VID, allowPasscode: true });

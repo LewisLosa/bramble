@@ -7,6 +7,7 @@ import {
 	isBiometricInterrupted,
 	isBiometricInvalidated,
 	isBiometricLockout,
+	isBiometricNoMatch,
 } from "../../../adapters/biometric";
 import { StaleBiometricCacheError } from "../../../vault/biometric-unlock";
 
@@ -61,6 +62,18 @@ export function platformKeyAutoOffered(state: {
 		!state.mustHandOff &&
 		!state.deviceGateOffered
 	);
+}
+
+/** What the fprintd listener does after a scan that did not open the vault: listen again after
+ * a finger it did not know or a reader that was still busy, say so after the third miss, and
+ * otherwise stop until the window has focus again. */
+export type FingerprintOutcome = "again" | "busy" | "lockout" | "stop";
+
+export function fingerprintOutcome(error: unknown): FingerprintOutcome {
+	if (isBiometricNoMatch(error)) return "again";
+	if (isBiometricLockout(error)) return "lockout";
+	if (isBiometricInterrupted(error)) return "busy";
+	return "stop";
 }
 
 /** What a failed biometric unlock puts on screen: one of the two sentences the screen words

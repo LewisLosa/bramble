@@ -74,12 +74,27 @@ describe("desktopBiometric", () => {
 		};
 		expect(await desktopBiometric.biometryType?.()).toBe("touchId");
 		expect(await desktopBiometric.isAvailable()).toBe(true);
-		for (const type of ["appleWatch", "touchIdOrWatch", "windowsHello"]) {
+		for (const type of ["appleWatch", "touchIdOrWatch", "windowsHello", "fingerprint"]) {
 			h.replies.biometric_status = { available: true, biometryType: type, biometryEnrolled: true };
 			expect(await desktopBiometric.biometryType?.()).toBe(type);
 		}
 		h.rejects.biometric_status = new Error("no such command");
 		expect(await desktopBiometric.isAvailable()).toBe(false);
 		expect(await desktopBiometric.biometryType?.()).toBe("biometric");
+	});
+
+	it("calls only the fprintd gate session-only, since it holds the key in memory", async () => {
+		h.replies.biometric_status = {
+			available: true,
+			biometryType: "fingerprint",
+			biometryEnrolled: true,
+		};
+		expect(await desktopBiometric.sessionOnly?.()).toBe(true);
+		h.replies.biometric_status = {
+			available: true,
+			biometryType: "touchId",
+			biometryEnrolled: true,
+		};
+		expect(await desktopBiometric.sessionOnly?.()).toBe(false);
 	});
 });

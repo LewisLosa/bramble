@@ -1,5 +1,5 @@
-//! Touch ID or Apple Watch / Windows Hello unlock: each vault's VEK cached on this device behind an
-//! OS gate.
+//! Touch ID or Apple Watch / Windows Hello / fprintd unlock: each vault's VEK cached on this device
+//! behind an OS gate.
 //!
 //! The key never enters the webview. Arming reads it from the crypto session and unlocking
 //! installs it there, so these commands carry a vault id and a verdict, nothing else. The core
@@ -29,9 +29,11 @@ fn is_credential_ui(image: &str, system_dir: &str) -> bool {
     })
 }
 
-/// Linux has no hardware-backed equivalent: fprintd behind polkit is a yes/no answer, not
-/// something that protects the key.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+#[path = "biometric_linux.rs"]
+mod os;
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod os {
     use super::{BioError, BioResult, Status};
 
@@ -57,8 +59,8 @@ mod os {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub available: bool,
-    /// `touchId`, `appleWatch`, `touchIdOrWatch` or `windowsHello`; empty where the build can't
-    /// offer the gate at all.
+    /// `touchId`, `appleWatch`, `touchIdOrWatch`, `windowsHello` or `fingerprint`; empty where the
+    /// build can't offer the gate at all.
     pub biometry_type: &'static str,
     pub biometry_enrolled: bool,
 }
@@ -79,7 +81,7 @@ impl BioError {
         }
     }
 
-    /// Only the Linux stub answers this way; the others report unavailability through `status`.
+    /// Only Linux answers this way; the others report unavailability through `status`.
     #[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
     pub fn unavailable() -> Self {
         Self::new(
@@ -126,20 +128,33 @@ pub fn biometric_enable(vault_id: String, allow_passcode: bool) -> BioResult<()>
 /// Prompt, then install the cached VEK in the crypto session. Whether that key still opens the
 /// vault is the caller's next step (loading entries), as it is on mobile.
 #[tauri::command(async)]
-pub fn biometric_unlock(vault_id: String, allow_passcode: bool) -> BioResult<()> {
-    os::unlock(checked(&vault_id)?, allow_passcode)
+pub fn biometric_unlock(
+    window: tauri::Window,
+    vault_id: String,
+    allow_passcode: bool,
+) -> BioResult<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = allow_passcode;
+        os::unlock(checked(&vault_id)?, || window.is_focused().unwrap_or(false))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        os::unlock(checked(&vault_id)?, allow_passcode)
+    }
 }
 
-/// The open vault's VEK, for a gate that stores it whole (macOS).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// The open vault's VEK, for a gate that stores it whole (macOS, Linux).
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 fn session_vek() -> BioResult<Zeroizing<String>> {
     vault_crypto::export_vek()
         .map(Zeroizing::new)
         .map_err(|e| BioError::new("failed", e.to_string()))
 }
 
-/// Load a VEK a gate released into the crypto session (macOS).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// Load a VEK a gate released into the crypto session (macOS, Linux).
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 fn install_vek(mut vek: Zeroizing<String>) -> BioResult<()> {
     vault_crypto::unlock_with_vek(std::mem::take(&mut *vek))
         .map_err(|e| BioError::new("failed", e.to_string()))
@@ -148,6 +163,36 @@ fn install_vek(mut vek: Zeroizing<String>) -> BioResult<()> {
 #[tauri::command(async)]
 pub fn biometric_disable(vault_id: String) -> BioResult<()> {
     os::delete(checked(&vault_id)?)
+}
+
+/// The vault is about to lock. Only Linux holds a key across a lock, and only an idle one.
+pub fn before_lock(idle: bool) {
+    #[cfg(target_os = "linux")]
+    if idle {
+        os::keep_for_idle();
+    } else {
+        os::forget();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = idle;
+}
+
+/// The vault was unlocked some other way, so a key cached for the fingerprint is not needed.
+pub fn forget() {
+    #[cfg(target_os = "linux")]
+    os::forget();
+}
+
+/// Wipes a cached key before the computer sleeps.
+pub fn start() {
+    #[cfg(target_os = "linux")]
+    os::watch_sleep();
+}
+
+/// Drops a cached key past its time cap; the auto-lock clock calls it on every check.
+pub fn expire() {
+    #[cfg(target_os = "linux")]
+    os::expire();
 }
 
 #[cfg(test)]

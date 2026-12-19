@@ -3179,8 +3179,13 @@ msgid "Filter by type"
 msgstr "Filtra per tipo"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "Impronta digitale"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Fingerprint not recognised. Try again."
+msgstr "Impronta digitale non riconosciuta. Riprovi."
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
@@ -6001,6 +6006,10 @@ msgstr "Configuri {brand} su questo dispositivo per utilizzare questa opzione."
 #~ msgstr "Configurare {name} su questo dispositivo per utilizzarlo."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Set up a fingerprint on this device to use this."
+msgstr "Configuri un'impronta digitale su questo dispositivo per utilizzare questa opzione."
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Set up a passcode on this device to use this."
 msgstr "Imposti un codice di accesso su questo dispositivo per utilizzare questa opzione."
 
@@ -6800,6 +6809,10 @@ msgstr "Il vault del desktop dispone già di una destinazione di backup, pertant
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "Il vault del desktop dispone di un proprio provider di alias email, pertanto quello di questo vault non è stato trasferito."
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "La chiave resta in memoria mentre la cassaforte è bloccata. Dopo un riavvio, usi la sua password principale."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7416,6 +7429,10 @@ msgstr "Troppi tentativi non riusciti. Sblocchi prima il dispositivo con il rela
 msgid "Too many tries. Try again {0}."
 msgstr "Troppi tentativi. Riprovi {0}."
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Too many tries. Use your master password."
+msgstr "Troppi tentativi. Usi la password principale."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Too many tries. Wait a minute and try again."
 msgstr "Troppi tentativi. Attenda un minuto e riprovi."
@@ -7464,6 +7481,10 @@ msgstr "Touch ID o Apple Watch"
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID è stato annullato."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Touch the fingerprint reader"
+msgstr "Tocchi il lettore di impronte digitali"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
@@ -7659,6 +7680,10 @@ msgstr "Sbloccare con il codice di emergenza"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Sblocca con Face ID"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "Sblocca con l'impronta digitale"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"

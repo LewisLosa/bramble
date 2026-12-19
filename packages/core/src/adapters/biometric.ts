@@ -20,6 +20,7 @@ export type BiometryType =
 	| "windowsHello"
 	| "appleWatch"
 	| "touchIdOrWatch"
+	| "fingerprint"
 	| "passcode"
 	| "biometric";
 
@@ -36,6 +37,9 @@ export interface BiometricUnlock {
 	/** A biometric is actually enrolled, so a biometry-only gate is possible. False on a
 	 * passcode-only device, where passcode fallback is the only gate there is. */
 	biometryEnrolled?(): Promise<boolean>;
+	/** The gate keeps the key only in memory, so `isEnabled` is false after every start: the
+	 * switch is a stored pref, and the core arms the gate again after each password unlock. */
+	sessionOnly?(): Promise<boolean>;
 	// Each vault's VEK is a distinct OS-gated item, keyed by vault id, so enabling biometric on one
 	// vault never overwrites another's cached VEK. (`vaultId` = the active vault's local id.)
 	/** A VEK is currently cached behind the biometric gate for this vault. */
@@ -99,4 +103,9 @@ export function isBiometricInvalidated(error: unknown): boolean {
 /** Biometry is locked out after repeated failures. */
 export function isBiometricLockout(error: unknown): boolean {
 	return hasCode(error, BIOMETRIC_LOCKOUT);
+}
+
+/** A scan that read a finger it does not know. The gate stays open for another try (fprintd). */
+export function isBiometricNoMatch(error: unknown): boolean {
+	return hasCode(error, "no-match");
 }

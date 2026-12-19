@@ -59,7 +59,10 @@ export async function reconcileBiometricGate(opts: {
 	biometric: BiometricUnlock;
 	vaultId: string;
 	allowPasscode: boolean;
+	sessionGate?: boolean;
 }): Promise<void> {
+	// A session-only gate forgets its arming on every start and arms without a prompt.
+	if (opts.sessionGate) return opts.biometric.enable(opts.vaultId, opts.allowPasscode);
 	// Only where re-arming is provably silent. Android's `enable` must authenticate against its Keystore key
 	// before it can encrypt, so running this after every unlock asked for a second touch - or, after
 	// a password unlock, an "Enable biometric unlock" prompt nobody asked for. Cancelling it was

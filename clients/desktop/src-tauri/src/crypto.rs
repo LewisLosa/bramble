@@ -38,6 +38,7 @@ pub fn crypto_is_locked() -> bool {
 
 #[tauri::command]
 pub fn crypto_lock() {
+    crate::biometric::before_lock(false);
     vault_crypto::lock();
     crate::ssh_agent::forget_keys();
 }

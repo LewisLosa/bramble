@@ -3179,8 +3179,13 @@ msgid "Filter by type"
 msgstr "Nach Typ filtern"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "Fingerabdruck"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Fingerprint not recognised. Try again."
+msgstr "Fingerabdruck nicht erkannt. Versuchen Sie es erneut."
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
@@ -6001,6 +6006,10 @@ msgstr "Um diese Funktion zu nutzen, richten Sie {brand} auf diesem Gerät ein."
 #~ msgstr "Richten Sie {name} auf diesem Gerät ein, um dies zu verwenden."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Set up a fingerprint on this device to use this."
+msgstr "Um diese Funktion zu nutzen, richten Sie auf diesem Gerät einen Fingerabdruck ein."
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Set up a passcode on this device to use this."
 msgstr "Um diese Funktion zu nutzen, richten Sie auf diesem Gerät einen Passcode ein."
 
@@ -6800,6 +6809,10 @@ msgstr "Der Desktop-Tresor verfügt bereits über ein Backup-Ziel; das dieses Tr
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "Der Desktop-Tresor verfügt über einen eigenen E-Mail-Alias-Anbieter; der dieses Tresors wurde daher nicht übernommen."
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "Der Schlüssel bleibt im Arbeitsspeicher, solange der Tresor gesperrt ist. Verwenden Sie nach einem Neustart Ihr Master-Passwort."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7416,6 +7429,10 @@ msgstr "Zu viele fehlgeschlagene Versuche. Entsperren Sie Ihr Gerät zuerst mit 
 msgid "Too many tries. Try again {0}."
 msgstr "Zu viele Versuche. Versuchen Sie es {0} erneut."
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Too many tries. Use your master password."
+msgstr "Zu viele Versuche. Verwenden Sie Ihr Master-Passwort."
+
 #: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Too many tries. Wait a minute and try again."
 msgstr "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
@@ -7464,6 +7481,10 @@ msgstr "Touch ID oder Apple Watch"
 #: packages/core/src/hooks/useVault.tsx
 #~ msgid "Touch ID was cancelled."
 #~ msgstr "Touch ID wurde abgebrochen."
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Touch the fingerprint reader"
+msgstr "Berühren Sie den Fingerabdrucksensor"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
@@ -7659,6 +7680,10 @@ msgstr "Mit Notfallcode entsperren"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Mit Face ID entsperren"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "Mit Fingerabdruck entsperren"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"

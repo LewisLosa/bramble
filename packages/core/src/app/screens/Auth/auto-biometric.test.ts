@@ -3,6 +3,7 @@ import { StaleBiometricCacheError } from "../../../vault/biometric-unlock";
 import {
 	type AutoPromptState,
 	biometricFailure,
+	fingerprintOutcome,
 	platformKeyAutoOffered,
 	shouldAutoPromptBiometric,
 } from "./auto-biometric";
@@ -133,5 +134,21 @@ describe("biometricFailure", () => {
 	it("shows anything else the user asked for, and a stale cache always", () => {
 		expect(biometricFailure(coded("failed"), false)).toBe("message");
 		expect(biometricFailure(new StaleBiometricCacheError("out of date"), true)).toBe("message");
+	});
+});
+
+describe("fingerprintOutcome", () => {
+	const coded = (code: string) => Object.assign(new Error(code), { code });
+
+	it("listens again after an unknown finger or a busy reader", () => {
+		expect(fingerprintOutcome(coded("no-match"))).toBe("again");
+		expect(fingerprintOutcome(coded("interrupted"))).toBe("busy");
+	});
+
+	it("says so after the third miss, and stops quietly on anything else", () => {
+		expect(fingerprintOutcome(coded("lockout"))).toBe("lockout");
+		expect(fingerprintOutcome(coded("cancelled"))).toBe("stop");
+		expect(fingerprintOutcome(coded("invalidated"))).toBe("stop");
+		expect(fingerprintOutcome(coded("failed"))).toBe("stop");
 	});
 });

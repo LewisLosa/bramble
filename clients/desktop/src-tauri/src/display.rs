@@ -1,8 +1,8 @@
 //! The OS text size, which Settings' Text size follows under "System"; see
 //! docs/display-accessibility.md. Windows has one (Accessibility, Text size: 100% to 225%), and so
-//! does GNOME (Large Text, the `text-scaling-factor` setting), read through the desktop portal.
-//! Nothing on macOS reaches an app, so it is always 1 there. The page asks once with the command,
-//! then listens for the event.
+//! does GNOME (Large Text, the `text-scaling-factor` setting), read through the desktop portal
+//! once at setup. Nothing on macOS reaches an app, so it is always 1 there. The page asks once
+//! with the command, then listens for the event.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -103,69 +103,109 @@ mod platform {
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use zbus::{
-        blocking::{Connection, Proxy},
-        zvariant::{OwnedValue, Value},
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use gio::{
+        glib::{error::ErrorDomain, Error, Quark, Variant, VariantTy},
+        prelude::*,
+        BusType, Cancellable, DBusCallFlags, DBusConnection, DBusSignalFlags,
     };
 
+    const PORTAL: &str = "org.freedesktop.portal.Desktop";
+    const PATH: &str = "/org/freedesktop/portal/desktop";
+    const SETTINGS: &str = "org.freedesktop.portal.Settings";
     const NAMESPACE: &str = "org.gnome.desktop.interface";
     const KEY: &str = "text-scaling-factor";
 
-    fn settings(connection: &Connection) -> zbus::Result<Proxy<'_>> {
-        Proxy::new(
-            connection,
-            "org.freedesktop.portal.Desktop",
-            "/org/freedesktop/portal/desktop",
-            "org.freedesktop.portal.Settings",
-        )
-    }
+    /// Bits of the last value read; zero (never read) is the default size.
+    static SCALE: AtomicU64 = AtomicU64::new(0);
 
     /// The older `Read` wraps the value in a second variant.
-    fn number(value: &Value) -> Option<f64> {
-        match value {
-            Value::F64(n) => Some(*n),
-            Value::Value(inner) => number(inner),
-            _ => None,
+    pub(super) fn number(value: &Variant) -> Option<f64> {
+        if value.is_type(VariantTy::VARIANT) {
+            value.as_variant().and_then(|inner| number(&inner))
+        } else {
+            value.get::<f64>()
+        }
+    }
+
+    pub(super) fn read(bus: &DBusConnection) -> Option<f64> {
+        read_with(|method| {
+            bus.call_sync(
+                Some(PORTAL),
+                PATH,
+                SETTINGS,
+                method,
+                Some(&(NAMESPACE, KEY).to_variant()),
+                Some(VariantTy::new("(v)").unwrap()),
+                DBusCallFlags::NONE,
+                // Runs during setup: a portal that does not answer must not hold the window.
+                1000,
+                Cancellable::NONE,
+            )
+        })
+    }
+
+    pub(super) fn read_with(
+        mut call: impl FnMut(&'static str) -> Result<Variant, Error>,
+    ) -> Option<f64> {
+        let reply = match call("ReadOne") {
+            Err(e) if e.matches(UnknownMethod) => call("Read"),
+            reply => reply,
+        }
+        .ok()?;
+        number(&reply.try_child_value(0)?)
+    }
+
+    /// The domain GDBus maps `org.freedesktop.DBus.Error.UnknownMethod` into; gio 0.18 binds none.
+    #[derive(Clone, Copy)]
+    pub(super) struct UnknownMethod;
+
+    impl ErrorDomain for UnknownMethod {
+        fn domain() -> Quark {
+            Quark::from_str("g-dbus-error-quark")
+        }
+
+        fn code(self) -> i32 {
+            gio::ffi::G_DBUS_ERROR_UNKNOWN_METHOD
+        }
+
+        fn from(code: i32) -> Option<Self> {
+            (code == Self.code()).then_some(Self)
         }
     }
 
     pub fn text_scale() -> f64 {
-        let read = || -> Option<f64> {
-            let connection = Connection::session().ok()?;
-            let proxy = settings(&connection).ok()?;
-            let value: OwnedValue = proxy
-                .call("ReadOne", &(NAMESPACE, KEY))
-                .or_else(|_| proxy.call("Read", &(NAMESPACE, KEY)))
-                .ok()?;
-            number(&value)
-        };
-        read().unwrap_or(1.0)
+        f64::from_bits(SCALE.load(Ordering::Relaxed))
     }
 
+    /// On gio's shared bus, GTK's file-picker connection: a non-dumpable app gets portal answers
+    /// only on connections that called before (docs/vek-residency-hardening.md, item 3).
     pub fn watch(report: impl Fn(f64) + Send + Sync + 'static) {
-        std::thread::spawn(move || {
-            let Ok(connection) = Connection::session() else {
-                return;
-            };
-            let Ok(proxy) = settings(&connection) else {
-                return;
-            };
-            let Ok(changes) = proxy.receive_signal("SettingChanged") else {
-                return;
-            };
-            for message in changes {
-                let Ok((namespace, key, value)) =
-                    message.body().deserialize::<(String, String, OwnedValue)>()
-                else {
-                    continue;
-                };
-                if namespace == NAMESPACE && key == KEY {
-                    if let Some(scale) = number(&value) {
-                        report(scale);
-                    }
+        let Ok(bus) = gio::bus_get_sync(BusType::Session, Cancellable::NONE) else {
+            return;
+        };
+        if let Some(scale) = read(&bus) {
+            SCALE.store(scale.to_bits(), Ordering::Relaxed);
+        }
+        let _ = bus.signal_subscribe(
+            Some(PORTAL),
+            Some(SETTINGS),
+            Some("SettingChanged"),
+            Some(PATH),
+            Some(NAMESPACE),
+            DBusSignalFlags::NONE,
+            move |_, _, _, _, _, body| {
+                let key = body.try_child_value(1).and_then(|k| k.get::<String>());
+                if key.as_deref() != Some(KEY) {
+                    return;
                 }
-            }
-        });
+                if let Some(scale) = body.try_child_value(2).as_ref().and_then(number) {
+                    SCALE.store(scale.to_bits(), Ordering::Relaxed);
+                    report(scale);
+                }
+            },
+        );
     }
 }
 
@@ -203,6 +243,95 @@ mod tests {
         assert!(!file.exists());
         // Already System: nothing to remove, and nothing wrong.
         write_text_size(dir.path(), None).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn falls_back_to_read_only_when_read_one_is_unknown() {
+        use gio::{
+            glib::{self, ToVariant},
+            IOErrorEnum,
+        };
+        use platform::UnknownMethod;
+        use std::cell::RefCell;
+        let run = |read_one: glib::Error| {
+            let asked = RefCell::new(vec![]);
+            let mut first = Some(read_one);
+            let scale = platform::read_with(|method| {
+                asked.borrow_mut().push(method);
+                match first.take() {
+                    Some(e) => Err(e),
+                    None => Ok((1.5.to_variant(),).to_variant()),
+                }
+            });
+            (asked.into_inner(), scale)
+        };
+        let unknown = glib::Error::new(UnknownMethod, "no ReadOne");
+        assert_eq!(run(unknown), (vec!["ReadOne", "Read"], Some(1.5)));
+        let slow = glib::Error::new(IOErrorEnum::TimedOut, "slow portal");
+        assert_eq!(run(slow), (vec!["ReadOne"], None));
+    }
+
+    /// Desk test: the session's portal reports a missing method in the domain the fallback checks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn the_portal_names_a_missing_method_unknown() {
+        use gio::{glib::VariantTy, BusType, Cancellable, DBusCallFlags};
+        let bus = gio::bus_get_sync(BusType::Session, Cancellable::NONE).unwrap();
+        let err = bus
+            .call_sync(
+                Some("org.freedesktop.portal.Desktop"),
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.Settings",
+                "ReadNothing",
+                None,
+                Some(VariantTy::new("(v)").unwrap()),
+                DBusCallFlags::NONE,
+                1000,
+                Cancellable::NONE,
+            )
+            .unwrap_err();
+        assert!(err.matches(platform::UnknownMethod), "{err}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_the_scale_from_both_portal_reply_shapes() {
+        use gio::glib::{ToVariant, Variant};
+        let plain = 1.25.to_variant();
+        assert_eq!(platform::number(&plain), Some(1.25));
+        assert_eq!(platform::number(&Variant::from_variant(&plain)), Some(1.25));
+        assert_eq!(platform::number(&"1.25".to_variant()), None);
+    }
+
+    /// Desk test: once non-dumpable, the portal still answers gio's shared bus and refuses a new one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn the_portal_still_answers_the_shared_bus_once_non_dumpable() {
+        use gio::{BusType, Cancellable, DBusConnection, DBusConnectionFlags};
+        use rustix::process::{set_dumpable_behavior, DumpableBehavior};
+        let private = || {
+            let address =
+                gio::dbus_address_get_for_bus_sync(BusType::Session, Cancellable::NONE).unwrap();
+            DBusConnection::for_address_sync(
+                &address,
+                DBusConnectionFlags::AUTHENTICATION_CLIENT
+                    | DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+                None,
+                Cancellable::NONE,
+            )
+            .unwrap()
+        };
+        let bus = gio::bus_get_sync(BusType::Session, Cancellable::NONE).unwrap();
+        let before = platform::read(&bus).expect("portal read before the switch");
+        assert_eq!(platform::read(&private()), Some(before));
+        set_dumpable_behavior(DumpableBehavior::NotDumpable).unwrap();
+        assert_eq!(platform::read(&bus), Some(before));
+        let shared = gio::bus_get_sync(BusType::Session, Cancellable::NONE).unwrap();
+        assert_eq!(platform::read(&shared), Some(before));
+        assert_eq!(platform::read(&private()), None);
     }
 
     #[test]

@@ -20,6 +20,7 @@ const NAMED: readonly string[] = [
 	"appleWatch",
 	"touchIdOrWatch",
 	"windowsHello",
+	"fingerprint",
 ] satisfies BiometryType[];
 
 // Swallowed like mobile's probes: a build that can't reach the gate hides the feature.
@@ -49,6 +50,10 @@ export const desktopBiometric: BiometricUnlock = {
 	},
 	async biometryEnrolled() {
 		return (await status()).biometryEnrolled;
+	},
+	// fprintd (Linux) answers match or no match and holds no key.
+	async sessionOnly() {
+		return (await status()).biometryType === "fingerprint";
 	},
 	isEnabled: (vaultId) => invoke<boolean>("biometric_is_enabled", { vaultId }).catch(() => false),
 	enable: (vaultId, allowPasscode) => call("biometric_enable", { vaultId, allowPasscode }),

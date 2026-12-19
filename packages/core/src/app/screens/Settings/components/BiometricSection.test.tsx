@@ -18,7 +18,9 @@ const h = vi.hoisted(() => ({
 	biometricEnabled: true,
 	biometryType: "faceId" as string,
 	biometryEnrolled: true,
+	sessionOnly: false,
 	passcodeFallback: false,
+	sessionGate: false,
 	/** Arguments enableBiometric was called with, in order. */
 	enabled: [] as boolean[],
 	/** The proof each of those calls carried. */
@@ -40,6 +42,7 @@ vi.mock("../../../../hooks/useVault", () => ({
 		biometricEnabled: h.biometricEnabled,
 		biometryType: h.biometryType,
 		biometryEnrolled: h.biometryEnrolled,
+		biometricSessionOnly: h.sessionOnly,
 		hasPasswordSlot: true,
 		hasRecoveryCode: true,
 		unlockedWithRecoveryCode: false,
@@ -58,10 +61,15 @@ vi.mock("../../../../hooks/useVault", () => ({
 
 vi.mock("../../../../hooks/usePrefs", () => ({
 	usePrefs: () => ({
-		prefs: { biometricPasscodeFallback: h.passcodeFallback, biometricAutoPrompt: false },
+		prefs: {
+			biometricPasscodeFallback: h.passcodeFallback,
+			biometricSessionGate: h.sessionGate,
+			biometricAutoPrompt: false,
+		},
 		update: async (key: string, value: unknown) => {
 			h.writes.push([key, value]);
 			if (key === "biometricPasscodeFallback") h.passcodeFallback = value as boolean;
+			if (key === "biometricSessionGate") h.sessionGate = value as boolean;
 		},
 	}),
 }));
@@ -96,7 +104,9 @@ beforeEach(() => {
 	h.biometricEnabled = true;
 	h.biometryType = "faceId";
 	h.biometryEnrolled = true;
+	h.sessionOnly = false;
 	h.passcodeFallback = false;
+	h.sessionGate = false;
 	h.enabled = [];
 	h.auths = [];
 	h.enableThrows = null;
@@ -288,5 +298,53 @@ describe("BiometricSection asks who is there before letting more in", () => {
 		await waitFor(() => expect(h.enabled).toEqual([false]));
 		expect(h.auths).toEqual([undefined]);
 		expect(screen.queryByLabelText("Master password")).toBeNull();
+	});
+});
+
+// fprintd holds the key only in memory: nothing is cached until an idle lock, so the switch
+// cannot follow the gate.
+describe("BiometricSection with a session-only gate", () => {
+	beforeEach(() => {
+		h.sessionOnly = true;
+		h.biometryType = "fingerprint";
+		h.biometricEnabled = false;
+	});
+
+	it("shows the stored switch, with no passcode row, and says the key stays in memory", () => {
+		h.sessionGate = true;
+		mount("desktop");
+		expect(screen.getByLabelText("Fingerprint").getAttribute("aria-pressed")).toBe("true");
+		expect(screen.queryByLabelText(/toggle passcode fallback/i)).toBeNull();
+		expect(screen.getByText(/key stays in memory/i)).toBeTruthy();
+		expect(screen.queryByLabelText(/toggle unlock on open/i)).toBeNull();
+	});
+
+	it("asks for a fingerprint when the reader has none enrolled", () => {
+		h.biometricAvailable = false;
+		mount("desktop");
+		expect(screen.getByText("Set up a fingerprint on this device to use this.")).toBeTruthy();
+	});
+
+	it("stores the switch once the master password arms it", async () => {
+		mount("desktop");
+		fireEvent.click(screen.getByLabelText("Fingerprint"));
+		confirmWith("my-master");
+		await waitFor(() => expect(h.writes).toEqual([["biometricSessionGate", true]]));
+		expect(h.enabled).toEqual([false]);
+	});
+
+	it("leaves the switch off on a wrong password", async () => {
+		mount("desktop");
+		fireEvent.click(screen.getByLabelText("Fingerprint"));
+		confirmWith("guess");
+		expect(await screen.findByText("Incorrect master password")).toBeTruthy();
+		expect(h.writes).toEqual([]);
+	});
+
+	it("clears the switch when turned off", async () => {
+		h.sessionGate = true;
+		mount("desktop");
+		fireEvent.click(screen.getByLabelText("Fingerprint"));
+		await waitFor(() => expect(h.writes).toEqual([["biometricSessionGate", false]]));
 	});
 });

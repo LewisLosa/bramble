@@ -223,9 +223,15 @@ keyring = { version = "3.6.3", features = [
     "linux-native",
     "crypto-rust",
 ] }
-# The GNOME text size through the desktop portal, for Settings' Text size (src/display.rs).
-# Already in the tree via tauri-plugin-single-instance.
+# logind and fprintd (src/os_session.rs, src/biometric_linux.rs). Already in the tree via
+# tauri-plugin-single-instance.
 zbus = "5.9"
+# The GNOME text size through the desktop portal, on GTK's own connection (src/display.rs).
+gio = "0.18"
+# PR_SET_DUMPABLE (src/lib.rs). Already in the tree via zbus.
+rustix = { version = "1", features = ["process"] }
+# The executor zbus runs on, for the fingerprint scan's timeout (src/biometric_linux.rs).
+async-io = "2"
 
 # The native-messaging host Chrome spawns. Its own bin rather than a mode of the app binary:
 # the browser starts it on every launch, so it must not carry Tauri's startup cost, and

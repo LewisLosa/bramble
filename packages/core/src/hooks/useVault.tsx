@@ -555,6 +555,8 @@ export interface VaultState {
 	/** A biometric is actually enrolled, so a biometry-only gate is possible. False on a
 	 * passcode-only device, where passcode fallback is the only gate there is. */
 	biometryEnrolled: boolean;
+	/** The gate holds the key in memory only, so its switch is the stored pref, not `biometricEnabled`. */
+	biometricSessionOnly: boolean;
 }
 
 /** Vault actions. Referentially stable for the provider's lifetime. */
@@ -782,8 +784,9 @@ export interface VaultActions {
 	/** Forget the device's biometric-cached VEK. */
 	disableBiometric(): Promise<void>;
 	/** Re-cache the VEK under the gate the settings now ask for, if biometric is enabled.
-	 * Never prompts; run after a successful unlock so the gate follows the setting. */
-	rearmBiometric(allowPasscode: boolean): Promise<void>;
+	 * Never prompts; run after a successful unlock so the gate follows the setting.
+	 * `sessionGate`: the stored switch of a session-only gate is on, so arm it. */
+	rearmBiometric(allowPasscode: boolean, sessionGate?: boolean): Promise<void>;
 	/** Biometric-prompt, unwrap the cached VEK, and unlock. Disables itself if the cache is stale
 	 * or the OS invalidated it. `allowPasscode` must match how the gate was armed. */
 	unlockWithBiometric(allowPasscode: boolean): Promise<void>;
@@ -934,6 +937,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const [biometricEnabled, setBiometricEnabled] = useState(false);
 	const [biometryType, setBiometryType] = useState<BiometryType>("biometric");
 	const [biometryEnrolled, setBiometryEnrolled] = useState(false);
+	const [biometricSessionOnly, setBiometricSessionOnly] = useState(false);
 	const [ready, setReady] = useState(false);
 	const [entries, setEntries] = useState<Entry[]>([]);
 	// What every screen gets; the hidden unlock key stays in `entries` for mutations and the mirror.
@@ -3101,17 +3105,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const refreshBiometric = useCallback(async () => {
 		if (!biometric) return;
 		try {
-			const [available, enabled, type, enrolled] = await Promise.all([
+			const [available, enabled, type, enrolled, sessionOnly] = await Promise.all([
 				biometric.isAvailable(),
 				// Biometric is keyed per vault; without a selected vault there's nothing to probe.
 				activeId ? biometric.isEnabled(activeId) : Promise.resolve(false),
 				biometric.biometryType?.() ?? Promise.resolve<BiometryType>("biometric"),
 				biometric.biometryEnrolled?.() ?? biometric.isAvailable(),
+				biometric.sessionOnly?.() ?? Promise.resolve(false),
 			]);
 			setBiometricAvailable(available);
 			setBiometricEnabled(enabled);
 			setBiometryType(type);
 			setBiometryEnrolled(enrolled);
+			setBiometricSessionOnly(sessionOnly);
 		} catch (e) {
 			console.error("[vault] biometric state probe failed:", e);
 		}
@@ -3134,7 +3140,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			// new way in.
 			if (allowPasscode || !(await biometric.isEnabled(activeId))) await reauthorize(auth);
 			await enableBiometricUnlock(biometric, activeId, allowPasscode);
-			setBiometricEnabled(true);
+			// A session-only gate holds no key until the next idle lock.
+			setBiometricEnabled(await biometric.isEnabled(activeId).catch(() => false));
 		},
 		[biometric, activeId, reauthorize, t],
 	);
@@ -3143,9 +3150,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	 * Called after a successful unlock: it costs one keychain write, never prompts, and is what
 	 * migrates a device armed by a build that predates the passcode-fallback setting. */
 	const rearmBiometric = useCallback(
-		async (allowPasscode: boolean) => {
+		async (allowPasscode: boolean, sessionGate = false) => {
 			if (!biometric || !activeId) return;
-			await reconcileBiometricGate({ biometric, vaultId: activeId, allowPasscode });
+			await reconcileBiometricGate({ biometric, vaultId: activeId, allowPasscode, sessionGate });
 		},
 		[biometric, activeId],
 	);
@@ -3728,6 +3735,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			biometricEnabled,
 			biometryType,
 			biometryEnrolled,
+			biometricSessionOnly,
 		}),
 		[
 			hasVault,
@@ -3760,6 +3768,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			biometricEnabled,
 			biometryType,
 			biometryEnrolled,
+			biometricSessionOnly,
 		],
 	);
 

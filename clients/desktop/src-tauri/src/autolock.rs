@@ -214,6 +214,26 @@ fn step(
     }
 }
 
+/// `step`, plus the wipes of a key cached for the fingerprint.
+fn tick(
+    was_locked: bool,
+    locked: bool,
+    prefs: LockPrefs,
+    idle: Duration,
+    left: Option<Why>,
+    mut forget: impl FnMut(),
+) -> Step {
+    // An already locked vault takes no `Lock`; this wipes a key an idle lock cached.
+    if left.is_some() {
+        forget();
+    }
+    let step = step(was_locked, locked, prefs, idle, left);
+    if step == Step::Restart {
+        forget();
+    }
+    step
+}
+
 /// Time since `last`, both in ms since the epoch. A clock set back reads as no idle time.
 fn idle(last_ms: u64, now_ms: u64) -> Duration {
     Duration::from_millis(now_ms.saturating_sub(last_ms))
@@ -269,6 +289,7 @@ pub fn autolock_touch() {
 }
 
 fn lock_now(app: &AppHandle, why: Why) {
+    crate::biometric::before_lock(why == Why::Idle);
     vault_crypto::lock();
     index_store::clear();
     crate::ssh_agent::forget_keys();
@@ -306,7 +327,16 @@ pub fn start(app: AppHandle) {
             let left = session_left(session, now_session, slept(clocks, now_clocks));
             (session, clocks) = (now_session, now_clocks);
             let idle = idle(last_activity_ms(), now_ms());
-            match step(was_locked, vault_crypto::is_locked(), prefs(), idle, left) {
+            crate::biometric::expire();
+            let locked = vault_crypto::is_locked();
+            match tick(
+                was_locked,
+                locked,
+                prefs(),
+                idle,
+                left,
+                crate::biometric::forget,
+            ) {
                 Step::Restart => restart(),
                 Step::Lock(why) => lock_now(&app, why),
                 Step::Nothing => {}
@@ -412,6 +442,21 @@ mod tests {
                 Step::Lock(why)
             );
         }
+    }
+
+    #[test]
+    fn the_session_leaving_a_locked_vault_wipes_the_cached_key() {
+        for why in [Why::ScreenLocked, Why::OtherUser, Why::Slept] {
+            for prefs in [ON, OFF] {
+                let mut wiped = 0;
+                let step = tick(true, true, prefs, Duration::ZERO, Some(why), || wiped += 1);
+                assert_eq!(step, Step::Nothing);
+                assert_eq!(wiped, 1, "{why:?} {prefs:?}");
+            }
+        }
+        let mut wiped = 0;
+        tick(true, true, ON, Duration::ZERO, None, || wiped += 1);
+        assert_eq!(wiped, 0);
     }
 
     #[test]

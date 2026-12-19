@@ -583,6 +583,7 @@ dependencies = [
 name = "bramble-desktop"
 version = "0.1.0"
 dependencies = [
+ "async-io",
  "authenticator",
  "base64 0.23.1",
  "block2",
@@ -592,6 +593,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "futures-util",
  "getrandom 0.3.4",
+ "gio",
  "hmac 0.12.1",
  "interprocess",
  "keyring",
@@ -607,6 +609,7 @@ dependencies = [
  "plist",
  "reqwest",
  "rsa 0.10.0",
+ "rustix",
  "security-framework 3.7.0",
  "serde",
  "serde_json",

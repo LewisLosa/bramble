@@ -62,7 +62,7 @@ a crossing rather than changing its type.
 | --- | --- | --- | --- | --- |
 | 1 | Stop returning unused VEKs | **Built 2026-12-10.** `generateVek` / `rotateVek` resolve with nothing on every platform; the extension's `CRYPTO_EXPORT_VEK` is gone | done | Two crossings, no behaviour change |
 | 2 | Android manifest hardening | `android:memtagMode="sync"`; decide `allowBackup` | ~1 hour + one device check | Nothing about residency; MTE coverage of native code |
-| 3 | Non-dumpable Linux app | `PR_SET_DUMPABLE=0` in the Tauri app on Linux, after one portal read over GTK's D-Bus connection; `load_vek` writes in place (built) | ~half a day + a GNOME, KDE and Flatpak check | Same-user reads of the open VEK and core dumps on Linux; the stack copy `load_vek` left |
+| 3 | Non-dumpable Linux app | **Built.** `PR_SET_DUMPABLE=0` in the Tauri app on Linux, after one portal read over GTK's D-Bus connection; `load_vek` writes in place | ~half a day + a GNOME, KDE and Flatpak check | Same-user reads of the open VEK and core dumps on Linux; the stack copy `load_vek` left |
 | 4 | Native-only biometric gate | **Built 2026-12-10.** The native plugins arm and open the OS-gated cache themselves; JS only triggers | done | The most frequent crossing (twice per iOS unlock) |
 | 5 | Enrollment without a JS copy | Session-scoped VEK holder in Rust that adds the key to the bundle and takes it out again | ~3 to 5 days, not prototyped; same wire format | The last avoidable crossing |
 
@@ -139,6 +139,11 @@ free of `unsafe`:
   Flatpak's file pickers stop until the app restarts too. A later feature that needs a portal
   method (Wayland global shortcuts, say) uses the same connection or calls from another process.
   Check dark mode and the file pickers on GNOME and KDE, in the Flatpak as well.
+- Built: `display.rs` reads the text size once over `gio::bus_get_sync` and `lib.rs` switches
+  right after. On NixOS (dwl, xdg-desktop-portal 1.22.1 with the GTK and wlr backends) the app's
+  `/proc/<pid>/mem` is closed to the same user, the shared connection still answers the portal and
+  a new one does not, and the attachment and import pickers open. GNOME, KDE and the Flatpak are
+  not checked.
 - Built 2026-12-10: `load_vek` writes the key straight into the slot (`Option::insert`, then copy)
   instead of moving a stack `Zeroizing` in. A move leaves the source bytes behind, unwiped.
 

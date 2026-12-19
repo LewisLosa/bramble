@@ -3179,8 +3179,13 @@ msgid "Filter by type"
 msgstr "ধরন অনুযায়ী ফিল্টার করুন"
 
 #: packages/core/src/app/entry-modes/ssh-key.tsx
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Fingerprint"
 msgstr "ফিঙ্গারপ্রিন্ট"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Fingerprint not recognised. Try again."
+msgstr "ফিঙ্গারপ্রিন্ট চেনা যায়নি। আবার চেষ্টা করুন।"
 
 #: packages/core/src/app/components/SasDisplay.tsx
 msgid "Fire"
@@ -5993,6 +5998,10 @@ msgstr "এটি ব্যবহার করতে এই ডিভাইস�
 #~ msgstr "Set up {name} on this device to use this."
 
 #: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "Set up a fingerprint on this device to use this."
+msgstr "এটি ব্যবহার করতে এই ডিভাইসে একটি ফিঙ্গারপ্রিন্ট সেট আপ করুন।"
+
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
 msgid "Set up a passcode on this device to use this."
 msgstr "এটি ব্যবহার করতে এই ডিভাইসে একটি পাসকোড সেট আপ করুন।"
 
@@ -6796,6 +6805,10 @@ msgstr "ডেস্কটপের ভল্টে আগে থেকেই �
 msgid "The desktop's vault has its own email alias provider, so this vault's wasn't brought over."
 msgstr "ডেস্কটপের ভল্টের নিজস্ব বিকল্প ইমেইল প্রোভাইডার আছে, তাই এই ভল্টেরটি আনা হয়নি।"
 
+#: packages/core/src/app/screens/Settings/components/BiometricSection.tsx
+msgid "The key stays in memory while the vault is locked. After a restart, use your master password."
+msgstr "ভল্ট লক থাকা অবস্থায় কী মেমরিতে থাকে। রিস্টার্টের পরে আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAccount.tsx
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 msgid "The mailbox doesn't recognize this account number"
@@ -7412,6 +7425,10 @@ msgstr "অনেকবার ভুল চেষ্টা হয়েছে।
 msgid "Too many tries. Try again {0}."
 msgstr "অনেকবার চেষ্টা করা হয়েছে। {0} আবার চেষ্টা করুন।"
 
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Too many tries. Use your master password."
+msgstr "অনেকবার চেষ্টা করা হয়েছে। আপনার মাস্টার পাসওয়ার্ড ব্যবহার করুন।"
+
 #: packages/core/src/app/screens/Settings/components/MailboxAppStore.tsx
 msgid "Too many tries. Wait a minute and try again."
 msgstr "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"
@@ -7452,6 +7469,10 @@ msgstr "Touch ID বা Apple Watch"
 #: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
 #~ msgid "Touch ID or Windows Hello"
 #~ msgstr "Touch ID or Windows Hello"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Touch the fingerprint reader"
+msgstr "ফিঙ্গারপ্রিন্ট রিডার স্পর্শ করুন"
 
 #: packages/core/src/app/components/KeyStatusLine.tsx
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
@@ -7647,6 +7668,10 @@ msgstr "জরুরি কোড দিয়ে আনলক করুন"
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with Face ID"
 msgstr "Face ID দিয়ে আনলক করুন"
+
+#: packages/core/src/app/screens/Auth/Auth.tsx
+msgid "Unlock with fingerprint"
+msgstr "ফিঙ্গারপ্রিন্ট দিয়ে আনলক করুন"
 
 #: packages/core/src/app/screens/Auth/Auth.tsx
 msgid "Unlock with master password"
