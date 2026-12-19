@@ -298,7 +298,12 @@ What the design has to get right, and where each is handled:
 
 ## Measure first
 
-None of this is measured yet; it needs a YubiKey (the 5C NFC from the spikes) before building:
+Measured 2026-12-18 and 19 with a YubiKey 5C NFC: a key added in Firefox on macOS travelled and
+unlocked the vault on Android (Pixel 8), in Chrome on macOS, in the desktop app on macOS and on iOS
+(iPhone 16 Plus). That covers item 2 for those four, and item 1's unlock in Chrome on macOS. Still
+to measure: Windows and Linux (items 1 and 2), and items 3 to 5.
+
+The list, written before building:
 
 1. **Chrome, a security key, explicit `rp.id: "bramble.sh"`, PRF at get**, on macOS, Windows (which
    goes through Windows' WebAuthn API) and Linux. Only platform keys were measured with the
@@ -363,8 +368,8 @@ None of this is measured yet; it needs a YubiKey (the 5C NFC from the spikes) be
   window of the same vault may have written the keys first (found by the sync e2e, 4 runs in 20).
 - A key that came from another device is **untried** until it has unlocked here once. Until then it
   doesn't count as this device's way in: turning off the master password needs a tried key, and a
-  removal elsewhere is kept here if only untried keys would be left. Nothing has measured yet that a
-  key gives the same secret on every platform, so a key never used here may not work here.
+  removal elsewhere is kept here if only untried keys would be left. The same secret is measured
+  on macOS, Android and iOS only (see "Measure first"), so a key never used here may not work here.
 - A removal is recorded even for a key not published yet, and a publish checks for a record right
   before it writes one, so a key removed while its publish was under way stays removed.
 - Reconcile merges the records in memory with the file's own, read under the lock, so a window
