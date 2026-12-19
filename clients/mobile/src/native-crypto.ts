@@ -21,6 +21,7 @@ import { bytesToBase64 } from "@core/util/bytes";
 import type { ScrubOutcome } from "@core/vault/file-mutations";
 import type { PortableVaultBlob, VaultCrypto } from "@core/wasm";
 import { pathFromUri } from "./adapters/paths";
+import { createOuterMemo } from "./outer-memo";
 
 type KdbxEntry = {
 	strings: { key: string; value: string; protected: boolean }[];
@@ -276,11 +277,20 @@ interface NativeCryptoPlugin {
 
 const Native = registerPlugin<NativeCryptoPlugin>("NativeCrypto");
 
+const outer = createOuterMemo({
+	encrypt: (plaintext) => Native.encryptWithVek({ plaintext }),
+	decrypt: async (iv, ciphertext) =>
+		(await Native.decryptWithVek({ ivB64: iv, ciphertextB64: ciphertext })).value,
+});
+
 // VaultCrypto methods are async here (each crosses the bridge); buildCryptoAdapter
 // awaits them, so the same adapter serves this and the synchronous WASM module.
 const nativeModule: VaultCrypto = {
 	is_locked: async () => (await Native.isLocked()).value,
-	lock: () => Native.lock(),
+	lock: () => {
+		outer.clear();
+		return Native.lock();
+	},
 	generate_vek: () => Native.generateVek(),
 	unlock_with_vek: (vekB64) => Native.unlockWithVek({ vekB64 }),
 	export_vek: async () => (await Native.exportVek()).value,
@@ -369,7 +379,7 @@ const nativeModule: VaultCrypto = {
 	decrypt_entry: async (ciphertext, iv, wrappedDek, dekIv) =>
 		(await Native.decryptEntry({ ciphertext, iv, wrappedDek, dekIv })).value,
 	decrypt_entries: async (entries) => (await Native.decryptEntries({ entries })).values,
-	encrypt_with_vek: (plaintext) => Native.encryptWithVek({ plaintext }),
+	encrypt_with_vek: (plaintext) => outer.encrypt(plaintext),
 	// magicVersion crosses the Capacitor bridge as base64: JSON has no byte arrays.
 	seal_portable_vault: (entriesJson, password, magicVersion) =>
 		Native.sealPortableVault({
@@ -395,8 +405,7 @@ const nativeModule: VaultCrypto = {
 				files,
 			})
 		).value ?? null,
-	decrypt_with_vek: async (iv, ciphertext) =>
-		(await Native.decryptWithVek({ ivB64: iv, ciphertextB64: ciphertext })).value,
+	decrypt_with_vek: (iv, ciphertext) => outer.decrypt(iv, ciphertext),
 	mailbox_id: async (groupKeyB64) => (await Native.mailboxId({ groupKeyB64 })).value,
 	mailbox_seal: async (groupKeyB64, aad, plaintext) =>
 		(await Native.mailboxSeal({ groupKeyB64, aad, plaintext })).value,
