@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { BiometricUnlock, BiometryType } from "@core/index";
+import { loadingKey } from "../native-crypto";
 import { markUnlocked } from "./vault-session";
 
 // The native local plugin (ios/App/App/BiometricVault.swift, android .../BiometricVaultPlugin.java)
@@ -75,7 +76,7 @@ export const mobileBiometric: BiometricUnlock = {
 		await Native.enable({ vaultId, allowPasscode });
 	},
 	async unlock(vaultId, allowPasscode) {
-		await Native.unlock({ vaultId, reason: "Unlock your vault", allowPasscode });
+		await loadingKey(() => Native.unlock({ vaultId, reason: "Unlock your vault", allowPasscode }));
 		// The key is loaded now, which unlockWithVek would otherwise have reported (./crypto.ts).
 		markUnlocked();
 	},

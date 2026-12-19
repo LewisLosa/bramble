@@ -1,3 +1,4 @@
+import type { VaultCrypto } from "@core/wasm";
 import { describe, expect, it, vi } from "vitest";
 
 // Control the NativeCrypto plugin that registerPlugin() returns at import time.
@@ -14,6 +15,19 @@ const native = vi.hoisted(() => ({
 	handshakeStartInitiator: vi.fn(async (_o: object) => ({ sessionId: 3, message: "M" })),
 	handshakeStartResponder: vi.fn(async (_o: object) => ({ value: 4 })),
 	unwrapVekPassword: vi.fn(async (): Promise<{ value: boolean }> => ({ value: true })),
+	// The outer layer's key check opens what it seals; nothing here needs real crypto.
+	encryptWithVek: vi.fn(async ({ plaintext }: { plaintext: string }) => ({
+		iv: "iv",
+		ciphertext: plaintext,
+	})),
+	decryptWithVek: vi.fn(async ({ ciphertextB64 }: { ciphertextB64: string }) => ({
+		value: ciphertextB64,
+	})),
+	lock: vi.fn(async () => {}),
+	generateVek: vi.fn(async () => "V"),
+	unlockWithVek: vi.fn(async (_o: object) => {}),
+	rotateVek: vi.fn(async () => "V"),
+	unwrapVekWebauthn: vi.fn(async (_o: object) => ({ value: true })),
 	encryptEntries: vi.fn(async (_o: object) => ({
 		values: [{ ciphertext: "c", iv: "i", wrappedDek: "w", dekIv: "d" }],
 	})),
@@ -21,6 +35,7 @@ const native = vi.hoisted(() => ({
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
 
 const { loadNativeCrypto, nativeSyncCrypto } = await import("./native-crypto");
+const { MEMO_FROM } = await import("./outer-memo");
 const { UnlockWaitError } = await import("@core/adapters/crypto");
 
 describe("native crypto: mailbox", () => {
@@ -42,6 +57,36 @@ describe("native crypto: entries", () => {
 			{ ciphertext: "c", iv: "i", wrappedDek: "w", dekIv: "d" },
 		]);
 		expect(native.encryptEntries).toHaveBeenCalledWith({ plaintextJsons: ["{}"] });
+	});
+});
+
+describe("native crypto: the outer layer", () => {
+	const vault = "x".repeat(MEMO_FROM);
+	const vaultDecrypts = () =>
+		native.decryptWithVek.mock.calls.filter(([o]) => o.ciphertextB64 === vault).length;
+
+	it.each([
+		["generate_vek", (m: VaultCrypto) => m.generate_vek()],
+		["unlock_with_vek", (m: VaultCrypto) => m.unlock_with_vek("V")],
+		["rotate_vek", (m: VaultCrypto) => m.rotate_vek()],
+		[
+			"unwrap_vek_password",
+			(m: VaultCrypto) => m.unwrap_vek_password("pw", "s", "i", "v", "w", "k", new Uint8Array()),
+		],
+		[
+			"unwrap_vek_webauthn",
+			(m: VaultCrypto) => m.unwrap_vek_webauthn("h", "i", "v", "w", "k", new Uint8Array()),
+		],
+	])("is decrypted again after %s, which can load another key", async (_name, load) => {
+		const m = await loadNativeCrypto();
+		await m.lock();
+		native.decryptWithVek.mockClear();
+		await m.decrypt_with_vek("iv", vault);
+		await m.decrypt_with_vek("iv", vault);
+		expect(vaultDecrypts()).toBe(1);
+		await load(m);
+		await m.decrypt_with_vek("iv", vault);
+		expect(vaultDecrypts()).toBe(2);
 	});
 });
 

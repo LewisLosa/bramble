@@ -284,6 +284,12 @@ const outer = createOuterMemo({
 		(await Native.decryptWithVek({ ivB64: iv, ciphertextB64: ciphertext })).value,
 });
 
+/** A call that can load another key: the memo forgets everything as it starts and as it ends. */
+export function loadingKey<T>(load: () => Promise<T>): Promise<T> {
+	outer.clear();
+	return load().finally(() => outer.clear());
+}
+
 // VaultCrypto methods are async here (each crosses the bridge); buildCryptoAdapter
 // awaits them, so the same adapter serves this and the synchronous WASM module.
 const nativeModule: VaultCrypto = {
@@ -292,10 +298,10 @@ const nativeModule: VaultCrypto = {
 		outer.clear();
 		return Native.lock();
 	},
-	generate_vek: () => Native.generateVek(),
-	unlock_with_vek: (vekB64) => Native.unlockWithVek({ vekB64 }),
+	generate_vek: () => loadingKey(() => Native.generateVek()),
+	unlock_with_vek: (vekB64) => loadingKey(() => Native.unlockWithVek({ vekB64 })),
 	export_vek: async () => (await Native.exportVek()).value,
-	rotate_vek: () => Native.rotateVek(),
+	rotate_vek: () => loadingKey(() => Native.rotateVek()),
 	generate_salt: async () => (await Native.generateSalt()).value,
 	generate_slot_id: async () => (await Native.generateSlotId()).value,
 
@@ -316,15 +322,17 @@ const nativeModule: VaultCrypto = {
 		magicVersion,
 	) =>
 		(
-			await Native.unwrapVekPassword({
-				password,
-				saltB64,
-				slotIdB64,
-				verifierB64,
-				wrapIvB64,
-				wrappedVekB64,
-				magicVersionB64: bytesToBase64(magicVersion),
-			}).catch((e: unknown) => {
+			await loadingKey(() =>
+				Native.unwrapVekPassword({
+					password,
+					saltB64,
+					slotIdB64,
+					verifierB64,
+					wrapIvB64,
+					wrappedVekB64,
+					magicVersionB64: bytesToBase64(magicVersion),
+				}),
+			).catch((e: unknown) => {
 				// Android counts wrong tries and makes the next one wait (UnlockAttempts.kt).
 				const err = e as { code?: string; data?: { waitMs?: unknown } } | null;
 				if (err?.code !== "UNLOCK_WAIT") throw e;
@@ -357,14 +365,16 @@ const nativeModule: VaultCrypto = {
 		magicVersion,
 	) =>
 		(
-			await Native.unwrapVekWebauthn({
-				hmacSecretB64,
-				slotIdB64,
-				verifierB64,
-				wrapIvB64,
-				wrappedVekB64,
-				magicVersionB64: bytesToBase64(magicVersion),
-			})
+			await loadingKey(() =>
+				Native.unwrapVekWebauthn({
+					hmacSecretB64,
+					slotIdB64,
+					verifierB64,
+					wrapIvB64,
+					wrappedVekB64,
+					magicVersionB64: bytesToBase64(magicVersion),
+				}),
+			)
 		).value,
 	verify_webauthn_slot: async (hmacSecretB64, slotIdB64, verifierB64, magicVersion) =>
 		(

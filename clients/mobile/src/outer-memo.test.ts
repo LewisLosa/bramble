@@ -9,6 +9,7 @@ function fakeNative() {
 		decrypts: [] as string[],
 		encrypts: [] as string[],
 		beforeDecrypt: undefined as (() => void) | undefined,
+		afterDecrypt: undefined as (() => void) | undefined,
 		async encrypt(plaintext: string) {
 			s.encrypts.push(plaintext);
 			if (s.key === null) throw new Error("locked");
@@ -21,6 +22,7 @@ function fakeNative() {
 			if (s.key === null) throw new Error("locked");
 			const [key, sealedIv, ...rest] = ciphertext.split("|");
 			if (key !== s.key || sealedIv !== iv) throw new Error("wrong key");
+			if (ciphertext.length >= MEMO_FROM) s.afterDecrypt?.();
 			return rest.join("|");
 		},
 	};
@@ -112,6 +114,21 @@ describe("the outer layer, remembered while its key is loaded", () => {
 		n.beforeDecrypt = undefined;
 		n.key = "A";
 		await expect(memo.decrypt(other.iv, other.ciphertext)).rejects.toThrow("wrong key");
+	});
+
+	// The roster host's check that the loaded key opens a vault before a merge writes it reads here.
+	it("gives a reader that joins a decrypt nothing once the key changed after it", async () => {
+		const n = fakeNative();
+		const memo = createOuterMemo(n);
+		const sealed = await n.encrypt(big("a1"));
+		let joined: Promise<string> | undefined;
+		n.afterDecrypt = () => {
+			n.afterDecrypt = undefined;
+			n.key = "B"; // a join loads its group's key, not through lock
+			joined = memo.decrypt(sealed.iv, sealed.ciphertext);
+		};
+		expect(await memo.decrypt(sealed.iv, sealed.ciphertext)).toBe(big("a1"));
+		await expect(joined).rejects.toThrow("wrong key");
 	});
 
 	it("keeps nothing from a decrypt that failed", async () => {

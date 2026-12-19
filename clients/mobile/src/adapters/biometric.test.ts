@@ -17,6 +17,12 @@ vi.mock("@capacitor/core", () => ({
 	Capacitor: { getPlatform: () => platform.name },
 }));
 
+const loadingKey = vi.hoisted(() => vi.fn((load: () => Promise<unknown>) => load()));
+vi.mock("../native-crypto", async (actual) => ({
+	...(await actual<typeof import("../native-crypto")>()),
+	loadingKey,
+}));
+
 const { mobileBiometric } = await import("./biometric");
 const { onVaultStateChange } = await import("./vault-session");
 
@@ -130,6 +136,13 @@ describe("mobileBiometric actions propagate errors", () => {
 		await unlocking;
 		expect(states).toEqual([false]);
 		stop();
+	});
+
+	// The memo of the vault's outer layer forgets what it holds around any key load (native-crypto.ts).
+	it("unlock is a key load", async () => {
+		native.unlock.mockResolvedValue(undefined);
+		await mobileBiometric.unlock(VID, false);
+		expect(loadingKey).toHaveBeenCalledOnce();
 	});
 
 	it("unlock surfaces a cancel rather than swallowing it, and reports nothing open", async () => {

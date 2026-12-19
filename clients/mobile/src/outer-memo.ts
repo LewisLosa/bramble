@@ -18,7 +18,13 @@ const KEPT = 2;
  * and a lock forgets everything, even work in flight.
  */
 export function createOuterMemo(native: OuterCrypto) {
-	type Held = { iv: string; ciphertext: string; plaintext: Promise<string>; probe?: VekEncrypted };
+	// The probe was sealed before the plaintext was produced, under the key loaded then.
+	type Held = {
+		iv: string;
+		ciphertext: string;
+		plaintext: Promise<string>;
+		probe: Promise<VekEncrypted | null>;
+	};
 	// Newest first. Two, so a read of the version a write is replacing keeps the new one.
 	let held: Held[] = [];
 	let epoch = 0;
@@ -50,7 +56,7 @@ export function createOuterMemo(native: OuterCrypto) {
 		plaintext: string,
 	) {
 		if (probe && (await opensProbe(probe)) && epoch === from) {
-			put({ iv, ciphertext, plaintext: Promise.resolve(plaintext), probe });
+			put({ iv, ciphertext, plaintext: Promise.resolve(plaintext), probe: Promise.resolve(probe) });
 		}
 	}
 
@@ -59,17 +65,22 @@ export function createOuterMemo(native: OuterCrypto) {
 			if (ciphertext.length < MEMO_FROM) return native.decrypt(iv, ciphertext);
 			const known = find(iv, ciphertext);
 			if (known) {
-				// No probe yet: in flight, so opening under the key loaded now.
-				if (!known.probe || (await opensProbe(known.probe))) return known.plaintext;
+				// In flight or done, the probe is checked once the plaintext is in: the key can change
+				// after the native decrypt and before this reader started.
+				const at = epoch;
+				const opened = await known.plaintext.catch(() => null);
+				const probe = await known.probe;
+				if (opened !== null && probe && (await opensProbe(probe)) && epoch === at) return opened;
 				drop(known);
 			}
 			const from = epoch;
 			// Sealed before the decrypt, so a probe that still opens after it says the key never changed.
 			const probe = sealProbe();
-			const inFlight = {
+			const inFlight: Held = {
 				iv,
 				ciphertext,
 				plaintext: probe.then(() => native.decrypt(iv, ciphertext)),
+				probe,
 			};
 			put(inFlight);
 			try {
@@ -88,7 +99,7 @@ export function createOuterMemo(native: OuterCrypto) {
 			await keep(from, probe, sealed.iv, sealed.ciphertext, plaintext);
 			return sealed;
 		},
-		/** On lock: nothing stays, and nothing in flight is kept. */
+		/** On lock, or as another key may load: nothing stays, and nothing in flight is kept. */
 		clear() {
 			epoch++;
 			held = [];
