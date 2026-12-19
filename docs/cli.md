@@ -686,7 +686,9 @@ Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (alrea
 desktop), with rustls, rustls-platform-verifier and futures-util named directly at the versions
 those already bring. keyring comes in through `vault-store`'s `credentials` feature
 (the version and per-platform backends the desktop already uses), for the desktop's sync keys in a
-shared folder. TypeScript: `@lingui/core` (the version core uses, for the CLI's own
+shared folder. On Linux the CLI builds libdbus in (`credentials-vendored`, the dbus crate's own
+`vendored`), so the binary needs no libdbus on a server or in a container, and building it needs
+only a C compiler. TypeScript: `@lingui/core` (the version core uses, for the CLI's own
 messages); the conformance harness uses chai and `@vitest/expect`, already in the lockfile
 through vitest.
 

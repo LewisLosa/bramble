@@ -15,8 +15,9 @@ path = "src/main.rs"
 # The same crypto core every app uses, linked natively as the desktop app does. See docs/cli.md.
 vault-crypto = { path = "../../../packages/core-rust", default-features = false, features = ["native"] }
 # The vault files and meta.json, shared with the desktop app, and its credential store, where the
-# desktop app keeps this device's sync keys when the two share a folder.
-vault-store = { path = "../../../packages/vault-store", features = ["credentials"] }
+# desktop app keeps this device's sync keys when the two share a folder. libdbus is built in, so the
+# binary needs none on the system.
+vault-store = { path = "../../../packages/vault-store", features = ["credentials-vendored"] }
 # QuickJS-NG, which runs the TypeScript half (core included). `futures` turns Rust futures into
 # promises and back; `array-buffer` passes bytes as Uint8Array instead of JSON.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "futures", "array-buffer"] }

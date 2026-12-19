@@ -15,6 +15,9 @@ serde = { version = "1", features = ["derive"], optional = true }
 # The OS credential store (src/credentials.rs): the desktop app keeps its sync keys there, and the
 # CLI reads them there when it shares the app's folder.
 credentials = ["dep:keyring", "dep:serde"]
+# The same with libdbus built in rather than linked from the system, for the CLI: it runs on servers
+# and in containers that have no libdbus, where it never reaches a Secret Service anyway.
+credentials-vendored = ["credentials", "dep:dbus", "dbus?/vendored"]
 
 # Each platform's own backend, as the desktop app had them: their deps do not cross-compile, and the
 # secret-service one pulls dbus, which has no business in a macOS build.
@@ -34,6 +37,8 @@ keyring = { version = "3.6.3", features = [
     "linux-native",
     "crypto-rust",
 ], optional = true }
+# Named only to build libdbus in (`credentials-vendored`): the version keyring's Secret Service uses.
+dbus = { version = "0.9", optional = true }
 
 [dev-dependencies]
 # Each test gets its own data dir, so they run in parallel and clean up after themselves. The suite
