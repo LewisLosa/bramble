@@ -124,15 +124,42 @@ describe("the outer layer, remembered while its key is loaded", () => {
 		expect(await memo.decrypt(sealed.iv, sealed.ciphertext)).toBe(big("v1"));
 	});
 
-	it("keeps the latest vault only", async () => {
+	// A sync round can read the version a write is replacing; that mustn't push out the new one.
+	it("keeps the version before the latest too", async () => {
 		const n = fakeNative();
 		const memo = createOuterMemo(n);
 		const one = await n.encrypt(big("v1"));
 		const two = await n.encrypt(big("v2"));
 		await memo.decrypt(one.iv, one.ciphertext);
 		await memo.decrypt(two.iv, two.ciphertext);
+		expect(await memo.decrypt(one.iv, one.ciphertext)).toBe(big("v1"));
+		expect(await memo.decrypt(two.iv, two.ciphertext)).toBe(big("v2"));
+		expect(bigDecrypts(n)).toBe(2);
+	});
+
+	it("keeps two versions, not more", async () => {
+		const n = fakeNative();
+		const memo = createOuterMemo(n);
+		const [one, two, three] = [
+			await n.encrypt(big("v1")),
+			await n.encrypt(big("v2")),
+			await n.encrypt(big("v3")),
+		];
+		for (const v of [one, two, three, one]) await memo.decrypt(v.iv, v.ciphertext);
+		expect(bigDecrypts(n)).toBe(4);
+	});
+
+	it("forgets both on lock", async () => {
+		const n = fakeNative();
+		const memo = createOuterMemo(n);
+		const one = await n.encrypt(big("v1"));
+		const two = await n.encrypt(big("v2"));
 		await memo.decrypt(one.iv, one.ciphertext);
-		expect(bigDecrypts(n)).toBe(3);
+		await memo.decrypt(two.iv, two.ciphertext);
+		memo.clear();
+		await memo.decrypt(one.iv, one.ciphertext);
+		await memo.decrypt(two.iv, two.ciphertext);
+		expect(bigDecrypts(n)).toBe(4);
 	});
 
 	it("passes small values straight through, with no probe", async () => {
