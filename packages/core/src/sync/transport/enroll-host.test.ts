@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { clearOverrides, setOverride } from "../../dev-flags";
 import {
 	fakeCourierWasm,
 	fakeRoom,
@@ -6,7 +7,19 @@ import {
 	sharedPake,
 } from "../../test/short-code-fakes";
 import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
-import { decodeVaultBlob, findRecoverySlots } from "../../vault-format";
+import { REMOVED, recordFor, unlockKeySetting } from "../../vault/unlock-keys";
+import {
+	decodeVaultBlob,
+	findRecoverySlots,
+	findWebauthnSlots,
+	LEN_HMAC_SECRET_SALT,
+	LEN_SLOT_ID,
+	LEN_VERIFIER,
+	LEN_WRAP_IV,
+	LEN_WRAPPED_VEK,
+	SLOT_KIND_WEBAUTHN,
+	type WebauthnSlot,
+} from "../../vault-format";
 import type { AdmissionRecord } from "../admission";
 import { keyBoundId } from "../device-clock";
 import {
@@ -150,6 +163,7 @@ const bundleJson = (
 		primaryPasswordCheck?: typeof CHECK;
 		recoverySlots?: WireRecoverySlot[];
 		roster?: ReturnType<typeof emptyRoster>;
+		entries?: ReturnType<typeof emptyEntriesPayload>;
 	} = {},
 ) =>
 	encodeEnrollmentBundle({
@@ -274,6 +288,66 @@ describe("receiveBundle — provable password match", () => {
 		expect(onJoined).toHaveBeenCalledOnce();
 		const blobB64 = onJoined.mock.calls[0]?.[0].vaultBlobB64 as string;
 		expect(findRecoverySlots(decodeVaultBlob(base64ToBytes(blobB64)))).toHaveLength(1);
+	});
+
+	// Security keys travel as records in the synced settings, which the bundle carries. Turned into
+	// slots here, a key works the moment the join is done, with no second write of the vault.
+	describe("keys that travel with the vault", () => {
+		const fill = (n: number, v: number) => new Uint8Array(n).fill(v);
+		const key = (v: number): WebauthnSlot => ({
+			kind: SLOT_KIND_WEBAUTHN,
+			slotId: fill(LEN_SLOT_ID, v),
+			credentialId: fill(24, v + 1),
+			salt: fill(LEN_HMAC_SECRET_SALT, v + 2),
+			verifier: fill(LEN_VERIFIER, v + 3),
+			wrapIv: fill(LEN_WRAP_IV, v + 4),
+			wrappedVek: fill(LEN_WRAPPED_VEK, v + 5),
+		});
+		const kept = key(0x20);
+		const gone = key(0x40);
+		const hlc = { wall: 10, counter: 0, node: "dev-a" };
+		const settings = {
+			[unlockKeySetting(bytesToBase64(kept.slotId))]: {
+				hlc,
+				value: recordFor(kept, { label: "YubiKey", addedAt: 5, addedBy: "dev-a" }),
+			},
+			[unlockKeySetting(bytesToBase64(gone.slotId))]: { hlc, value: REMOVED },
+		};
+		const join = async () => {
+			const onJoined = vi.fn();
+			await receiveBundle(
+				joinerOpts(mockWasm(), { onJoined }),
+				joinerPeer(
+					bundleJson({
+						primaryPasswordCheck: CHECK,
+						entries: { ...emptyEntriesPayload(), settings },
+					}),
+				),
+				sess,
+			);
+			expect(onJoined).toHaveBeenCalledOnce();
+			return decodeVaultBlob(base64ToBytes(onJoined.mock.calls[0]?.[0].vaultBlobB64 as string));
+		};
+
+		it("go into the rebuilt vault, and removed ones don't", async () => {
+			setOverride("securityKeySync", true);
+			try {
+				const blob = await join();
+				expect(findWebauthnSlots(blob)).toEqual([kept]);
+				expect(blob.slots[0]?.kind).not.toBe(SLOT_KIND_WEBAUTHN);
+			} finally {
+				clearOverrides();
+			}
+		});
+
+		it("stay out while keys don't travel (the flag off)", async () => {
+			setOverride("securityKeySync", false);
+			try {
+				expect(findWebauthnSlots(await join())).toEqual([]);
+			} finally {
+				clearOverrides();
+			}
+		});
 	});
 
 	it("re-loads the group vek immediately before every wrap/encrypt (joiner atomicity)", async () => {

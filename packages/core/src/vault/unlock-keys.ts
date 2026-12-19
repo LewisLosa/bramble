@@ -20,6 +20,7 @@ import {
 	encodeWebauthnPayload,
 	MAX_SLOTS,
 	SLOT_KIND_WEBAUTHN,
+	type Slot,
 	type VaultBlob,
 	type WebauthnSlot,
 } from "../vault-format";
@@ -226,6 +227,13 @@ export function reconcileUnlockKeys(
 		out.labels[id] = labelForRecord(record);
 	}
 	return out;
+}
+
+/** A joining device's slots: its own, then every key the vault's records say travels, as the
+ * first open's reconcile would add them. The labels follow at that open, with no second write. */
+export function withTravellingKeys(own: Slot[], settings: SyncedSettings | undefined): Slot[] {
+	const blob = { slots: own, entriesIv: new Uint8Array(0), entriesCiphertext: new Uint8Array(0) };
+	return reconcileUnlockKeys(blob, settings, {}).blob.slots;
 }
 
 /** Whether `reconcileUnlockKeys` or `keysToPublish` has anything to do, without reading the file:

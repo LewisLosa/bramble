@@ -2,10 +2,12 @@
 // the inviter's static key, the joiner introduces itself, the user confirms the SAS, and only
 // then does the inviter seal {vek, roster, entries} over the Noise session. See docs/p2p-sync.md.
 
+import { flagValue } from "../../dev-flags";
 import { flags } from "../../flags";
 import { base64ToBytes, bytesToBase64 } from "../../util/bytes";
 import { withTimeout } from "../../util/with-timeout";
 import { buildVaultBytes, type VaultBuildCrypto, wrapPasswordSlot } from "../../vault/build-vault";
+import { withTravellingKeys } from "../../vault/unlock-keys";
 import { type RecoverySlot, SLOT_KIND_RECOVERY, verifierPrefix } from "../../vault-format";
 import {
 	decodeEnrollmentBundle,
@@ -908,7 +910,12 @@ export async function receiveBundle(
 		wrapIv: base64ToBytes(s.wrapIvB64),
 		wrappedVek: base64ToBytes(s.wrappedVekB64),
 	}));
-	const bytes = await buildVaultBytes(slotCrypto, [slot, ...recoverySlots], bundle.entries);
+	// The security keys that travel with the vault go in now, so they work as soon as the join is done.
+	const own = [slot, ...recoverySlots];
+	const slots = flagValue("securityKeySync")
+		? withTravellingKeys(own, bundle.entries.settings)
+		: own;
+	const bytes = await buildVaultBytes(slotCrypto, slots, bundle.entries);
 	// Flush barrier, so the inviter doesn't tear down mid-transfer (see awaitReceipt). An older
 	// inviter has stopped by now and never reads it; an unread frame is cheaper than a truncation.
 	await sendSecure(channel, opts.wasm, sess.sessionId, RECEIPT);

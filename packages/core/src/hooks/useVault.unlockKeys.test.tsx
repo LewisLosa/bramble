@@ -112,6 +112,8 @@ function device(opts: {
 		entriesIv: fill(12, 0),
 		entriesCiphertext: seal({ entries: [], tombstones: [], settings: opts.settings }),
 	});
+	const externalChanges: (() => void)[] = [];
+	let writes = 0;
 	const meta = new Map<string, unknown>([
 		[VAULT_REGISTRY_KEY, { vaults: [{ id: "v1", label: "", createdAt: 1 }] }],
 		[syncKeyFor(DEVICE_ID_KEY, "v1"), opts.deviceId ?? "dev-b"],
@@ -126,13 +128,17 @@ function device(opts: {
 			hasVaultHandle: async () => true,
 			readVaultBlob: async () => file,
 			writeVaultBlob: async (bytes: Uint8Array) => {
+				writes++;
 				file = bytes;
 			},
 		},
 		crypto: {
 			isLocked: async () => locked,
 			onExternalLock: () => () => {},
-			onExternalChange: () => () => {},
+			onExternalChange: (cb: () => void) => {
+				externalChanges.push(cb);
+				return () => {};
+			},
 			decryptWithVek: async (_iv: string, ct: string) => fromUtf8.decode(base64ToBytes(ct)),
 			encryptWithVek: async (plaintext: string) => ({
 				iv: bytesToBase64(fill(12, 0)),
@@ -177,7 +183,15 @@ function device(opts: {
 			.slots.filter((s) => s.kind === SLOT_KIND_WEBAUTHN)
 			.map((s) => id(s as WebauthnSlot));
 	const labels = () => (meta.get(LABELS) ?? {}) as Record<string, StoredKeyLabel>;
-	return { platform, disk, settings, slotIds, labels };
+	/** Another device's settings land in the file, as sync writes it, and this window hears of it. */
+	const arrive = (next: SyncedSettings) => {
+		file = encodeVaultBlob({
+			...disk(),
+			entriesCiphertext: seal({ entries: [], tombstones: [], settings: next }),
+		});
+		for (const cb of externalChanges) cb();
+	};
+	return { platform, disk, settings, slotIds, labels, arrive, writes: () => writes };
 }
 
 async function open(d: ReturnType<typeof device>) {
@@ -273,6 +287,35 @@ describe("a key added on another device", () => {
 				addedOn: "Firefox on Mac",
 			}),
 		);
+	});
+
+	it("arriving while the vault is open, shows in its list without leaving the screen", async () => {
+		setWebauthnRpId("bramble.sh");
+		const d = device({ slots: [passwordSlot()] });
+		const vault = await open(d);
+		expect(vault.state().webauthnKeys).toEqual([]);
+
+		await act(async () => d.arrive(addRecord(KEY)));
+
+		await waitFor(() => expect(d.slotIds()).toEqual([id(KEY)]));
+		await waitFor(() =>
+			expect(vault.state().webauthnKeys[0]).toMatchObject({
+				travels: true,
+				addedOn: "Firefox on Mac",
+			}),
+		);
+	});
+
+	it("put in the file by the join, only needs its label at the first open, not another write", async () => {
+		setWebauthnRpId("bramble.sh");
+		const d = device({ slots: [passwordSlot(), KEY], settings: addRecord(KEY) });
+		const vault = await open(d);
+
+		await waitFor(() =>
+			expect(d.labels()[id(KEY)]).toMatchObject({ kind: "securityKey", untried: true }),
+		);
+		await waitFor(() => expect(vault.state().webauthnKeys[0]).toMatchObject({ travels: true }));
+		expect(d.writes()).toBe(0);
 	});
 
 	it("unlocks here with one prompt, under the shared rpID", async () => {

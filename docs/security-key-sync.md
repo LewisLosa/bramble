@@ -259,8 +259,11 @@ already delete every entry, so removing keys gives it nothing new.
 ### 10. Joining
 
 The bundle's entries payload already carries the settings map, so a joining device has every key
-record from the start. No wire field changes. It writes the keys into its file on its first open,
-which follows the join, so the user can tap their key on the new device the next time it locks.
+record from the start. No wire field changes. It builds its file with the keys in it
+(`withTravellingKeys`, the reconcile's adds), so a key works the moment the join is done. Their
+labels follow at the first open, which writes nothing else. Writing the keys at that first open
+instead, as first built, was a second write of the whole vault: on a phone with 2,000 entries it
+waited behind the join's other writes and landed about 20 seconds later.
 
 ### 11. Older builds in the group
 
