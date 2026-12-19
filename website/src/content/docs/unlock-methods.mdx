@@ -15,6 +15,12 @@ keywords:
   - Face ID
   - Touch ID
   - fingerprint
+  - Linux fingerprint
+  - fprintd
+  - Touch the fingerprint reader
+  - Fingerprint not recognised. Try again.
+  - Set up a fingerprint on this device to use this.
+  - The key stays in memory while the vault is locked
   - Windows Hello
   - Windows Hello on this PC can't unlock your vault
   - Windows 11 25H2
@@ -87,7 +93,7 @@ Every vault has a master password, and it unlocks your vault on any device. Each
 |  | Browser extension | Phone | Desktop app |
 | --- | --- | --- | --- |
 | Master password | Yes | Yes | Yes |
-| Face ID, Touch ID or fingerprint | No | Yes | No |
+| Face ID, Touch ID or fingerprint | No | Yes | <Since commit="35927a45" on="desktop">Linux</Since><Until commit="35927a45" on="desktop">No</Until> |
 | Touch ID or Windows Hello | Mac, Windows | No | Mac<Since commit="aa09fc41" on="desktop"> (also with an Apple Watch)</Since>, Windows |
 | Security key | Chromium browsers<Since commit="dbdb5ea9" on="firefox">, Firefox</Since> | <Since commit="da08bdf2" on="android ios">iPhone (iOS 26.4 or later), Android</Since><Until commit="da08bdf2" on="android ios">No</Until> | <Since commit="d23c3d9d" on="desktop">Mac, Linux</Since><Since commit="ccf95a2d" on="desktop">, Windows</Since><Until commit="d23c3d9d" on="desktop">No</Until> |
 | <Since commit="c579d420">Emergency code</Since><Until commit="c579d420">Recovery code</Until> | Yes | Yes | Yes |
@@ -130,7 +136,7 @@ Turn on **Unlock on open** to get the prompt as soon as Bramble opens.
 ### In the desktop app
 
 1. Unlock with your master password.
-2. Open **Settings → Security** and turn on **Touch ID** on a Mac or **Windows Hello** on Windows<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.<Since commit="2a11fa0e" on="desktop"> Enter your **Master password** and choose **Confirm**.</Since>
+2. Open **Settings → Security** and turn on **Touch ID** on a Mac or **Windows Hello** on Windows<Since commit="aa09fc41" on="desktop">. On a Mac without Touch ID it's called **Apple Watch**, and **Touch ID or Apple Watch** where both can unlock it</Since>.<Since commit="35927a45" on="desktop"> On Linux, turn on **Fingerprint**.</Since><Since commit="2a11fa0e" on="desktop"> Enter your **Master password** and choose **Confirm**.</Since>
 
 It works on that computer only.
 
@@ -138,12 +144,20 @@ It works on that computer only.
 To use your Apple Watch, turn it on in your Mac's System Settings first, under **Apple Watch**. See Apple's [Unlock your Mac and approve requests with Apple Watch](https://support.apple.com/guide/mac-help/unlock-your-mac-with-apple-watch-mchl4f800a42/mac). When Bramble asks, double-click the side button on your watch. Set up Touch ID before this update and your watch isn't asked? Turn **Touch ID** off and on again.
 </Since>
 
+<Since commit="35927a45" on="desktop">
+On Linux, Bramble reads your fingerprint reader through [fprintd](https://fprint.freedesktop.org/). Add a finger first, in your desktop's settings or with `fprintd-enroll`, and plug in a USB reader before you open Bramble. Linux has no secure hardware to keep the key in, so Bramble keeps it in memory, and only after it locks itself at your **Auto-lock timeout**. While Bramble's window is in front, the unlock screen says **Touch the fingerprint reader**: touch it, or type your master password.
+</Since>
+
+<Since commit="35927a45" on="desktop">
+The lock button, your screen locking, switching users, sleep, quitting Bramble and 8 hours locked all remove the key from memory. So does a third finger Bramble doesn't recognise, and then it says **Too many tries. Use your master password.** After your master password, the fingerprint works again at the next auto-lock.
+</Since>
+
 If Touch ID stops working, or Bramble says **Too many failed attempts. Unlock your device with its passcode first, or use your master password.**, macOS may want your Mac's password before Touch ID works again. Lock your Mac and log back in with your password.
 
 - **Allow passcode fallback** lets your Mac's login password unlock your vault too. It's off by default.<Since commit="2a11fa0e" on="desktop"> Turning it on asks for your master password.</Since>
 - On Windows, Windows Hello also accepts your Windows Hello PIN.
 - **Unlock on open** asks for Touch ID or Windows Hello as soon as Bramble opens.<Since commit="b8fa8237" on="desktop"> If Bramble locks while you're in another app, it asks when you come back to it.</Since>
-- Linux has no secure equivalent, so the desktop app on Linux unlocks with your master password.
+- <Since commit="35927a45" on="desktop">On Linux there's no **Unlock on open**: the unlock screen listens for your finger by itself.</Since><Until commit="35927a45" on="desktop">Linux has no secure equivalent, so the desktop app on Linux unlocks with your master password.</Until>
 
 ## Security key
 
