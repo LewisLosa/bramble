@@ -647,6 +647,17 @@ Tip: run this directly with `bramble get GitHub`
   primitives, in CI. This is what keeps QuickJS merging exactly as the other apps do.
 - Sync: two CLI agents through the local relay (`services/nostr-relay/node/relay.mjs`), and a CLI
   against a core peer in Node.
+- The mailbox, end to end (`tests/mailbox.rs`): two agents never unlocked together sync an entry
+  through the repo's in-memory server (`services/mailbox/src/test/serve.ts`) with the relay gone;
+  `server`'s token comes in on a real pipe, wrong, missing and right, and is nowhere in the clear
+  after; `off`, `on` and `stop` across both agents; the account number's input paths. Nothing
+  reaches the hosted mailbox: a number good enough to send would.
+- The desktop's folder (`tests/desktop_folder.rs`): an older desktop app is left to sync alone,
+  everywhere. The rest reaches the OS credential store, so it runs only on Linux with
+  `BRAMBLE_TEST_KEYRING=1`, in CI under its own gnome-keyring: the CLI syncs as the app's device
+  with the app's keys (none of its own in `meta.json`, read back by a new agent, through the
+  mailbox), and hands sync over while the app wants it. It passed against the kernel keyring too,
+  by hand (2026-12-18).
 - Fuzzing (`cargo-fuzz`) where outside data enters: agent requests, relay messages, imports.
 
 ## Release and signing

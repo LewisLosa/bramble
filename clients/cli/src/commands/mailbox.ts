@@ -184,12 +184,15 @@ export async function show(ctx: Context): Promise<Result> {
 	};
 }
 
-/** A round now, so the reply says whether it worked: null when this app isn't the one syncing. */
-async function roundLine(ctx: Context, vaultId: string): Promise<string | null> {
-	const status = await syncOf(ctx).mailboxRound(vaultId);
-	if (!status) return null;
+/** A round now, so the reply says whether it worked: its status and line, or null when this app
+ * isn't the one syncing, or the round took too long to wait for. */
+async function roundNow(
+	ctx: Context,
+	vaultId: string,
+): Promise<{ status: MailboxStatusRecord["status"]; line: string } | null> {
+	if (!(await syncOf(ctx).mailboxRound(vaultId))) return null;
 	const record = await mailboxRecord(ctx, vaultId);
-	return record ? statusLine(ctx.i18n, record) : null;
+	return record ? { status: record.status, line: statusLine(ctx.i18n, record) } : null;
 }
 
 async function reply(
@@ -198,8 +201,11 @@ async function reply(
 	data: Record<string, unknown>,
 	lead: string,
 ): Promise<Result> {
-	const line = await roundLine(ctx, vault.id);
-	return { data: { vault, ...data }, text: line ? `${lead}\n${line}` : lead };
+	const round = await roundNow(ctx, vault.id);
+	return {
+		data: { vault, ...data, status: round?.status ?? null },
+		text: round ? `${lead}\n${round.line}` : lead,
+	};
 }
 
 export const accountArgs = z.object({ number: z.string().nullish() });

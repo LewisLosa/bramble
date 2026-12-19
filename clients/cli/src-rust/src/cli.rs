@@ -1130,6 +1130,51 @@ mod tests {
     }
 
     #[test]
+    fn the_mailbox_takes_its_secrets_from_a_pipe_never_from_the_command_line() {
+        let parsed = |line: &[&str]| {
+            parse_from(std::iter::once("bramble").chain(line.iter().copied()))
+                .unwrap()
+                .command
+                .unwrap()
+        };
+        // Neither takes the secret as an argument.
+        assert!(parse_from(["bramble", "mailbox", "account", "1234"]).is_err());
+        assert!(parse_from(["bramble", "mailbox", "server", "https://m.example", "tok"]).is_err());
+
+        let account = parsed(&["mailbox", "account"]);
+        assert!(reads_stdin(&account));
+        let piped = request(with_piped(account, "1234 5678".into())).unwrap();
+        assert_eq!(piped.0, "mailbox.account");
+        assert_eq!(piped.1["number"], "1234 5678");
+
+        let server = parsed(&["mailbox", "server", "https://m.example"]);
+        assert!(reads_stdin(&server));
+        let with_token = request(with_piped(server, "t".repeat(16))).unwrap().1;
+        assert_eq!(with_token["url"], "https://m.example");
+        assert_eq!(with_token["token"], "t".repeat(16));
+        // An empty line is no token.
+        let server = parsed(&["mailbox", "server", "https://m.example"]);
+        assert_eq!(
+            request(with_piped(server, "  ".into())).unwrap().1["token"],
+            Value::Null
+        );
+
+        for line in [
+            &["mailbox"][..],
+            &["mailbox", "on"],
+            &["mailbox", "off"],
+            &["mailbox", "stop"],
+        ] {
+            assert!(!reads_stdin(&parsed(line)), "{line:?}");
+        }
+        assert_eq!(request(parsed(&["mailbox"])).unwrap().0, "mailbox");
+        assert_eq!(
+            request(parsed(&["mailbox", "stop", "--yes"])).unwrap().1["yes"],
+            true
+        );
+    }
+
+    #[test]
     fn a_typed_path_reads_as_a_shell_would() {
         let home = std::env::var("HOME").unwrap();
         assert_eq!(

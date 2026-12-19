@@ -201,3 +201,27 @@ export function createCliSyncKeys(deps: CliSyncKeysDeps): CliSyncKeys {
 		},
 	};
 }
+
+/** The keys for the folder in use: the desktop app's in its folder, else this app's own per vault.
+ * The folder doesn't change while the agent runs, so it is asked once. */
+export function createFolderSyncKeys(
+	deps: CliSyncKeysDeps & {
+		syncCrypto: DeviceKeyCrypto;
+		sharedWithDesktop(): Promise<boolean>;
+	},
+): CliSyncKeys {
+	const own = createCliSyncKeys(deps);
+	const desktop = createDesktopSyncKeys(deps);
+	let chosen: Promise<CliSyncKeys> | null = null;
+	const keys = () => {
+		chosen ??= deps.sharedWithDesktop().then((shared) => (shared ? desktop : own));
+		return chosen;
+	};
+	return {
+		deviceKeypair: async (vaultId) => (await keys()).deviceKeypair(vaultId),
+		signingKeypair: async (vaultId) => (await keys()).signingKeypair(vaultId),
+		publicKey: async (kind, vaultId) => (await keys()).publicKey(kind, vaultId),
+		settle: async (vaultId) => (await keys()).settle(vaultId),
+		clear: async (vaultId) => (await keys()).clear(vaultId),
+	};
+}

@@ -44,6 +44,31 @@ impl Home {
         (out.status.code().unwrap_or(-1), value)
     }
 
+    /// `run`, with `input` piped in on standard input, as `pbpaste | bramble ...` does.
+    pub fn run_piped(&self, args: &[&str], input: &str) -> (i32, Value) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bramble"))
+            .args(args)
+            .args(["--json", "--master-password", PW])
+            .env("BRAMBLE_CLI_HOME", self.data())
+            .env("BRAMBLE_CLI_EXIT_AFTER_SECONDS", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let value = serde_json::from_str(stdout.trim())
+            .unwrap_or_else(|_| panic!("{args:?}: not one JSON object: {stdout:?}"));
+        (out.status.code().unwrap_or(-1), value)
+    }
+
     pub fn ok(&self, args: &[&str]) -> Value {
         let (code, v) = self.run(args);
         assert!(code == 0 && v["success"] == true, "{args:?}: {v}");

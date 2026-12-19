@@ -1,7 +1,9 @@
+import { DEVICE_KEYPAIR_KEY, SIGNING_KEY_KEY } from "@core/sync/host/device-keys";
 import { syncKeyRecordKey } from "@core/sync/sync-key-seal";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { type Host, setHost } from "../host";
 import { memoryStorage } from "../testing/memory-storage";
-import { createCliSyncKeys } from "./keys";
+import { createCliSyncKeys, createFolderSyncKeys } from "./keys";
 
 const vek = (fill: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(fill)));
 
@@ -86,5 +88,86 @@ describe("the CLI's sync keys", () => {
 		await s.keys.clear("v1");
 		expect(await s.keys.publicKey("device", "v1")).toBeNull();
 		expect((await s.keys.deviceKeypair("v1")).publicKey).not.toBe(before.publicKey);
+	});
+});
+
+describe("the keys for the folder in use", () => {
+	/** The desktop app's credential store, through the Rust half's `secure_*` commands. */
+	function credentialStore(held: Record<string, unknown> = {}) {
+		const store = new Map(Object.entries(held).map(([k, v]) => [k, JSON.stringify(v)]));
+		const asked: string[] = [];
+		setHost({
+			invoke: async (command: string, argsJson: string) => {
+				const { key, value } = JSON.parse(argsJson) as { key: string; value?: string };
+				asked.push(`${command} ${key}`);
+				if (command === "secure_get") return JSON.stringify(store.get(key) ?? null);
+				if (command === "secure_set") store.set(key, value as string);
+				if (command === "secure_delete") store.delete(key);
+				return "null";
+			},
+		} as unknown as Host);
+		return { store, asked };
+	}
+
+	function folder(
+		shared: boolean,
+		open: { id?: string; vek?: string } = { id: "v1", vek: vek(1) },
+	) {
+		const storage = memoryStorage();
+		let made = 0;
+		const make = async () => {
+			made++;
+			return made;
+		};
+		const keys = createFolderSyncKeys({
+			storage,
+			openVaultId: () => open.id,
+			exportVek: async () => open.vek ?? "",
+			sharedWithDesktop: async () => shared,
+			syncCrypto: {
+				handshake_generate_keypair: async () => {
+					const n = await make();
+					return { privateKey: `noise-${n}`, publicKey: `NOISE-${n}` };
+				},
+				roster_sig_generate_key: async () => {
+					const n = await make();
+					return { secretKey: `seed-${n}`, publicKey: `SIG-${n}` };
+				},
+				roster_sign: async () => "sig",
+				roster_admission_public_key: async () => "adm",
+				roster_admission_sign: async () => "adm-sig",
+			},
+		});
+		return { storage, keys };
+	}
+
+	afterEach(() => setHost(undefined));
+
+	it("in the desktop app's folder, are the app's: one pair for every vault, in its store", async () => {
+		const { store } = credentialStore();
+		const { storage, keys } = folder(true);
+		const device = await keys.deviceKeypair("v1");
+		expect(await keys.deviceKeypair("v2")).toEqual(device);
+		expect(JSON.parse(store.get(DEVICE_KEYPAIR_KEY) as string)).toEqual(device);
+		await keys.signingKeypair("v1");
+		expect(store.has(SIGNING_KEY_KEY)).toBe(true);
+		// Nothing of this app's own beside the vault.
+		expect([...storage.meta.keys()].filter((k) => k.startsWith("sync."))).toEqual([]);
+	});
+
+	it("in the desktop app's folder, reads the keys the app made", async () => {
+		const desktop = { privateKey: "theirs", publicKey: "THEIRS" };
+		credentialStore({ [DEVICE_KEYPAIR_KEY]: desktop });
+		const { keys } = folder(true);
+		expect(await keys.publicKey("device", "v1")).toBe("THEIRS");
+		expect(await keys.deviceKeypair("v1")).toEqual(desktop);
+	});
+
+	it("in its own folder, are this app's per vault, and never touch the credential store", async () => {
+		const { asked } = credentialStore();
+		const { storage, keys } = folder(false);
+		await keys.deviceKeypair("v1");
+		expect(storage.meta.has(syncKeyRecordKey("device", "v1"))).toBe(true);
+		expect(asked).toEqual([]);
 	});
 });

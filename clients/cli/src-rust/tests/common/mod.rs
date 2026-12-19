@@ -68,11 +68,18 @@ impl Drop for Mailbox {
 /// one: no accounts, no token.
 #[allow(dead_code)]
 pub fn start_mailbox() -> Mailbox {
+    start_mailbox_with(&[])
+}
+
+/// The same with the server's settings, `MAILBOX_TOKEN` for one.
+#[allow(dead_code)]
+pub fn start_mailbox_with(env: &[(&str, &str)]) -> Mailbox {
     use std::io::{BufRead, BufReader};
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../services/mailbox/src/test/serve.ts");
     let mut child = Command::new("node")
         .arg(script)
+        .envs(env.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

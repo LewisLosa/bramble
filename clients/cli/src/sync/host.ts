@@ -27,7 +27,7 @@ import { CliError } from "../i18n";
 import { type VaultSession, WrongPasswordError } from "../session/session";
 import type { VaultSummary } from "../session/vaults";
 import { cliSyncCrypto } from "../sync-crypto";
-import { type CliSyncKeys, createCliSyncKeys, createDesktopSyncKeys } from "./keys";
+import { createFolderSyncKeys } from "./keys";
 
 export type CliSync = ReturnType<typeof createCliSync>;
 
@@ -39,7 +39,13 @@ export function createCliSync(deps: {
 }) {
 	const { storage, session } = deps;
 	const bus = createSyncBus();
-	const keys = folderKeys(deps);
+	const keys = createFolderSyncKeys({
+		storage,
+		openVaultId: () => session.open?.id,
+		exportVek: () => cliCrypto.exportVek(),
+		syncCrypto: cliSyncCrypto,
+		sharedWithDesktop: deps.sharedWithDesktop,
+	});
 	const onVaultStateChange = (cb: (locked: boolean) => void) => session.onVaultState(cb);
 
 	/** Whether the desktop app, sharing this folder, takes the sync lease: one from before it doesn't,
@@ -257,33 +263,6 @@ type MailboxStatus = MailboxStatusRecord["status"];
 const MAILBOX_TICK_MS = 5 * 60_000;
 /** How soon the desktop app gets the lease after it wants it. */
 const LEASE_CHECK_MS = 5_000;
-
-/** The keys for the folder in use: the desktop app's in its folder, else this app's own per vault. */
-function folderKeys(deps: {
-	storage: StorageAdapter;
-	session: VaultSession;
-	sharedWithDesktop(): Promise<boolean>;
-}): CliSyncKeys {
-	const own = createCliSyncKeys({
-		storage: deps.storage,
-		openVaultId: () => deps.session.open?.id,
-		exportVek: () => cliCrypto.exportVek(),
-		syncCrypto: cliSyncCrypto,
-	});
-	const desktop = createDesktopSyncKeys({ storage: deps.storage, syncCrypto: cliSyncCrypto });
-	let chosen: Promise<CliSyncKeys> | null = null;
-	const keys = () => {
-		chosen ??= deps.sharedWithDesktop().then((shared) => (shared ? desktop : own));
-		return chosen;
-	};
-	return {
-		deviceKeypair: async (vaultId) => (await keys()).deviceKeypair(vaultId),
-		signingKeypair: async (vaultId) => (await keys()).signingKeypair(vaultId),
-		publicKey: async (kind, vaultId) => (await keys()).publicKey(kind, vaultId),
-		settle: async (vaultId) => (await keys()).settle(vaultId),
-		clear: async (vaultId) => (await keys()).clear(vaultId),
-	};
-}
 
 /** What this device is called in the group until it is renamed there. */
 export const DEVICE_LABEL = "Bramble CLI";
