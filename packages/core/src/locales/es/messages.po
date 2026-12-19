@@ -2698,6 +2698,10 @@ msgstr "Hecho"
 msgid "Done selecting"
 msgstr "Finalizar selección"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Done. Join again now with a code from another device."
+msgstr "Listo. Vuelva a unirse ahora con un código desde otro dispositivo."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Done. Your old emergency code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
 #~ msgstr "Listo. Su código de emergencia anterior ya no funciona. Guarde este ahora: solo se muestra aquí y es la única forma de volver a entrar si olvida su contraseña maestra."
@@ -4520,6 +4524,10 @@ msgid "Not syncing: this device can't read its sync key right now. Lock and unlo
 msgstr "No se está sincronizando: este dispositivo no puede leer su clave de sincronización ahora mismo. Bloquee y desbloquee para intentarlo de nuevo. Si sigue ocurriendo, desconéctelo y vuelva a unirlo con un código de otro dispositivo."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not syncing: this device's sync keys are gone."
+msgstr "No se sincroniza: las claves de sincronización de este dispositivo se han perdido."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Not syncing: your other devices no longer recognize this one. Disconnect, then join again with a code from another device."
 msgstr "No se está sincronizando: sus otros dispositivos ya no reconocen este. Desconéctelo y vuelva a unirlo con un código de otro dispositivo."
 
@@ -6033,6 +6041,10 @@ msgstr "Configurar alias"
 msgid "Set up fingerprint or face unlock on this device to use this."
 msgstr "Configurar el desbloqueo por huella dactilar o rostro en este dispositivo para usar esta función."
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Set up sync again"
+msgstr "Volver a configurar la sincronización"
+
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Set up your {0} vault first, then come back to import."
@@ -6334,6 +6346,10 @@ msgstr "Detener"
 msgid "Stop syncing"
 msgstr "Dejar de sincronizar"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stop syncing them"
+msgstr "Dejar de sincronizarlas"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Stop syncing this device"
 msgstr "Dejar de sincronizar este dispositivo"
@@ -6346,6 +6362,10 @@ msgstr "Dejar de usar la aplicación"
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "Stop using the mailbox"
 msgstr "Dejar de usar el buzón"
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stopping…"
+msgstr "Deteniendo…"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Stops filling and unlocking through the desktop app on this browser. This vault keeps syncing with it, and nothing is deleted anywhere. To take this browser out of the vault entirely, remove it from the device list under Device sync."
@@ -6654,6 +6674,10 @@ msgstr "Eso no parece un archivo de copia de seguridad de Bramble (.bramble)."
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "Eso no parece un archivo de exportación de Bramble (.bramble)."
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "That happens when a device is set up from another one's backup: each device's sync keys stay on it."
+msgstr "Esto ocurre cuando un dispositivo se configura desde la copia de seguridad de otro: las claves de sincronización de cada dispositivo permanecen en él."
+
 #: packages/core/src/app/entry-modes/icon.tsx
 msgid "That image has too much detail for an icon. Try a simpler one."
 msgstr "Esa imagen tiene demasiado detalle para un icono. Pruebe con una más simple."
@@ -6906,6 +6930,10 @@ msgstr "La versión mostrada"
 msgid "Theme"
 msgstr "Tema"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Then join each again with a code from another device, and remove this device's old entry there."
+msgstr "Luego vuelva a unir cada una con un código desde otro dispositivo y elimine allí la entrada antigua de este dispositivo."
+
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
 #~ msgstr "No hay restablecimiento por parte del proveedor. Memorice esta contraseña y guarde en un lugar seguro el código de emergencia que recibirá a continuación. Si pierde ambos, no se podrá recuperar su caja fuerte."
@@ -7128,6 +7156,10 @@ msgstr "Este dispositivo no puede añadir dispositivos ahora mismo: sus otros di
 msgid "This device can't check new devices."
 msgstr "Este dispositivo no puede verificar dispositivos nuevos."
 
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+msgid "This device can't join yet: its sync keys are gone."
+msgstr "Este dispositivo aún no puede unirse: sus claves de sincronización se han perdido."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This device can't use short codes yet. Use the full code."
 msgstr "Este dispositivo todavía no puede usar códigos cortos. Use el código completo."
@@ -7170,6 +7202,10 @@ msgstr "Solo este dispositivo"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "This device still uses your old master password. Change it here first."
 msgstr "Este dispositivo aún utiliza su antigua contraseña maestra. Cámbiela aquí primero."
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "This device stops syncing these vaults, and keeps everything in them:"
+msgstr "Este dispositivo deja de sincronizar estas cajas fuertes y conserva todo lo que contienen:"
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 #~ msgid "This device uses the mailbox for another vault. Turn it off there to use it here."

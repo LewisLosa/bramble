@@ -2694,6 +2694,10 @@ msgstr "সম্পন্ন"
 msgid "Done selecting"
 msgstr "বাছাই শেষ"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Done. Join again now with a code from another device."
+msgstr "হয়ে গেছে। এখন অন্য একটি ডিভাইস থেকে একটি কোড দিয়ে আবার যোগ দিন।"
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Done. Your old emergency code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
 #~ msgstr "সম্পন্ন হয়েছে। আপনার পুরোনো জরুরি কোড আর কাজ করবে না। এখন এটি সংরক্ষণ করুন: এটি কেবল এখানেই দেখানো হয়, এবং আপনি আপনার মাস্টার পাসওয়ার্ড ভুলে গেলে এটি ভল্টে ফিরে যাওয়ার একমাত্র উপায়।"
@@ -4520,6 +4524,10 @@ msgid "Not syncing: this device can't read its sync key right now. Lock and unlo
 msgstr "সিঙ্ক হচ্ছে না: এই ডিভাইস এখন তার সিঙ্ক কি পড়তে পারছে না। আবার চেষ্টা করতে লক করে আনলক করুন। বারবার এমন হলে, সংযোগ বিচ্ছিন্ন করে অন্য ডিভাইসের কোড দিয়ে আবার যুক্ত হোন।"
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not syncing: this device's sync keys are gone."
+msgstr "সিঙ্ক হচ্ছে না: এই ডিভাইসের সিঙ্ক কি নেই।"
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Not syncing: your other devices no longer recognize this one. Disconnect, then join again with a code from another device."
 msgstr "সিঙ্ক হচ্ছে না: আপনার অন্য ডিভাইসগুলো আর এই ডিভাইসটিকে চিনছে না। সংযোগ বিচ্ছিন্ন করুন, তারপর অন্য ডিভাইসের কোড দিয়ে আবার যুক্ত হোন।"
 
@@ -6025,6 +6033,10 @@ msgstr "বিকল্প নাম সেট আপ করুন"
 msgid "Set up fingerprint or face unlock on this device to use this."
 msgstr "এটি ব্যবহার করতে এই ডিভাইসে ফিঙ্গারপ্রিন্ট বা মুখ আনলক সেট আপ করুন।"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Set up sync again"
+msgstr "আবার সিঙ্ক সেট আপ করুন"
+
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Set up your {0} vault first, then come back to import."
@@ -6326,6 +6338,10 @@ msgstr "থামান"
 msgid "Stop syncing"
 msgstr "সিঙ্ক বন্ধ করুন"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stop syncing them"
+msgstr "সেগুলোর সিঙ্ক বন্ধ করুন"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Stop syncing this device"
 msgstr "এই ডিভাইসের সিঙ্ক বন্ধ করুন"
@@ -6338,6 +6354,10 @@ msgstr "অ্যাপ ব্যবহার বন্ধ করুন"
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "Stop using the mailbox"
 msgstr "মেইলবক্স ব্যবহার বন্ধ করুন"
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stopping…"
+msgstr "বন্ধ হচ্ছে…"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Stops filling and unlocking through the desktop app on this browser. This vault keeps syncing with it, and nothing is deleted anywhere. To take this browser out of the vault entirely, remove it from the device list under Device sync."
@@ -6642,6 +6662,10 @@ msgstr "এটি Bramble ব্যাকআপ (.bramble) ফাইল বল�
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "এটি Bramble এক্সপোর্ট (.bramble) ফাইল বলে মনে হচ্ছে না।"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "That happens when a device is set up from another one's backup: each device's sync keys stay on it."
+msgstr "এটি ঘটে যখন কোনো ডিভাইস অন্য একটি ডিভাইসের ব্যাকআপ থেকে সেট আপ করা হয়: প্রতিটি ডিভাইসের সিঙ্ক কি সেই ডিভাইসেই থাকে।"
+
 #: packages/core/src/app/entry-modes/icon.tsx
 msgid "That image has too much detail for an icon. Try a simpler one."
 msgstr "ওই ছবিতে একটি আইকনের জন্য অত্যধিক বিশদ রয়েছে। সহজতর একটি ব্যবহার করে দেখুন।"
@@ -6902,6 +6926,10 @@ msgstr "দেখানো ভার্সনটি"
 msgid "Theme"
 msgstr "থিম"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Then join each again with a code from another device, and remove this device's old entry there."
+msgstr "তারপর অন্য একটি ডিভাইস থেকে একটি কোড দিয়ে প্রতিটিতে আবার যোগ দিন, এবং সেখানে এই ডিভাইসের পুরনো এন্ট্রি মুছে ফেলুন।"
+
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
 #~ msgstr "কোনো ভেন্ডর রিসেট নেই। এই পাসওয়ার্ডটি মনে রাখুন এবং পরবর্তীতে যে জরুরি কোড পাবেন তা নিরাপদ স্থানে রাখুন। দুটিই হারিয়ে ফেললে আপনার ভল্ট পুনরুদ্ধার করা সম্ভব হবে না।"
@@ -7124,6 +7152,10 @@ msgstr "এই ডিভাইস এখন অন্য ডিভাইস য�
 msgid "This device can't check new devices."
 msgstr "এই ডিভাইসটি নতুন ডিভাইস যাচাই করতে পারে না।"
 
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+msgid "This device can't join yet: its sync keys are gone."
+msgstr "এই ডিভাইস এখনো যোগ দিতে পারছে না: এর সিঙ্ক কি নেই।"
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This device can't use short codes yet. Use the full code."
 msgstr "এই ডিভাইসটি এখনও সংক্ষিপ্ত কোড ব্যবহার করতে পারে না। সম্পূর্ণ কোড ব্যবহার করুন।"
@@ -7166,6 +7198,10 @@ msgstr "শুধুমাত্র এই ডিভাইস"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "This device still uses your old master password. Change it here first."
 msgstr "এই ডিভাইসটি এখনও আপনার পুরানো মাস্টার পাসওয়ার্ড ব্যবহার করে। প্রথমে এখানে এটি পরিবর্তন করুন।"
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "This device stops syncing these vaults, and keeps everything in them:"
+msgstr "এই ডিভাইস এই ভল্টগুলো সিঙ্ক করা বন্ধ করবে, এবং সেগুলোতে থাকা সবকিছু রাখবে:"
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 #~ msgid "This device uses the mailbox for another vault. Turn it off there to use it here."

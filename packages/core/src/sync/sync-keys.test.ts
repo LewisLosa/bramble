@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { VAULT_REGISTRY_KEY } from "../vault/vault-registry";
 import {
 	holdGroup,
+	leaveGroups,
 	noteSyncStart,
 	readSyncStopped,
 	returnGroup,
 	syncKeyFor,
-	vaultSyncGroups,
+	vaultsInGroups,
 } from "./sync-keys";
 
 describe("syncKeyFor", () => {
@@ -53,7 +54,7 @@ describe("noting how a sync start went", () => {
 	});
 });
 
-describe("vaultSyncGroups", () => {
+describe("vaultsInGroups", () => {
 	const group = { groupKey: "g", roster: { devices: [], revoked: [] } };
 	const meta = (m: Record<string, unknown>) => async (k: string) => m[k];
 
@@ -62,12 +63,32 @@ describe("vaultSyncGroups", () => {
 			vaults: ["a", "b", "c"].map((id) => ({ id, label: "", createdAt: 1 })),
 		};
 		const read = meta({ [VAULT_REGISTRY_KEY]: registry, "sync.group:b": group });
-		expect(await vaultSyncGroups(read)).toEqual([group]);
+		expect(await vaultsInGroups(read)).toEqual([{ vaultId: "b", group }]);
 	});
 
 	it("ignores a group left behind by a vault that is no longer registered", async () => {
 		const read = meta({ [VAULT_REGISTRY_KEY]: { vaults: [] }, "sync.group:gone": group });
-		expect(await vaultSyncGroups(read)).toEqual([]);
+		expect(await vaultsInGroups(read)).toEqual([]);
+	});
+});
+
+describe("leaving several vaults' groups at once", () => {
+	it("takes each named vault out of its group here, and leaves the rest alone", async () => {
+		const meta: Record<string, unknown> = {
+			"sync.group:a": { groupKey: "g1" },
+			"sync.admission:a": { key: "k" },
+			"sync.waiting:a": [],
+			"sync.group:b": { groupKey: "g2" },
+			"sync.group:c": { groupKey: "g3" },
+			"sync.deviceId:a": "dev",
+		};
+		const storage = {
+			removeMeta: async (k: string) => {
+				delete meta[k];
+			},
+		};
+		await leaveGroups(storage, ["a", "b"]);
+		expect(Object.keys(meta).sort()).toEqual(["sync.deviceId:a", "sync.group:c"]);
 	});
 });
 

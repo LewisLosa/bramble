@@ -3,6 +3,8 @@ import { Check, LockIcon, QrCode } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useCan, usePlatform } from "../../../../context/PlatformContext";
 import type { JoinUnlock } from "../../../../hooks/useVault";
+import { SyncKeysLostError } from "../../../../sync/host/device-keys";
+import { SyncKeysLost } from "../../../components/SyncKeysLost";
 import { Button } from "../../../components/ui/button";
 import { FIELD_BOX } from "../../../components/ui/field-outline";
 import { PasswordField } from "../../../components/ui/password-field";
@@ -31,6 +33,8 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 	const [code, setCode] = useState("");
 	const [password, setPassword] = useState("");
 	const [localError, setLocalError] = useState<string | null>(null);
+	// The join stopped because this device's sync keys are gone: the vaults still in a group.
+	const [keysLost, setKeysLost] = useState<string[] | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [scanning, setScanning] = useState(false);
 	// Scan-first on mobile, paste-only on the extension (no camera).
@@ -53,6 +57,7 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 	const submit = async (e: FormEvent) => {
 		e.preventDefault();
 		setLocalError(null);
+		setKeysLost(null);
 		if (!code.trim()) {
 			setLocalError(t`Enter the pairing code from your other device.`);
 			return;
@@ -65,14 +70,16 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 		try {
 			await onJoin(code.trim(), { kind: "password", password });
 		} catch (err) {
-			setLocalError((err as Error).message);
+			if (err instanceof SyncKeysLostError) setKeysLost(err.vaultIds);
+			else setLocalError((err as Error).message);
 		} finally {
 			setSubmitting(false);
 		}
 	};
 
 	const disabled = busy || submitting || scanning;
-	const shownError = error ?? localError;
+	// The join's own report of lost keys says less than the way out below, so it isn't shown too.
+	const shownError = keysLost ? null : (error ?? localError);
 
 	return (
 		<form onSubmit={submit} className="space-y-3">
@@ -161,6 +168,14 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 				<p role="alert" className="text-sm text-destructive">
 					{shownError}
 				</p>
+			)}
+			{keysLost && (
+				<div className="space-y-2">
+					<p role="alert" className="text-sm text-destructive">
+						<Trans>This device can't join yet: its sync keys are gone.</Trans>
+					</p>
+					<SyncKeysLost vaultIds={keysLost} />
+				</div>
 			)}
 			{onCancel ? (
 				// In a dialog (Pair again): its footer, as the app's other dialogs have.

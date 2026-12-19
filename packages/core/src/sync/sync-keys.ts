@@ -44,6 +44,14 @@ export function leaveGroup(
 	});
 }
 
+/** Leave each vault's group on this device only, as Disconnect does for the open one. */
+export async function leaveGroups(
+	storage: Pick<StorageAdapter, "removeMeta">,
+	vaultIds: readonly string[],
+): Promise<void> {
+	for (const id of vaultIds) await leaveGroup(storage, (k) => syncKeyFor(k, id));
+}
+
 /** What `holdGroup` took out of storage, to put back. */
 export type HeldGroup = [flatKey: string, value: unknown][];
 
@@ -154,11 +162,15 @@ interface SyncGroup {
 	roster: RosterPayload;
 }
 
-/** Every registered vault's sync group. A device-wide sync key belongs to all of them. */
-export async function vaultSyncGroups(
+/** Every registered vault in a sync group, with its group. A device-wide sync key belongs to all
+ * of them. */
+export async function vaultsInGroups(
 	getMeta: (key: string) => Promise<unknown>,
-): Promise<SyncGroup[]> {
+): Promise<{ vaultId: string; group: SyncGroup }[]> {
 	const reg = parseRegistry(await getMeta(VAULT_REGISTRY_KEY));
 	const groups = await Promise.all(reg.vaults.map((v) => getMeta(syncKeyFor("sync.group", v.id))));
-	return groups.filter((g): g is SyncGroup => !!(g as SyncGroup | undefined)?.groupKey);
+	return reg.vaults.flatMap((v, i) => {
+		const group = groups[i] as SyncGroup | undefined;
+		return group?.groupKey ? [{ vaultId: v.id, group }] : [];
+	});
 }

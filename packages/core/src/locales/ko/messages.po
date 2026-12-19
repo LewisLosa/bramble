@@ -2558,6 +2558,10 @@ msgstr "완료"
 msgid "Done selecting"
 msgstr "선택 완료"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Done. Join again now with a code from another device."
+msgstr "완료되었습니다. 이제 다른 기기에서 코드를 사용해 다시 연결하십시오."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 #~ msgid "Done. Your old emergency code no longer works. Save this one now: it is shown only here, and it is the only way back in if you forget your master password."
 #~ msgstr "완료되었습니다. 기존 비상 코드는 더 이상 작동하지 않습니다. 지금 이 코드를 저장하세요. 이 코드는 여기에서만 표시되며, 마스터 비밀번호를 잊어버렸을 때 다시 들어올 수 있는 유일한 방법입니다."
@@ -4271,6 +4275,10 @@ msgid "Not syncing: this device can't read its sync key right now. Lock and unlo
 msgstr "동기화되지 않음: 현재 이 기기에서 동기화 키를 읽을 수 없습니다. 잠근 후 잠금을 해제하여 다시 시도하십시오. 문제가 계속되면 연결을 해제한 후 다른 기기의 코드로 다시 연결하십시오."
 
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Not syncing: this device's sync keys are gone."
+msgstr "동기화되지 않음: 이 기기의 동기화 키가 없습니다."
+
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Not syncing: your other devices no longer recognize this one. Disconnect, then join again with a code from another device."
 msgstr "동기화되지 않음: 다른 기기가 더 이상 이 기기를 인식하지 못합니다. 연결을 해제한 후 다른 기기의 코드로 다시 연결하십시오."
 
@@ -5716,6 +5724,10 @@ msgstr "별칭 설정"
 msgid "Set up fingerprint or face unlock on this device to use this."
 msgstr "이 기능을 사용하려면 이 기기에서 지문 또는 얼굴 잠금 해제를 설정하세요."
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Set up sync again"
+msgstr "동기화 다시 설정"
+
 #. placeholder {0}: shell.appName
 #: packages/core/src/app/screens/Import/ImportShell.tsx
 msgid "Set up your {0} vault first, then come back to import."
@@ -6013,6 +6025,10 @@ msgstr "중지"
 msgid "Stop syncing"
 msgstr "동기화 중지"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stop syncing them"
+msgstr "동기화 중지"
+
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "Stop syncing this device"
 msgstr "이 기기 동기화 중지"
@@ -6025,6 +6041,10 @@ msgstr "앱 사용 중지"
 #: packages/core/src/app/screens/Settings/components/MailboxSection.tsx
 msgid "Stop using the mailbox"
 msgstr "메일함 사용 중지"
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Stopping…"
+msgstr "중지 중…"
 
 #: packages/core/src/app/screens/Settings/components/DesktopLinkSection.tsx
 #~ msgid "Stops filling and unlocking through the desktop app on this browser. This vault keeps syncing with it, and nothing is deleted anywhere. To take this browser out of the vault entirely, remove it from the device list under Device sync."
@@ -6325,6 +6345,10 @@ msgstr "Bramble 백업(.bramble) 파일처럼 보이지 않습니다."
 msgid "That doesn't look like a Bramble export (.bramble) file."
 msgstr "Bramble 내보내기(.bramble) 파일처럼 보이지 않습니다."
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "That happens when a device is set up from another one's backup: each device's sync keys stay on it."
+msgstr "다른 기기의 백업으로 기기를 설정하면 이런 일이 발생합니다. 각 기기의 동기화 키는 그 기기에 그대로 남아 있습니다."
+
 #: packages/core/src/app/entry-modes/icon.tsx
 msgid "That image has too much detail for an icon. Try a simpler one."
 msgstr "이 이미지는 아이콘으로 사용하기에 너무 세밀합니다. 더 단순한 이미지를 사용해 보세요."
@@ -6557,6 +6581,10 @@ msgstr "표시된 버전"
 msgid "Theme"
 msgstr "테마"
 
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "Then join each again with a code from another device, and remove this device's old entry there."
+msgstr "그런 다음 다른 기기에서 코드를 사용해 각 보관함을 다시 연결하고, 그 기기에서 이 기기의 이전 항목을 삭제하십시오."
+
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 #~ msgid "There's no vendor reset. Memorize this password and keep the emergency code you'll get next somewhere safe. If you lose both, your vault can't be recovered."
 #~ msgstr "공급업체 초기화는 없습니다. 이 비밀번호를 외우고 다음에 받게 될 비상 코드를 안전한 곳에 보관하세요. 둘 다 잃어버리면 저장소를 복구할 수 없습니다."
@@ -6747,6 +6775,10 @@ msgstr "이 기기는 지금 기기를 추가할 수 없습니다. 다른 기기
 msgid "This device can't check new devices."
 msgstr "이 기기에서는 새 기기를 확인할 수 없습니다."
 
+#: packages/core/src/app/screens/VaultSetup/components/JoinCard.tsx
+msgid "This device can't join yet: its sync keys are gone."
+msgstr "이 기기는 아직 연결할 수 없습니다: 동기화 키가 없습니다."
+
 #: packages/core/src/hooks/useVault.tsx
 msgid "This device can't use short codes yet. Use the full code."
 msgstr "이 기기에서는 아직 짧은 코드를 사용할 수 없습니다. 전체 코드를 사용하세요."
@@ -6789,6 +6821,10 @@ msgstr "이 기기만"
 #: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
 msgid "This device still uses your old master password. Change it here first."
 msgstr "이 기기는 아직 이전 마스터 비밀번호를 사용하고 있습니다. 먼저 여기에서 변경하세요."
+
+#: packages/core/src/app/components/SyncKeysLost.tsx
+msgid "This device stops syncing these vaults, and keeps everything in them:"
+msgstr "이 기기에서 이 보관함들의 동기화를 중지하며, 보관함의 모든 항목은 그대로 유지됩니다:"
 
 #: packages/core/src/app/screens/Settings/sync/mailbox-status.tsx
 #~ msgid "This device uses the mailbox for another vault. Turn it off there to use it here."

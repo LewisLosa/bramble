@@ -51,6 +51,7 @@ vi.mock("../secure-storage", () => ({
 vi.mock("../wasm-loader", () => ({ loadWasm: async () => ({}) }));
 
 const { syncDevicePublicKey, syncSigningPublicKey } = await import("./sync-manager");
+const { SyncKeysLostError } = await import("@core/sync/host/device-keys");
 
 const entry = (publicKey: string, sigKey?: string) => ({
 	id: `id-${publicKey}`,
@@ -97,6 +98,15 @@ describe("the Noise keypair", () => {
 		await expect(syncDevicePublicKey()).rejects.toThrow("sync key can't be read");
 	});
 
+	it("names every vault still in a group, the ones to set up again", async () => {
+		vaults("a", "b", "c");
+		enrol("a");
+		enrol("c");
+		const lost = await syncDevicePublicKey().catch((e: unknown) => e);
+		expect(lost).toBeInstanceOf(SyncKeysLostError);
+		expect((lost as InstanceType<typeof SyncKeysLostError>).vaultIds).toEqual(["a", "c"]);
+	});
+
 	it("still moves an old plaintext keypair across on an enrolled device", async () => {
 		vaults("a");
 		enrol("a", [entry("LEGACY")]);
@@ -124,7 +134,10 @@ describe("the signing keypair", () => {
 	it("is never replaced once this device's entry is signed", async () => {
 		vaults("a");
 		enrol("a", [entry("ME", "my-sig")]);
-		await expect(syncSigningPublicKey()).rejects.toThrow("signing key can't be read");
+		const lost = await syncSigningPublicKey().catch((e: unknown) => e);
+		expect(lost).toBeInstanceOf(SyncKeysLostError);
+		expect((lost as Error).message).toContain("signing key can't be read");
+		expect((lost as InstanceType<typeof SyncKeysLostError>).vaultIds).toEqual(["a"]);
 		expect(h.secure.has("sync.signingKey")).toBe(false);
 	});
 });

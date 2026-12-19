@@ -9,7 +9,7 @@
 
 import type { StorageAdapter } from "../../adapters/storage";
 import { hasSignedEntry } from "../roster";
-import { vaultSyncGroups } from "../sync-keys";
+import { vaultsInGroups } from "../sync-keys";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -67,6 +67,18 @@ export interface DeviceKeyCrypto {
 	roster_admission_sign(password: string, saltB64: string, canonical: string): Awaitable<string>;
 }
 
+/** This device's keys are gone while vaults here are still in their groups, as on a device set up
+ * from another one's backup: each device's keys stay on it. Those vaults must leave their groups
+ * here before this device can sync again. */
+export class SyncKeysLostError extends Error {
+	readonly vaultIds: string[];
+	constructor(message: string, vaultIds: string[]) {
+		super(message);
+		this.name = "SyncKeysLostError";
+		this.vaultIds = vaultIds;
+	}
+}
+
 /** Namespaced so the credential store can hold unrelated secrets without collision. */
 export const DEVICE_KEYPAIR_KEY = "sync.deviceKeypair";
 export const SIGNING_KEY_KEY = "sync.signingKey";
@@ -83,15 +95,20 @@ export function createDeviceKeys(deps: {
 	const { store, storage, syncCrypto } = deps;
 
 	/** The groups this device is in, across every vault: both keypairs are shared by all of them. */
-	const enrolledGroups = () => vaultSyncGroups((k) => storage.getMeta(k));
+	const enrolled = () => vaultsInGroups((k) => storage.getMeta(k));
 
 	/** This device's Noise static keypair. Only the public half goes in the roster. */
 	async function deviceKeypair(): Promise<DeviceKeypair> {
 		const stored = await store.get<DeviceKeypair>(DEVICE_KEYPAIR_KEY);
 		if (stored?.privateKey && stored?.publicKey) return stored;
 		// Absent while enrolled: the store lost it, or it didn't come across with the vault.
-		if ((await enrolledGroups()).length > 0)
-			throw new Error("this device's sync key can't be read");
+		const vaults = await enrolled();
+		if (vaults.length > 0) {
+			throw new SyncKeysLostError(
+				"this device's sync key can't be read",
+				vaults.map((v) => v.vaultId),
+			);
+		}
 		const generated = await (await syncCrypto()).handshake_generate_keypair();
 		await store.set(DEVICE_KEYPAIR_KEY, generated);
 		return generated;
@@ -103,16 +120,20 @@ export function createDeviceKeys(deps: {
 		if (stored?.secretKey && stored?.publicKey) return stored;
 		// A signed entry of ours means a key existed. Unsigned ones predate signing, and minting here
 		// is how ensureOwnEntrySigned backfills them.
-		const groups = await enrolledGroups();
-		if (groups.length > 0) {
+		const vaults = await enrolled();
+		if (vaults.length > 0) {
 			const { publicKey } = await deviceKeypair();
 			if (
 				hasSignedEntry(
-					groups.map((g) => g.roster),
+					vaults.map((v) => v.group.roster),
 					publicKey,
 				)
-			)
-				throw new Error("this device's signing key can't be read");
+			) {
+				throw new SyncKeysLostError(
+					"this device's signing key can't be read",
+					vaults.map((v) => v.vaultId),
+				);
+			}
 		}
 		const generated = await (await syncCrypto()).roster_sig_generate_key();
 		await store.set(SIGNING_KEY_KEY, generated);

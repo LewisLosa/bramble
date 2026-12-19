@@ -23,12 +23,14 @@ import {
 	waitingName,
 	waitingReason,
 } from "../../../../sync/admission-store";
+import { SyncKeysLostError } from "../../../../sync/host/device-keys";
 import { OldPasswordError } from "../../../../sync/sync-enrollment";
 import { leaveGroup, readSyncStopped, type SyncStopped } from "../../../../sync/sync-keys";
 import { deriveIceUrl, iceUrlForRelay } from "../../../../sync/transport/ice";
 import { DEFAULT_RELAY, relayOrDefault } from "../../../../sync/transport/relay-url";
 import { formatAgo, formatDate } from "../../../../util/format-date";
 import { SasDisplay } from "../../../components/SasDisplay";
+import { SyncKeysLost } from "../../../components/SyncKeysLost";
 import { AdvancedDisclosure } from "../../../components/ui/advanced-disclosure";
 import { Button } from "../../../components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "../../../components/ui/dropdown-menu";
@@ -185,6 +187,8 @@ export function SyncConnectSection() {
 	const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
 	// The device's sync key failed to load, as opposed to not having loaded yet.
 	const [keyUnreadable, setKeyUnreadable] = useState(false);
+	// The keys are gone, not just unreadable: the vaults still in a group under them.
+	const [keysLost, setKeysLost] = useState<string[] | null>(null);
 	// Epoch ms of the last successful reconcile with a peer (null = never / not loaded).
 	const [lastSynced, setLastSynced] = useState<number | null>(null);
 	// Why sync didn't start on this device, as the host last recorded; null while it runs.
@@ -192,9 +196,13 @@ export function SyncConnectSection() {
 
 	const refreshGroup = useCallback(async () => {
 		const store = admissionStore(storage, syncKey);
+		let lost: string[] | null = null;
 		const [g, pub, held, list] = await Promise.all([
 			storage.getMeta<SyncGroup>(syncKey("sync.group")),
-			shell.syncDevicePublicKey().catch(() => undefined),
+			shell.syncDevicePublicKey().catch((e: unknown) => {
+				lost = e instanceof SyncKeysLostError ? e.vaultIds : null;
+				return undefined;
+			}),
 			store.state(),
 			store.waiting(),
 		]);
@@ -205,6 +213,7 @@ export function SyncConnectSection() {
 		setGroup(g ?? null);
 		setMyPub(pub ?? null);
 		setKeyUnreadable(pub === undefined);
+		setKeysLost((prev) => (same(prev, lost) ? prev : lost));
 	}, [storage, syncKey, shell]);
 
 	/** The group couldn't be read at all, so the page can't say whether this vault syncs. */
@@ -341,6 +350,11 @@ export function SyncConnectSection() {
 		try {
 			await fn();
 		} catch (e) {
+			if (e instanceof SyncKeysLostError) {
+				note(`error: ${e.message}`);
+				setKeysLost(e.vaultIds);
+				return;
+			}
 			const message =
 				e instanceof OldPasswordError
 					? t`This device still uses your old master password. Change it here first.`
@@ -723,7 +737,9 @@ export function SyncConnectSection() {
 					<div className="flex items-center gap-2 text-sm">
 						{dot(paired && !notSyncing && !didntStart)}
 						<span className="min-w-0 flex-1">
-							{keyUnreadable ? (
+							{keysLost ? (
+								<Trans>Not syncing: this device's sync keys are gone.</Trans>
+							) : keyUnreadable ? (
 								<Trans>
 									Not syncing: this device can't read its sync key right now. Lock and unlock to try
 									again. If it keeps happening, disconnect and join again with a code from another
@@ -748,6 +764,7 @@ export function SyncConnectSection() {
 						</span>
 						{syncNowLink}
 					</div>
+					{keysLost && <SyncKeysLost vaultIds={keysLost} onDone={() => void refreshGroup()} />}
 					{!paired && !notSyncing && !didntStart && (
 						<p className="-mt-2 text-xs text-muted-foreground">
 							<Trans>Open Bramble on your other device and scan the code, or enter it there.</Trans>
@@ -877,12 +894,21 @@ export function SyncConnectSection() {
 					{addButtons}
 				</>
 			) : (
-				// Not in a group yet: invite a device to this vault, or join another's.
+				// Not in a group yet: invite a device to this vault, or join another's. Neither can work
+				// while another vault here holds the keys that are gone.
 				<>
 					<p className="text-sm">
-						<Trans>Sync this vault with your phone, computer or another browser.</Trans>
+						{keysLost ? (
+							<Trans>Not syncing: this device's sync keys are gone.</Trans>
+						) : (
+							<Trans>Sync this vault with your phone, computer or another browser.</Trans>
+						)}
 					</p>
-					{addButtons}
+					{keysLost ? (
+						<SyncKeysLost vaultIds={keysLost} onDone={() => void refreshGroup()} />
+					) : (
+						addButtons
+					)}
 				</>
 			)}
 

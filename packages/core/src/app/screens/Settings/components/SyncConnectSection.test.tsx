@@ -11,6 +11,7 @@ import {
 } from "../../../../hooks/synced-settings";
 import type { SyncedSettings } from "../../../../sync";
 import { encodePairingCode } from "../../../../sync/enrollment";
+import { SyncKeysLostError } from "../../../../sync/host/device-keys";
 import { deviceNameKey } from "../../../hooks/useDeviceNames";
 import { SyncConnectSection } from "./SyncConnectSection";
 
@@ -26,6 +27,8 @@ const h = vi.hoisted(() => ({
 	),
 	removeWaitingDevice: vi.fn(async (_seen: unknown) => true),
 	letInWaitingDevice: vi.fn(async (_seen: unknown) => true),
+	vaults: [] as { id: string; label: string; createdAt: number }[],
+	stopSyncSpike: vi.fn(async () => {}),
 }));
 vi.mock("../../../../hooks/useVault", () => ({
 	useVault: () => ({ hasPasswordSlot: h.hasPasswordSlot }),
@@ -46,7 +49,7 @@ vi.mock("./MailboxSection", () => ({
 	useMailboxCheckIns: () => null,
 }));
 vi.mock("../../../../hooks/useVaultRegistry", () => ({
-	useVaultRegistry: () => ({ syncKey: (k: string) => k }),
+	useVaultRegistry: () => ({ syncKey: (k: string) => k, vaults: h.vaults }),
 }));
 
 afterEach(() => {
@@ -59,6 +62,8 @@ afterEach(() => {
 	h.letInWaitingDevice.mockClear();
 	h.removeWaitingDevice.mockClear();
 	h.confirmSyncPassword.mockClear();
+	h.stopSyncSpike.mockClear();
+	h.vaults = [];
 });
 
 beforeAll(() => {
@@ -103,7 +108,7 @@ function mount(
 			approveEnrollment,
 			stopEnrollInvite: async () => {},
 			syncDevicePublicKey: opts.syncDevicePublicKey ?? (async () => "me"),
-			stopSyncSpike: async () => {},
+			stopSyncSpike: h.stopSyncSpike,
 			keepUnlockedWhileAway: opts.keepUnlockedWhileAway,
 			shareText: opts.shareText,
 		},
@@ -249,6 +254,61 @@ describe("the sync status", () => {
 		});
 		expect(await screen.findByText(/can't read its sync key right now/)).toBeTruthy();
 		expect(screen.queryByText(/^Synced/)).toBeNull();
+	});
+
+	it("offers to set sync up again when this device's keys are gone, naming every vault it stops", async () => {
+		h.vaults = [
+			{ id: "a", label: "Personal", createdAt: 1 },
+			{ id: "b", label: "", createdAt: 2 },
+		];
+		mount({
+			group: groupOf("me", "peer"),
+			syncDevicePublicKey: async () => {
+				throw new SyncKeysLostError("this device's sync key can't be read", ["a", "b"]);
+			},
+		});
+		expect(await screen.findByText(/sync keys are gone/)).toBeTruthy();
+		expect(screen.queryByText(/Lock and unlock/)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Set up sync again" }));
+		expect(screen.getByText("Personal")).toBeTruthy();
+		expect(screen.getByText("Vault 2")).toBeTruthy();
+		expect(h.removeMeta).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Stop syncing them" }));
+		await waitFor(() => expect(h.removeMeta).toHaveBeenCalledWith("sync.group:a"));
+		expect(h.removeMeta).toHaveBeenCalledWith("sync.group:b");
+		expect(h.stopSyncSpike).toHaveBeenCalled();
+	});
+
+	it("offers the same way out in a vault not in a group, where adding a device would fail", async () => {
+		h.vaults = [
+			{ id: "here", label: "Work", createdAt: 1 },
+			{ id: "other", label: "Family", createdAt: 2 },
+		];
+		mount({
+			syncDevicePublicKey: async () => {
+				throw new SyncKeysLostError("this device's sync key can't be read", ["other"]);
+			},
+		});
+		expect(await screen.findByText(/sync keys are gone/)).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Set up sync again" }));
+		expect(screen.getByText("Family")).toBeTruthy();
+		expect(screen.queryByText("Work")).toBeNull();
+	});
+
+	it("goes back without stopping anything", async () => {
+		h.vaults = [{ id: "a", label: "Personal", createdAt: 1 }];
+		mount({
+			group: groupOf("me", "peer"),
+			syncDevicePublicKey: async () => {
+				throw new SyncKeysLostError("this device's sync key can't be read", ["a"]);
+			},
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "Set up sync again" }));
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.getByRole("button", { name: "Set up sync again" })).toBeTruthy();
+		expect(h.removeMeta).not.toHaveBeenCalled();
+		expect(h.stopSyncSpike).not.toHaveBeenCalled();
 	});
 
 	// The app records why under sync.stopped. Starting again is what applies a fixed address, so
