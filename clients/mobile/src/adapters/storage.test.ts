@@ -591,6 +591,29 @@ describe("the vault's file, read once", () => {
 		expect(readsOf(nf("a"))).toBe(reads + 1);
 	});
 
+	it("keeps nothing from a write that ends while an earlier one still runs", async () => {
+		const { storage, readsOf } = await stored();
+		await storage.readVaultBlob("a");
+		const third = new Uint8Array([3, 3, 3]);
+		const { nativeFileCrypto } = await import("../native-crypto");
+		const realReplace = nativeFileCrypto.replaceFile;
+		let release = () => {};
+		const firstMayGo = new Promise<void>((r) => {
+			release = r;
+		});
+		vi.spyOn(nativeFileCrypto, "replaceFile").mockImplementationOnce(async (o) => {
+			await firstMayGo;
+			await realReplace(o);
+		});
+		const first = storage.writeVaultBlob(after, "a");
+		await storage.writeVaultBlob(third, "a");
+		const reads = readsOf(nf("a"));
+		expect(bytesToBase64(await storage.readVaultBlob("a"))).toBe(files.get(nf("a")));
+		expect(readsOf(nf("a"))).toBe(reads + 1);
+		release();
+		await first.catch(() => {});
+	});
+
 	it("shows the new bytes to a read made once they are on disk, before the write returns", async () => {
 		const { storage } = await stored();
 		await storage.readVaultBlob("a");

@@ -84,9 +84,11 @@ async function replaceVaultFile(id: string, data: string): Promise<void> {
 // the bridge, seconds on Android with every other native call queued behind it, and one open vault
 // has many readers. Only this module writes these files (the autofill services only read them). A
 // write moves the generation on as it starts and as it ends, so a read that overlapped it keeps
-// nothing, and nor do overlapping writes.
+// nothing, and nor do overlapping writes: they share the temp file, so either one's swap can carry
+// the other's bytes.
 const vaultFiles = new Map<string, Promise<string>>();
 const generations = new Map<string, number>();
+const writing = new Map<string, number>();
 function nextGeneration(id: string): number {
 	const generation = (generations.get(id) ?? 0) + 1;
 	generations.set(id, generation);
@@ -113,12 +115,19 @@ function readVaultFile(id: string): Promise<string> {
 /** Replace a vault's file, keeping `data` as its copy only when no other write overlapped. */
 async function writeVaultFile(id: string, data: string, write: () => Promise<void>): Promise<void> {
 	const generation = nextGeneration(id);
+	writing.set(id, (writing.get(id) ?? 0) + 1);
 	let written = false;
 	try {
 		await write();
 		written = true;
 	} finally {
-		if (nextGeneration(id) === generation + 1 && written) vaultFiles.set(id, Promise.resolve(data));
+		// Still running: writes that started before this one, which the generation can't show.
+		const others = (writing.get(id) ?? 1) - 1;
+		if (others === 0) writing.delete(id);
+		else writing.set(id, others);
+		if (nextGeneration(id) === generation + 1 && written && others === 0) {
+			vaultFiles.set(id, Promise.resolve(data));
+		}
 	}
 }
 
