@@ -41,6 +41,8 @@ export function BrowserPairingSection() {
 	const [browsers, setBrowsers] = useState<PairedBrowser[]>([]);
 	/** Those that also sync this vault, listed under Devices as well. */
 	const [syncing, setSyncing] = useState<ReadonlySet<string>>(new Set());
+	/** The browser whose Disconnect is asking. */
+	const [disconnecting, setDisconnecting] = useState<string | null>(null);
 	/** The Connect dialog is open: a browser pressing Link now reaches this vault. */
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -285,6 +287,8 @@ export function BrowserPairingSection() {
 			await refresh();
 		} catch (e) {
 			setError(String(e));
+		} finally {
+			setDisconnecting(null);
 		}
 	};
 
@@ -304,7 +308,7 @@ export function BrowserPairingSection() {
 					{browsers.length > 0 && (
 						<ul className="divide-y divide-border border-y border-border">
 							{browsers.map((browser) => (
-								<li key={browser.publicKey} className="flex items-center gap-3 py-2.5">
+								<li key={browser.publicKey} className="flex flex-wrap items-center gap-3 py-2.5">
 									<div className="min-w-0 flex-1">
 										{/* Self-declared at pairing time, so it is shown as information and
 										    never used to decide anything. */}
@@ -325,11 +329,8 @@ export function BrowserPairingSection() {
 									</div>
 									<InlineConfirm
 										variant="destructiveOutline"
-										prompt={
-											syncing.has(browser.publicKey) ? (
-												<Trans>It stays under Devices until it's removed there.</Trans>
-											) : undefined
-										}
+										armed={disconnecting === browser.publicKey}
+										onArmedChange={(armed) => setDisconnecting(armed ? browser.publicKey : null)}
 										confirmLabel={<Trans>Disconnect</Trans>}
 										onConfirm={() => forget(browser.publicKey)}
 										trigger={(arm) => (
@@ -343,6 +344,12 @@ export function BrowserPairingSection() {
 											</Button>
 										)}
 									/>
+									{/* Under the row, so the question never squeezes the browser's name. */}
+									{disconnecting === browser.publicKey && syncing.has(browser.publicKey) && (
+										<p className="basis-full text-xs text-muted-foreground">
+											<Trans>It stays under Devices until it's removed there.</Trans>
+										</p>
+									)}
 								</li>
 							))}
 						</ul>

@@ -165,6 +165,15 @@ describe("the list of linked browsers", () => {
 		expect(screen.getByText("It stays under Devices until it's removed there.")).toBeTruthy();
 	});
 
+	it("drops that line on Cancel", async () => {
+		h.listed = [{ publicKey: "pk", label: "Chrome on Mac", pairedAt: 1 }];
+		h.syncing = ["pk"];
+		mount();
+		fireEvent.click(await screen.findByRole("button", { name: /disconnect this browser/i }));
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.queryByText(/It stays under Devices/)).toBeNull();
+	});
+
 	it("shows each browser's ID, so two of the same name tell apart (#227)", async () => {
 		h.listed = [
 			{ publicKey: "AAAAAAAAkeyA", label: "Chrome on Mac", pairedAt: 1 },

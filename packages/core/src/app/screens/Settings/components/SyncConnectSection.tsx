@@ -813,7 +813,7 @@ export function SyncConnectSection() {
 								</DropdownMenu>
 							);
 							return (
-								<li key={d.id} className="flex items-center gap-2 py-2.5">
+								<li key={d.id} className="flex flex-wrap items-center gap-2 py-2.5">
 									<div className="min-w-0 flex-1">
 										{renamingId === d.id ? (
 											<DeviceNameField
@@ -858,16 +858,17 @@ export function SyncConnectSection() {
 												onArmedChange={(armed) => setRemovingId(armed ? d.id : null)}
 												confirmLabel={<Trans>Remove</Trans>}
 												onConfirm={() => remove(d)}
-												prompt={
-													goesWith.get(d.id) ? (
-														<Trans>
-															This also removes {goesWith.get(d.id)}, which uses the same keys.
-														</Trans>
-													) : undefined
-												}
 												trigger={() => menu}
 											/>
 										))}
+									{/* Under the row, so the question never squeezes the device's name. */}
+									{removingId === d.id && goesWith.get(d.id) && (
+										<p className="basis-full text-xs text-muted-foreground">
+											<Trans>
+												This also removes {goesWith.get(d.id)}, which uses the same keys.
+											</Trans>
+										</p>
+									)}
 								</li>
 							);
 						})}

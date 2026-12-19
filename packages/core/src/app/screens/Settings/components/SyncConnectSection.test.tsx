@@ -755,6 +755,14 @@ describe("removing a device", () => {
 		).toBeTruthy();
 	});
 
+	it("drops that line on Cancel", async () => {
+		mount({ group });
+		await removeFromList("phone");
+		await screen.findByText(/This also removes phone2/);
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.queryByText(/This also removes/)).toBeNull();
+	});
+
 	it("says nothing extra for a device alone on its keys", async () => {
 		mount({ group });
 		await removeFromList("tablet");
