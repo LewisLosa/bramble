@@ -13,6 +13,7 @@ does not show, and a build that does not match is evidence that something was ad
 | Desktop, macOS | The app, proxy and AutoFill extension binaries, signatures aside, from the release after 0.19.0 | By hand on a Mac (`--macos`); updates are transparency-logged |
 | Desktop, Windows | The installer, signature aside, from its first release | By hand (`--windows`); updates are transparency-logged |
 | iOS app | Cannot be checked: the App Store re-encrypts every binary | No |
+| Command-line app | Required; not released yet. The binary matches at a fixed build path (see below) | From its first release |
 
 ## Checking a release yourself
 
@@ -206,3 +207,12 @@ sign command, swaps in the signed copy of each file whose rebuilt bytes match it
 off (`--sign-from <dir> --sign-lenient`). A file nothing matches stays unsigned, so the installers
 then differ: every file inside is checked as part of the installer's bytes. Windows has not shipped
 yet, so its first release is the first one to check.
+
+## Command-line app
+
+Not released yet; reproducible from its first release (docs/cli.md, "Release and signing"). Its
+bundle comes out the same from any checkout. Its binary, like the desktop's on macOS, depends on the
+checkout's path even with every path remapped, because it reaches `packages/core-rust` and
+`packages/vault-store` outside its own workspace: on arm64 Linux (2026-12-18), clean builds at one
+path matched to the byte, a second checkout moved to that path matched too, and the same checkout
+built elsewhere did not. So its release builds at fixed paths, as the desktop's do.

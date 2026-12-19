@@ -20,6 +20,8 @@ device of its own, so it works where the desktop app isn't installed.
 - Read and write the vault from the terminal and from scripts: list, search, get a field, a 2FA
   code, add, edit, delete, generate, import, export. Output for people and `--json` for scripts.
 - Signed on every platform, released on its own schedule, later in Homebrew, apt, dnf and Nix.
+- Reproducible: anyone can rebuild a release from its tag and get the bytes we published, signatures
+  aside, as for the other apps (docs/reproducible-builds.md).
 - The same vault format, merge rules and crypto as every other app, from the same code.
 
 ## Non-goals (v1)
@@ -665,6 +667,21 @@ Tip: run this directly with `bramble get GitHub`
   signed with the same key (detached `.asc`). The `publish-apt`/`publish-dnf` scripts learn the
   `-cli` tag. The CLI package must not ship the desktop's keyring path.
 - Every artifact gets a GitHub build-provenance attestation.
+- **Reproducible**, as the desktop's builds are (docs/reproducible-builds.md, "Desktop"), and checked
+  by `verify-release.ts <version>-cli`:
+  - The bundle (`dist/bramble-cli.js`) comes out the same from any checkout path.
+  - The binary needs a fixed build path. Rust paths are remapped with
+    `scripts/rustflags-reproducible.sh` and C paths with `-ffile-prefix-map` (QuickJS, aws-lc and the
+    built-in libdbus compile C; rquickjs copies QuickJS's sources into the target folder, so the
+    target folder stays inside the checkout, where that mapping covers it).
+  - Even so, Cargo hashes `packages/core-rust` and `packages/vault-store`, which sit outside the CLI's
+    own workspace, by their absolute paths, and the binary changes with them. Measured on arm64
+    Linux (2026-12-18): two clean builds at one path gave the same binary to the byte, and so did a
+    second checkout moved to that path; built where it was, it differed, with no path left in it.
+  - So Linux and Windows build in a pinned container at a fixed path, as the desktop's do, and macOS
+    at the canonical path (`scripts/canonical-path.ts`); the signatures are set aside when comparing
+    (`macho-normalize.ts`, `pe-normalize.ts`). The `.deb`, `.rpm` and tarballs take their times from
+    `SOURCE_DATE_EPOCH`, the commit's time (`deb-reproducible.ts`).
 
 ## Distribution (last)
 
@@ -715,8 +732,8 @@ through vitest.
    (`tests/mailbox.rs`); syncing in the desktop's folder as its device, one app at a time (Sharing).
    Left: pairing against the browser extension.
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
-   Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
-   build without `Eval`.
+   Windows signing, Linux packages and signatures, attestations; reproducible builds and their
+   check; fuzzing in CI; the bytecode build without `Eval`.
 5. **Distribution.** Homebrew, apt, dnf, Nix, winget, AUR; help articles.
 
 ## Left to the builder
