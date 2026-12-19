@@ -212,4 +212,6 @@ fn a_translated_command_line_reads_its_arguments_in_the_same_order() {
         &["get", "GitHub", "--username", "--master-password", PW],
     );
     assert_eq!(said(&got), "ada", "{}", complained(&got));
+    // Locked, the agent exits rather than outlive this test's folder.
+    let _ = bramble(home.path(), ENGLISH, &["lock"]);
 }
