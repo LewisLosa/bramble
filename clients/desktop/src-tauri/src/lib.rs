@@ -413,6 +413,8 @@ pub fn run() {
             storage::storage_remove_meta,
             storage::storage_hold_writes,
             storage::storage_release_writes,
+            storage::storage_hold_sync,
+            storage::storage_release_sync,
             storage::storage_changed_elsewhere,
             storage::shell_choose_save,
             storage::shell_export_bytes,

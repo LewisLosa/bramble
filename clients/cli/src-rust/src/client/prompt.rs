@@ -98,8 +98,8 @@ fn secret(prompt: &str) -> io::Result<String> {
     Ok(answer)
 }
 
-/// `--master-password-stdin`: the first line of standard input.
-pub fn password_from_stdin() -> Result<String, String> {
+/// The first line of standard input: `--master-password-stdin`'s, or a mailbox account number.
+pub fn line_from_stdin() -> Result<String, String> {
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line).map_err(|e| {
         tr_with(

@@ -7490,6 +7490,8 @@ dependencies = [
 name = "vault-store"
 version = "0.0.0"
 dependencies = [
+ "keyring",
+ "serde",
  "serde_json",
 ]
 

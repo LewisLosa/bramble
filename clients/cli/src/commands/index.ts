@@ -11,6 +11,7 @@ import * as entries from "./entries";
 import { exportArgs, exportVault } from "./export";
 import { generate, generateArgs } from "./generate";
 import { importArgs, importFile } from "./import";
+import * as mailbox from "./mailbox";
 import * as sync from "./sync";
 import * as vaults from "./vaults";
 
@@ -43,6 +44,12 @@ export const COMMANDS: Record<string, Command> = {
 	pair: { args: sync.pairArgs, run: sync.pair },
 	sync: { args: sync.syncArgs, run: sync.syncNow },
 	devices: { args: none, run: sync.devices },
+	mailbox: { args: none, run: mailbox.show },
+	"mailbox.account": { args: mailbox.accountArgs, run: mailbox.setAccount },
+	"mailbox.server": { args: mailbox.serverArgs, run: mailbox.setServer },
+	"mailbox.on": { args: none, run: mailbox.on },
+	"mailbox.off": { args: none, run: mailbox.off },
+	"mailbox.stop": { args: mailbox.stopArgs, run: mailbox.stop },
 };
 
 export async function runCommand(name: string, raw: unknown, ctx: Context): Promise<Result> {

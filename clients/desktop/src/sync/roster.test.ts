@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
 	blobStops: 0,
 	blobPokes: 0,
 	stateListener: null as ((locked: boolean) => void) | null,
+	/** The lock state last reported through the gate, if any. */
+	gateLocked: null as boolean | null,
 	rosterVerify: async (_key: string, _message: string, _sig: string): Promise<boolean> => true,
 	// Swapped per test to drive what a "merge" does.
 	applyRemote: async (_port: unknown, _payload: unknown, _opts?: unknown): Promise<void> => {},
@@ -174,9 +176,21 @@ vi.mock("../adapters/crypto", () => ({
 
 vi.mock("../adapters/vault-session", () => ({
 	notifyExternalChange: () => {},
-	onVaultStateChange: (cb: (locked: boolean) => void) => {
-		h.stateListener = cb;
-		return () => {};
+}));
+
+// Sync follows the gate rather than the vault (core's sync-gate.test.ts has the lease): here the
+// lease is always this app's, so the gate passes the vault's lock state straight through.
+vi.mock("./gate", () => ({
+	syncGate: {
+		onVaultStateChange: (cb: (locked: boolean) => void) => {
+			h.stateListener = (locked) => {
+				h.gateLocked = locked;
+				cb(locked);
+			};
+			return () => {};
+		},
+		isLocked: async () => h.gateLocked ?? h.locked,
+		settleWith: () => {},
 	},
 }));
 
@@ -245,6 +259,7 @@ beforeEach(() => {
 	h.blobStops = 0;
 	h.blobPokes = 0;
 	h.stateListener = null;
+	h.gateLocked = null;
 	h.rosterVerify = async () => true;
 	h.applyRemote = async () => {};
 	h.ended.length = 0;

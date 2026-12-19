@@ -49,9 +49,13 @@ export interface InProcessMailboxPlatform {
 	refusedFor(vaultId: string): Set<string>;
 	/** P2P's merge queue: one VEK for the process, so one merge at a time. */
 	queueApply<T>(apply: () => Promise<T>): Promise<T>;
-	blobs(vaultId: string): { store: BlobStore; mover: MailboxBlobMover };
+	/** Each vault's file store; left out by a device that keeps no files (the CLI). */
+	blobs?(vaultId: string): { store: BlobStore; mover: MailboxBlobMover };
 	activeVaultId(): Promise<string | undefined>;
+	/** The lock state the mailbox follows: the vault's own, or a sync gate's (sync-gate.ts). */
 	onVaultStateChange(cb: (locked: boolean) => void): () => void;
+	/** The lock state the mailbox follows now; the vault's own when left out. */
+	isLocked?(): Promise<boolean>;
 	onVaultWritten(cb: (vaultId: string) => void): () => void;
 	/** A periodic cue; it asks for a round only while the mailbox is on. */
 	onTick(cb: () => void): () => void;
@@ -129,7 +133,7 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 				apply: (remote) => platform.queueApply(() => vault.apply(remote)),
 				flush: () => platform.queueApply(() => vault.flush()),
 			},
-			blobs: platform.blobs(vaultId),
+			blobs: platform.blobs?.(vaultId),
 			groupKeyB64: group.groupKey,
 			sigKey,
 			state: metaStateStore(storage, mailboxStateKey(vaultId, mailboxId), random),
@@ -209,7 +213,7 @@ export function createInProcessMailbox(platform: InProcessMailboxPlatform): InPr
 			];
 			// A window that opens onto a vault already unlocked sees no unlock event.
 			const asOf = reports;
-			void platform.crypto.isLocked().then(
+			void (platform.isLocked ? platform.isLocked() : platform.crypto.isLocked()).then(
 				(locked) => {
 					if (!locked) followActive(asOf);
 				},

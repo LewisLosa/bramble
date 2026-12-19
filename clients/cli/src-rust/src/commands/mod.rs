@@ -5,6 +5,8 @@
 
 pub mod crypto;
 pub mod fs;
+pub mod lease;
+pub mod secure;
 pub mod storage;
 pub mod sync_crypto;
 pub mod ui;
@@ -76,6 +78,8 @@ pub struct Host {
     pub data_dir: PathBuf,
     /// Set by the agent for each request, and cleared after it.
     pub scope: RefCell<Option<Scope>>,
+    /// The right to sync this data dir's vaults, while held (`lease`).
+    pub lease: RefCell<Option<vault_store::Held>>,
 }
 
 impl Host {
@@ -83,6 +87,7 @@ impl Host {
         Host {
             data_dir,
             scope: RefCell::new(None),
+            lease: RefCell::new(None),
         }
     }
 
@@ -115,6 +120,12 @@ pub async fn dispatch(host: &Host, request: Request) -> CmdResult {
     }
     if let Some(name) = command.strip_prefix("net_") {
         return crate::net::http::dispatch(name, args, bytes).await;
+    }
+    if let Some(name) = command.strip_prefix("lease_") {
+        return lease::dispatch(host, name);
+    }
+    if let Some(name) = command.strip_prefix("secure_") {
+        return secure::dispatch(name, args).await;
     }
     if let Some(name) = command.strip_prefix("ui_") {
         return ui::dispatch(host, name, args).await;

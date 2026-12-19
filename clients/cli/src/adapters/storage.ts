@@ -11,6 +11,14 @@ function notifyMeta(key: string): void {
 	for (const cb of metaListeners.get(key) ?? []) cb();
 }
 
+/** Told after a vault's file is written, by an edit or a merge alike: the mailbox's cue. */
+const vaultWritten = new Set<(vaultId: string) => void>();
+
+export function onVaultWritten(cb: (vaultId: string) => void): () => void {
+	vaultWritten.add(cb);
+	return () => vaultWritten.delete(cb);
+}
+
 export const cliStorage: StorageAdapter = {
 	hasVaultHandle: (vaultId) => invoke<boolean>("storage_has_vault", { vaultId }),
 
@@ -18,6 +26,7 @@ export const cliStorage: StorageAdapter = {
 
 	writeVaultBlob: async (blob, vaultId) => {
 		await invoke<null>("storage_write_vault", { vaultId }, blob);
+		if (vaultId) for (const cb of vaultWritten) cb(vaultId);
 	},
 
 	restoreVaultFromBackup: (vaultId) => invoke<boolean>("storage_restore_vault_backup", { vaultId }),

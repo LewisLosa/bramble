@@ -2,7 +2,7 @@
 //! app data dir and defer to the shared filesystem layer in packages/vault-store, which holds the
 //! layout, the atomic writes and the `.bak` snapshots.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Mutex};
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -20,10 +20,44 @@ pub(crate) use vault_store as ops;
 /// may use these vaults too. The CLI keeps to its own folder until it sees this.
 pub(crate) const SHARED_WRITES_KEY: &str = "storage.sharedWrites";
 
+/// Written beside it: this app takes the shared sync lock too, so the CLI may sync these vaults
+/// while this app isn't. The CLI leaves sync to an app without it.
+pub(crate) const SHARED_SYNC_KEY: &str = "storage.sharedSync";
+
 pub(crate) fn announce_shared_writes(root: &std::path::Path) {
-    if let Err(e) = ops::set_meta(root, SHARED_WRITES_KEY.into(), Value::from(1)) {
-        log::warn!("couldn't record that the vaults can be shared: {e}");
+    for key in [SHARED_WRITES_KEY, SHARED_SYNC_KEY] {
+        if let Err(e) = ops::set_meta(root, key.into(), Value::from(1)) {
+            log::warn!("couldn't record that the vaults can be shared: {e}");
+        }
     }
+}
+
+/// While a vault is unlocked here: wanting to sync, then the right to, which the CLI gives up
+/// within moments when it sees the want. Both go on lock. See docs/cli.md, "Sharing the desktop
+/// app's vaults".
+static SYNC_HOLD: Mutex<Option<(ops::Held, ops::Held)>> = Mutex::new(None);
+
+/// Waits for the right to sync this folder's vaults. Async, so the wait is off the main thread.
+#[tauri::command(async)]
+pub fn storage_hold_sync(app: AppHandle) -> CmdResult<()> {
+    if SYNC_HOLD
+        .lock()
+        .map_err(|_| "sync hold poisoned")?
+        .is_some()
+    {
+        return Ok(());
+    }
+    let root = data_dir(&app)?;
+    let wants = ops::want_sync(&root)?;
+    let held = ops::hold_sync(&root)?;
+    *SYNC_HOLD.lock().map_err(|_| "sync hold poisoned")? = Some((wants, held));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn storage_release_sync() -> CmdResult<()> {
+    SYNC_HOLD.lock().map_err(|_| "sync hold poisoned")?.take();
+    Ok(())
 }
 
 /// Core's withVaultWriteLock, across processes. Async so the wait for another process's write

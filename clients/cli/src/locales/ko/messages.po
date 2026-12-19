@@ -146,6 +146,10 @@ msgstr "{skipped, plural, one {이 파일에는 항목이 #개 있었지만 지�
 msgid "{unreadable, plural, one {# item in the file couldn't be opened.} other {# items in the file couldn't be opened.}}"
 msgstr "{unreadable, plural, one {파일의 항목 #개를 열 수 없습니다.} other {파일의 항목 #개를 열 수 없습니다.}}"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{used} of {quota} used"
+msgstr "{used} / {quota} 사용됨"
+
 #: clients/cli/src/commands/config.ts
 msgid "{value, plural, one {# minute} other {# minutes}}"
 msgstr "{value, plural, one {#분} other {#분}}"
@@ -153,6 +157,14 @@ msgstr "{value, plural, one {#분} other {#분}}"
 #: clients/cli/src/commands/sync.ts
 msgid "{vaultName} doesn't sync with any device yet. Add one with `bramble pair --invite`."
 msgstr "아직 {vaultName}과(와) 동기화되는 기기가 없습니다. `bramble pair --invite`로 기기를 추가하십시오."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox."
+msgstr "{vaultName}은(는) 메일함을 사용하지 않습니다."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox. Start it with `bramble mailbox account`, or `bramble mailbox server URL` for a server of your own."
+msgstr "{vaultName}은(는) 메일함을 사용하지 않습니다. `bramble mailbox account`로 시작하거나, 직접 사용할 서버의 경우 `bramble mailbox server URL`로 시작하십시오."
 
 #: clients/cli/src/commands/export.ts
 msgid "{vaultName} has attachments ({attachmentCount}), which the command-line app can't read yet, so an export from here would be missing them. Export it from the desktop app."
@@ -178,6 +190,18 @@ msgstr "{vaultName}은(는) 잠금 해제되어 있습니다."
 msgid "{vaultName} is up to date with your devices."
 msgstr "{vaultName}은(는) 기기와 최신 상태입니다."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} stopped using the mailbox on every device."
+msgstr "{vaultName}이(가) 모든 기기에서 메일함 사용을 중단했습니다."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox at {url}."
+msgstr "{url}의 메일함을 통해 {vaultName}이(가) 동기화됩니다."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox hosted by Bramble."
+msgstr "{vaultName}은(는) Bramble이 호스팅하는 메일함을 통해 동기화됩니다."
+
 #: clients/cli/src/commands/entries.ts
 msgid "{vaultName}: {count, plural, one {# entry} other {# entries}}"
 msgstr "{vaultName}: {count, plural, one {#개 항목} other {#개 항목}}"
@@ -198,6 +222,10 @@ msgstr "기기"
 msgid "A passkey on \"{entryName}\" is damaged and can't be written to a KeePass file. Nothing was exported."
 msgstr "\"{entryName}\"의 패스키가 손상되어 KeePass 파일에 쓸 수 없습니다. 내보낸 항목이 없습니다."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "A token is at least 16 letters, digits, dashes or underscores"
+msgstr "토큰은 최소 16자의 문자, 숫자, 대시 또는 밑줄로 구성됩니다"
+
 #: clients/cli/src/commands/entries.ts
 msgid "a username and password"
 msgstr "사용자 이름과 비밀번호"
@@ -205,6 +233,26 @@ msgstr "사용자 이름과 비밀번호"
 #: clients/cli/src/commands/pick.ts
 msgid "a vault's name"
 msgstr "보관함 이름"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Access token, if your server uses one (Enter for none):"
+msgstr "액세스 토큰(서버에서 사용하는 경우, 사용하지 않으려면 Enter):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account"
+msgstr "계정"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account number:"
+msgstr "계정 번호:"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Active until {date}"
+msgstr "{date}까지 활성"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Add an account number to start the mailbox"
+msgstr "메일함을 시작하려면 계정 번호를 추가하십시오"
 
 #: clients/cli/src/commands/sync.ts
 msgid "added {date}"
@@ -233,6 +281,10 @@ msgstr "기기를 추가하지 못했습니다."
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "비행기"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "An account number is 25 digits"
+msgstr "계정 번호는 25자리 숫자입니다"
 
 #: clients/cli/src/commands/pick.ts
 msgid "an entry's name"
@@ -290,6 +342,10 @@ msgstr "선인장"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "케이크"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Can't reach the mailbox; trying again soon"
+msgstr "메일함에 연결할 수 없습니다. 곧 다시 시도합니다"
 
 #: clients/cli/src/entries.ts
 msgid "Cardholder"
@@ -369,6 +425,14 @@ msgstr "코끼리"
 msgid "Email"
 msgstr "이메일"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Ended {date}"
+msgstr "{date}에 종료됨"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Enter just the server's address, like https://mailbox.example.com"
+msgstr "서버 주소만 입력하십시오(예: https://mailbox.example.com)"
+
 #: clients/cli/src/entries.ts
 msgid "Expiry"
 msgstr "만료"
@@ -438,6 +502,10 @@ msgstr "숨김"
 msgid "Horse"
 msgstr "말"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Hosted by Bramble"
+msgstr "Bramble 호스팅"
+
 #. The servers an SSH key is for
 #: clients/cli/src/entries.ts
 msgid "Hosts"
@@ -503,6 +571,16 @@ msgstr "로그인 또는 메모"
 msgid "Looking for your devices; {vaultName} keeps syncing while it's unlocked."
 msgstr "기기를 찾는 중입니다. {vaultName}는 잠금이 해제된 동안 계속 동기화됩니다."
 
+#. A label: which mailbox the vault syncs through
+#: clients/cli/src/commands/mailbox.ts
+msgid "Mailbox"
+msgstr "메일함"
+
+#. A line of `sync`'s output; {mailbox} is how the mailbox's last round went
+#: clients/cli/src/commands/sync.ts
+msgid "Mailbox: {mailbox}"
+msgstr "메일함: {mailbox}"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Master password for {vaultName}, to add a device:"
 msgstr "기기를 추가하려면 {vaultName}의 마스터 비밀번호:"
@@ -564,6 +642,10 @@ msgstr "코드를 입력하세요: `bramble pair <code>`."
 msgid "Name the entry: `bramble add <login|note> <name>`."
 msgstr "항목 이름을 입력하세요: `bramble add <login|note> <name>`."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Name the server: `bramble mailbox server URL`."
+msgstr "서버 이름을 지정하세요: `bramble mailbox server URL`."
+
 #: clients/cli/src/commands/entries.ts
 msgid "Name what to search for: `bramble search <text>`."
 msgstr "검색할 내용을 입력하세요: `bramble search <text>`."
@@ -621,6 +703,10 @@ msgstr "페어링할 보관함이 없습니다."
 msgid "No vaults on this device. Create one with `bramble vault create`."
 msgstr "이 기기에 보관함이 없습니다. `bramble vault create`로 새로 만드십시오."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Not active yet"
+msgstr "아직 활성화되지 않음"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Not added: {deviceName} showed different symbols."
 msgstr "추가하지 않았습니다: {deviceName}에서 다른 기호가 표시되었습니다."
@@ -637,6 +723,10 @@ msgstr "메모"
 #: clients/cli/src/commands/import.ts
 msgid "Nothing new: everything in this file is already in {vaultName}."
 msgstr "새로운 항목이 없습니다: 이 파일의 모든 항목이 이미 {vaultName}에 있습니다."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Nothing was changed."
+msgstr "변경된 내용이 없습니다."
 
 #: clients/cli/src/commands/entries.ts
 msgid "Nothing was deleted."
@@ -658,6 +748,20 @@ msgstr "번호"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "Octopus"
+
+#. This device doesn't use the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off"
+msgstr "끔"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off on this device"
+msgstr "이 기기에서 꺼짐"
+
+#. This device uses the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "On"
+msgstr "켬"
 
 #: clients/cli/src/commands/sync.ts
 msgid "On your other device, choose to join a vault you have, and enter:"
@@ -732,9 +836,17 @@ msgstr "돼지"
 msgid "Pin"
 msgstr "핀"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Pipe the account number in, as in `bramble mailbox account < number.txt`."
+msgstr "`bramble mailbox account < number.txt`와 같이 계정 번호를 파이프 입력으로 전달하십시오."
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "피자"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Posting is paused for this account"
+msgstr "이 계정의 게시가 일시 중지되었습니다"
 
 #: clients/cli/src/entries.ts
 msgid "Private key"
@@ -812,6 +924,10 @@ msgstr "항목 선택"
 msgid "Sending {vaultName}..."
 msgstr "{vaultName} 보내는 중..."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Server address:"
+msgstr "서버 주소:"
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "스마일리"
@@ -819,6 +935,15 @@ msgstr "스마일리"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "스패너"
+
+#. A label: how the mailbox's last round went
+#: clients/cli/src/commands/mailbox.ts
+msgid "Status"
+msgstr "상태"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Stop using the mailbox for {vaultName}? Every device stops syncing through it."
+msgstr "{vaultName}의 메일함 사용을 중단할까요? 모든 기기가 메일함을 통한 동기화를 중단합니다."
 
 #: clients/cli/src/commands/sync.ts
 msgid "Stopped: the terminal closed."
@@ -831,6 +956,11 @@ msgstr "딸기"
 #: clients/cli/src/commands/sync.ts
 msgid "Sync isn't available here."
 msgstr "여기서는 동기화를 사용할 수 없습니다."
+
+#. The mailbox's last round on this device went through; {at} is a date and time
+#: clients/cli/src/commands/mailbox.ts
+msgid "Synced {at}"
+msgstr "{at}에 동기화됨"
 
 #: clients/cli/src/entries.ts
 msgid "Tags"
@@ -873,6 +1003,10 @@ msgstr "해당 보관함은 이 기기에 더 이상 없습니다."
 msgid "The code expired before a device used it."
 msgstr "기기가 코드를 사용하기 전에 코드가 만료되었습니다."
 
+#: clients/cli/src/commands/sync.ts
+msgid "The desktop app has these vaults unlocked, so it does the syncing. Lock it there to sync from here."
+msgstr "데스크톱 앱에서 이 보관함들이 잠금 해제되어 있어 동기화를 해당 앱이 수행합니다. 여기서 동기화하려면 데스크톱 앱에서 잠그십시오."
+
 #. A device asking to join, which gave no name
 #: clients/cli/src/commands/sync.ts
 msgid "the device"
@@ -893,6 +1027,18 @@ msgstr "KeePass 파일에 비밀번호가 필요합니다. 내보낸 항목이 �
 #: clients/cli/src/commands/config.ts
 msgid "The language bramble speaks; auto follows the terminal's"
 msgstr "bramble이 사용할 언어; auto는 터미널 설정을 따릅니다"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox doesn't recognize this account number"
+msgstr "메일함이 이 계정 번호를 인식하지 못합니다"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox is full"
+msgstr "메일함이 가득 찼습니다"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox only delivers right now"
+msgstr "메일함은 지금 전달만 합니다"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "The master password can't be empty."
@@ -918,11 +1064,16 @@ msgstr "비밀번호가 일치하지 않습니다. 내보낸 항목이 없습니
 msgid "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
 msgstr "릴레이에서 짧은 코드를接受할 수 없습니다. 다른 기기에서 이미 보유한 보관함에 참여할 것을 선택하고 다음을 입력하세요:"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "The server didn't accept the access token"
+msgstr "서버가 액세스 토큰을 거부했습니다"
+
 #: clients/cli/src/session/session.ts
 msgid "The vault didn't open."
 msgstr "보관함을 열 수 없습니다."
 
 #: clients/cli/src/session/session.ts
+#: clients/cli/src/sync/host.ts
 #: clients/cli/src/sync/keys.ts
 msgid "The vault is locked."
 msgstr "보관함이 잠겨 있습니다."
@@ -941,8 +1092,12 @@ msgid "There's no vault on this device yet. Create one with `bramble init`."
 msgstr "이 기기에는 아직 보관함이 없습니다. `bramble init`으로 만드십시오."
 
 #: clients/cli/src/commands/sync.ts
-msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
-msgstr "이 보관함들은 데스크톱 앱의 것이며 앱이 동기화를 담당합니다. 해당 앱에서 이 기기를 페어링하고 동기화하십시오."
+#~ msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
+#~ msgstr "이 보관함들은 데스크톱 앱의 것이며 앱이 동기화를 담당합니다. 해당 앱에서 이 기기를 페어링하고 동기화하십시오."
+
+#: clients/cli/src/commands/sync.ts
+msgid "These are the desktop app's vaults, and this version of the app syncs them on its own. Update it to sync them from here too."
+msgstr "이 보관함들은 데스크톱 앱의 것이며, 이 앱 버전이 자동으로 동기화합니다. 여기서도 동기화하려면 해당 앱을 업데이트하십시오."
 
 #: clients/cli/src/commands/vaults.ts
 msgid "These are the desktop app's vaults: remove one in the app, which also clears what it keeps for the vault outside this folder (its Touch ID key, saved backup credentials, browser link). Nothing was removed."
@@ -957,11 +1112,31 @@ msgstr "이 백업에는 마스터 비밀번호가 없어 열 수 없습니다."
 msgid "this device"
 msgstr "이 기기"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device"
+msgstr "이 기기"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "이 기기에서 메일함의 인증서를 신뢰하지 않습니다"
+
 #: clients/cli/src/session/vaults.ts
 msgid "This device has more than one vault. Pick one with --vault, or `bramble select`:\n"
 "{list}"
 msgstr "이 기기에는 보관함이 두 개 이상 있습니다. --vault 또는 `bramble select`로 하나를 선택하십시오:\n"
 "{list}"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device needs an https:// address for the mailbox"
+msgstr "이 기기에는 메일함의 https:// 주소가 필요합니다"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device stopped using the mailbox for {vaultName}. Your other devices keep using it."
+msgstr "{vaultName}의 메일함 사용을 이 기기에서 중단했습니다. 다른 기기는 계속 사용합니다."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device uses the mailbox for {vaultName}."
+msgstr "이 기기는 {vaultName}의 메일함을 사용합니다."
 
 #: clients/cli/src/sync/keys.ts
 msgid "this device's signing key can't be read"
@@ -1071,6 +1246,10 @@ msgstr "데스크톱 앱의 보관함을 사용합니다."
 #: clients/cli/src/commands/vaults.ts
 msgid "Vault name (optional):"
 msgstr "보관함 이름(선택 사항):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Waiting for another device to add this one"
+msgstr "다른 기기가 이 기기를 추가하기를 기다리는 중입니다"
 
 #: clients/cli/src/commands/sync.ts
 msgid "Waiting for approval..."

@@ -146,6 +146,10 @@ msgstr "{skipped, plural, one {এই ফাইলে # টি আইটেম �
 msgid "{unreadable, plural, one {# item in the file couldn't be opened.} other {# items in the file couldn't be opened.}}"
 msgstr "{unreadable, plural, one {ফাইলের # টি আইটেম খোলা যায়নি।} other {ফাইলের # টি আইটেম খোলা যায়নি।}}"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{used} of {quota} used"
+msgstr "{quota} এর মধ্যে {used} ব্যবহৃত"
+
 #: clients/cli/src/commands/config.ts
 msgid "{value, plural, one {# minute} other {# minutes}}"
 msgstr "{value, plural, one {# মিনিট} other {# মিনিট}}"
@@ -153,6 +157,14 @@ msgstr "{value, plural, one {# মিনিট} other {# মিনিট}}"
 #: clients/cli/src/commands/sync.ts
 msgid "{vaultName} doesn't sync with any device yet. Add one with `bramble pair --invite`."
 msgstr "{vaultName} এখনো কোনো ডিভাইসের সাথে সিঙ্ক করে না। `bramble pair --invite` দিয়ে একটি যোগ করুন।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox."
+msgstr "{vaultName} মেইলবক্স ব্যবহার করে না।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox. Start it with `bramble mailbox account`, or `bramble mailbox server URL` for a server of your own."
+msgstr "{vaultName} মেইলবক্স ব্যবহার করে না। এটি চালু করুন `bramble mailbox account` দিয়ে, অথবা নিজের সার্ভারের জন্য `bramble mailbox server URL` দিয়ে।"
 
 #: clients/cli/src/commands/export.ts
 msgid "{vaultName} has attachments ({attachmentCount}), which the command-line app can't read yet, so an export from here would be missing them. Export it from the desktop app."
@@ -178,6 +190,18 @@ msgstr "{vaultName} আনলক করা হয়েছে।"
 msgid "{vaultName} is up to date with your devices."
 msgstr "{vaultName} আপনার ডিভাইসের সাথে হালনাগাদ আছে।"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} stopped using the mailbox on every device."
+msgstr "{vaultName} প্রতিটি ডিভাইসে মেইলবক্স ব্যবহার করা বন্ধ করেছে।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox at {url}."
+msgstr "{vaultName} {url}-এ মেইলবক্সের মাধ্যমে সিঙ্ক করে।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox hosted by Bramble."
+msgstr "{vaultName} Bramble হোস্ট করা মেইলবক্সের মাধ্যমে সিঙ্ক করে।"
+
 #: clients/cli/src/commands/entries.ts
 msgid "{vaultName}: {count, plural, one {# entry} other {# entries}}"
 msgstr "{vaultName}: {count, plural, one {# এন্ট্রি} other {# এন্ট্রি}}"
@@ -198,6 +222,10 @@ msgstr "একটি ডিভাইস"
 msgid "A passkey on \"{entryName}\" is damaged and can't be written to a KeePass file. Nothing was exported."
 msgstr "\"{entryName}\"-এ একটি পাসকি ক্ষতিগ্রস্ত এবং সেটি KeePass ফাইলে লেখা যাচ্ছে না। কিছুই রপ্তানি করা হয়নি।"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "A token is at least 16 letters, digits, dashes or underscores"
+msgstr "একটি টোকেনে কমপক্ষে ১৬টি বর্ণ, অঙ্ক, ড্যাশ বা আন্ডারস্কোর থাকে"
+
 #: clients/cli/src/commands/entries.ts
 msgid "a username and password"
 msgstr "একটি ইউজারনেম ও পাসওয়ার্ড"
@@ -205,6 +233,26 @@ msgstr "একটি ইউজারনেম ও পাসওয়ার্ড
 #: clients/cli/src/commands/pick.ts
 msgid "a vault's name"
 msgstr "একটি ভল্টের নাম"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Access token, if your server uses one (Enter for none):"
+msgstr "অ্যাক্সেস টোকেন, আপনার সার্ভার যদি এটি ব্যবহার করে (কিছু না দিলে না থাকবে):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account"
+msgstr "অ্যাকাউন্ট"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account number:"
+msgstr "অ্যাকাউন্ট নম্বর:"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Active until {date}"
+msgstr "{date} পর্যন্ত সক্রিয়"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Add an account number to start the mailbox"
+msgstr "মেইলবক্স চালু করতে একটি অ্যাকাউন্ট নম্বর যোগ করুন"
 
 #: clients/cli/src/commands/sync.ts
 msgid "added {date}"
@@ -233,6 +281,10 @@ msgstr "ডিভাইস যোগ করা ব্যর্থ হয়ে�
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "বিমান"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "An account number is 25 digits"
+msgstr "একটি অ্যাকাউন্ট নম্বর ২৫ অঙ্কের"
 
 #: clients/cli/src/commands/pick.ts
 msgid "an entry's name"
@@ -290,6 +342,10 @@ msgstr "ক্যাকটাস"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "কেক"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Can't reach the mailbox; trying again soon"
+msgstr "মেইলবক্সে পৌঁছানো যাচ্ছে না; শীঘ্রই আবার চেষ্টা করা হচ্ছে"
 
 #: clients/cli/src/entries.ts
 msgid "Cardholder"
@@ -369,6 +425,14 @@ msgstr "হাতি"
 msgid "Email"
 msgstr "ইমেইল"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Ended {date}"
+msgstr "{date} তারিখে শেষ হয়েছে"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Enter just the server's address, like https://mailbox.example.com"
+msgstr "শুধু সার্ভারের ঠিকানা লিখুন, যেমন https://mailbox.example.com"
+
 #: clients/cli/src/entries.ts
 msgid "Expiry"
 msgstr "মেয়াদ"
@@ -438,6 +502,10 @@ msgstr "লুকানো"
 msgid "Horse"
 msgstr "ঘোড়া"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Hosted by Bramble"
+msgstr "Bramble দ্বারা হোস্ট করা"
+
 #. The servers an SSH key is for
 #: clients/cli/src/entries.ts
 msgid "Hosts"
@@ -503,6 +571,16 @@ msgstr "লগইন বা নোট"
 msgid "Looking for your devices; {vaultName} keeps syncing while it's unlocked."
 msgstr "আপনার ডিভাইস খোঁজা হচ্ছে; {vaultName} আনলক করা থাকা অবস্থায় সিঙ্ক চালু থাকবে।"
 
+#. A label: which mailbox the vault syncs through
+#: clients/cli/src/commands/mailbox.ts
+msgid "Mailbox"
+msgstr "মেইলবক্স"
+
+#. A line of `sync`'s output; {mailbox} is how the mailbox's last round went
+#: clients/cli/src/commands/sync.ts
+msgid "Mailbox: {mailbox}"
+msgstr "মেইলবক্স: {mailbox}"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Master password for {vaultName}, to add a device:"
 msgstr "{vaultName}-এর মাস্টার পাসওয়ার্ড, একটি ডিভাইস যোগ করতে:"
@@ -564,6 +642,10 @@ msgstr "কোডের নাম দিন: `bramble pair <code>`।"
 msgid "Name the entry: `bramble add <login|note> <name>`."
 msgstr "এন্ট্রির নাম দিন: `bramble add <login|note> <name>`।"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Name the server: `bramble mailbox server URL`."
+msgstr "সার্ভারের নাম দিন: `bramble mailbox server URL`।"
+
 #: clients/cli/src/commands/entries.ts
 msgid "Name what to search for: `bramble search <text>`."
 msgstr "কী খুঁজতে হবে তা দিন: `bramble search <text>`।"
@@ -621,6 +703,10 @@ msgstr "পেয়ার করার মতো কোনো ভল্ট ন�
 msgid "No vaults on this device. Create one with `bramble vault create`."
 msgstr "এই ডিভাইসে কোনো ভল্ট নেই। `bramble vault create` দিয়ে একটি তৈরি করুন।"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Not active yet"
+msgstr "এখনও সক্রিয় নয়"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Not added: {deviceName} showed different symbols."
 msgstr "যোগ করা যায়নি: {deviceName} ভিন্ন প্রতীক দেখিয়েছে।"
@@ -637,6 +723,10 @@ msgstr "নোট"
 #: clients/cli/src/commands/import.ts
 msgid "Nothing new: everything in this file is already in {vaultName}."
 msgstr "কিছুই নতুন নয়: এই ফাইলের সবকিছুই ইতিমধ্যে {vaultName}-এ আছে।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Nothing was changed."
+msgstr "কিছুই পরিবর্তন করা হয়নি।"
 
 #: clients/cli/src/commands/entries.ts
 msgid "Nothing was deleted."
@@ -658,6 +748,20 @@ msgstr "নম্বর"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "অক্টোপাস"
+
+#. This device doesn't use the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off"
+msgstr "বন্ধ"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off on this device"
+msgstr "এই ডিভাইসে বন্ধ"
+
+#. This device uses the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "On"
+msgstr "চালু"
 
 #: clients/cli/src/commands/sync.ts
 msgid "On your other device, choose to join a vault you have, and enter:"
@@ -732,9 +836,17 @@ msgstr "শূকর"
 msgid "Pin"
 msgstr "পিন"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Pipe the account number in, as in `bramble mailbox account < number.txt`."
+msgstr "অ্যাকাউন্ট নম্বরটি পাইপ করে দিন, যেমন `bramble mailbox account < number.txt`।"
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "পিৎজা"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Posting is paused for this account"
+msgstr "এই অ্যাকাউন্টের জন্য পোস্টিং স্থগিত আছে"
 
 #: clients/cli/src/entries.ts
 msgid "Private key"
@@ -812,6 +924,10 @@ msgstr "এন্ট্রি নির্বাচন করুন"
 msgid "Sending {vaultName}..."
 msgstr "{vaultName} পাঠানো হচ্ছে..."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Server address:"
+msgstr "সার্ভার ঠিকানা:"
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "হাসিমুখ"
@@ -819,6 +935,15 @@ msgstr "হাসিমুখ"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "স্প্যানার"
+
+#. A label: how the mailbox's last round went
+#: clients/cli/src/commands/mailbox.ts
+msgid "Status"
+msgstr "স্ট্যাটাস"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Stop using the mailbox for {vaultName}? Every device stops syncing through it."
+msgstr "{vaultName}-এর জন্য মেইলবক্স ব্যবহার বন্ধ করবেন? প্রতিটি ডিভাইসে এটি দিয়ে সিঙ্ক বন্ধ হবে।"
 
 #: clients/cli/src/commands/sync.ts
 msgid "Stopped: the terminal closed."
@@ -831,6 +956,11 @@ msgstr "স্ট্রবেরি"
 #: clients/cli/src/commands/sync.ts
 msgid "Sync isn't available here."
 msgstr "এখানে সিঙ্ক উপলব্ধ নয়।"
+
+#. The mailbox's last round on this device went through; {at} is a date and time
+#: clients/cli/src/commands/mailbox.ts
+msgid "Synced {at}"
+msgstr "সিঙ্ক হয়েছে {at}"
 
 #: clients/cli/src/entries.ts
 msgid "Tags"
@@ -873,6 +1003,10 @@ msgstr "ওই ভল্টটি আর এই ডিভাইসে নেই�
 msgid "The code expired before a device used it."
 msgstr "কোনো ডিভাইস ব্যবহারের আগেই কোডটির মেয়াদ শেষ হয়েছে।"
 
+#: clients/cli/src/commands/sync.ts
+msgid "The desktop app has these vaults unlocked, so it does the syncing. Lock it there to sync from here."
+msgstr "ডেস্কটপ অ্যাপে এই ভল্টগুলো আনলক করা আছে, তাই সেটিই সিঙ্ক করে। এখান থেকে সিঙ্ক করতে সেটিকে সেখানে লক করুন।"
+
 #. A device asking to join, which gave no name
 #: clients/cli/src/commands/sync.ts
 msgid "the device"
@@ -893,6 +1027,18 @@ msgstr "KeePass ফাইলের একটি পাসওয়ার্ড �
 #: clients/cli/src/commands/config.ts
 msgid "The language bramble speaks; auto follows the terminal's"
 msgstr "bramble যে ভাষায় কথা বলে; auto টার্মিনালের ভাষাই অনুসরণ করে"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox doesn't recognize this account number"
+msgstr "মেইলবক্স এই অ্যাকাউন্ট নম্বরটি চিনতে পারছে না"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox is full"
+msgstr "মেইলবক্সটি পূর্ণ"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox only delivers right now"
+msgstr "মেইলবক্সটি এখন কেবল ডেলিভারি করছে"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "The master password can't be empty."
@@ -918,11 +1064,16 @@ msgstr "পাসওয়ার্ড মেলেনি। কিছুই র
 msgid "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
 msgstr "রিলে একটি শর্ট কোড গ্রহণ করতে পারেনি। আপনার অন্য ডিভাইসে, আপনার যে ভল্টে যোগ দিতে চান সেটি বেছে নিন, এবং লিখুন:"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "The server didn't accept the access token"
+msgstr "সার্ভার অ্যাক্সেস টোকেনটি গ্রহণ করেনি"
+
 #: clients/cli/src/session/session.ts
 msgid "The vault didn't open."
 msgstr "ভল্ট খোলে না।"
 
 #: clients/cli/src/session/session.ts
+#: clients/cli/src/sync/host.ts
 #: clients/cli/src/sync/keys.ts
 msgid "The vault is locked."
 msgstr "ভল্ট লক করা আছে।"
@@ -941,8 +1092,12 @@ msgid "There's no vault on this device yet. Create one with `bramble init`."
 msgstr "এই ডিভাইসে এখনো কোনো ভল্ট নেই। `bramble init` দিয়ে একটি তৈরি করুন।"
 
 #: clients/cli/src/commands/sync.ts
-msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
-msgstr "এগুলো ডেস্কটপ অ্যাপের ভল্ট, এবং অ্যাপই সেগুলোর সিঙ্ক করে: এই ডিভাইসটিকে সেখানে পেয়ার করুন এবং সিঙ্ক করুন।"
+#~ msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
+#~ msgstr "এগুলো ডেস্কটপ অ্যাপের ভল্ট, এবং অ্যাপই সেগুলোর সিঙ্ক করে: এই ডিভাইসটিকে সেখানে পেয়ার করুন এবং সিঙ্ক করুন।"
+
+#: clients/cli/src/commands/sync.ts
+msgid "These are the desktop app's vaults, and this version of the app syncs them on its own. Update it to sync them from here too."
+msgstr "এগুলো ডেস্কটপ অ্যাপের ভল্ট, এবং অ্যাপের এই সংস্করণ এগুলো নিজেই সিঙ্ক করে। এখান থেকেও সিঙ্ক করতে এটি আপডেট করুন।"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "These are the desktop app's vaults: remove one in the app, which also clears what it keeps for the vault outside this folder (its Touch ID key, saved backup credentials, browser link). Nothing was removed."
@@ -957,11 +1112,31 @@ msgstr "এই ব্যাকআপে কোনো মাস্টার প�
 msgid "this device"
 msgstr "এই ডিভাইস"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device"
+msgstr "এই ডিভাইস"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "এই ডিভাইসটি মেইলবক্সের সার্টিফিকেট বিশ্বাস করে না"
+
 #: clients/cli/src/session/vaults.ts
 msgid "This device has more than one vault. Pick one with --vault, or `bramble select`:\n"
 "{list}"
 msgstr "এই ডিভাইসে একাধিক ভল্ট আছে। --vault দিয়ে একটি বেছে নিন, অথবা `bramble select`:\n"
 "{list}"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device needs an https:// address for the mailbox"
+msgstr "এই ডিভাইসটির মেইলবক্সের জন্য একটি https:// ঠিকানা প্রয়োজন"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device stopped using the mailbox for {vaultName}. Your other devices keep using it."
+msgstr "এই ডিভাইস {vaultName}-এর মেইলবক্স ব্যবহার করা বন্ধ করেছে। আপনার অন্য ডিভাইসগুলো এটি ব্যবহার করছে।"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device uses the mailbox for {vaultName}."
+msgstr "এই ডিভাইস {vaultName}-এর মেইলবক্স ব্যবহার করে।"
 
 #: clients/cli/src/sync/keys.ts
 msgid "this device's signing key can't be read"
@@ -1071,6 +1246,10 @@ msgstr "ডেস্কটপ অ্যাপের ভল্ট ব্যবহ
 #: clients/cli/src/commands/vaults.ts
 msgid "Vault name (optional):"
 msgstr "ভল্টের নাম (ঐচ্ছিক):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Waiting for another device to add this one"
+msgstr "অন্য একটি ডিভাইসের মাধ্যমে এটি যোগ করার জন্য অপেক্ষা করা হচ্ছে"
 
 #: clients/cli/src/commands/sync.ts
 msgid "Waiting for approval..."

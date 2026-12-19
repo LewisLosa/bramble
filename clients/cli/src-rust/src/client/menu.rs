@@ -7,8 +7,8 @@ use std::io;
 use super::picker::{self, Choice};
 use crate::{cli, header, i18n::tr};
 
-/// The menu's rows, in the order `--help` groups them: `vault` as its two, and `init` and
-/// `completions` left out. A row's value is the command's words, space-separated.
+/// The menu's rows, in the order `--help` groups them: `vault` as its two, `mailbox` as itself and
+/// its five, and `init` and `completions` left out. A row's value is the command's words, space-separated.
 pub fn choices(command: &clap::Command) -> Vec<Choice> {
     let row = |words: String, sub: &clap::Command, aliases: Vec<String>| Choice {
         label: words.clone(),
@@ -24,6 +24,10 @@ pub fn choices(command: &clap::Command) -> Vec<Choice> {
         // `init` is `vault create` too; `completions` prints a script, for a file, not a screen.
         if matches!(*name, "init" | "completions") {
             continue;
+        }
+        // `mailbox` on its own shows where the mailbox stands; `vault` on its own is `vaults`.
+        if *name == "mailbox" {
+            rows.push(row(name.to_string(), sub, vec![]));
         }
         if sub.has_subcommands() {
             for inner in sub.get_subcommands().filter(|c| !c.is_hide_set()) {
@@ -94,6 +98,12 @@ mod tests {
                 "pair --invite",
                 "sync",
                 "devices",
+                "mailbox",
+                "mailbox account",
+                "mailbox server",
+                "mailbox on",
+                "mailbox off",
+                "mailbox stop",
                 "config",
             ]
         );

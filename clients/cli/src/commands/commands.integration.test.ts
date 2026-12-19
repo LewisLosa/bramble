@@ -6,8 +6,18 @@ import { existsSync, readFileSync } from "node:fs";
 import type { CryptoAdapter } from "@core/adapters/crypto";
 import { buildCryptoAdapter } from "@core/adapters/crypto-wasm";
 import type { SyncEvent } from "@core/adapters/shell";
+import type { StorageAdapter } from "@core/adapters/storage";
 import { sealPortableVaultFile } from "@core/export/portable-vault";
 import { createSyncBus } from "@core/sync/host/bus";
+import {
+	MAILBOX_ACCOUNT_PREF_KEY,
+	MAILBOX_OFF_PREF_KEY,
+	MAILBOX_PREF_KEY,
+	type MailboxStatusRecord,
+	mailboxStatusKey,
+} from "@core/sync/mailbox";
+import { accountKeyOf, parseAccountNumber } from "@core/sync/mailbox/protocol";
+import { syncKeyFor } from "@core/sync/sync-keys";
 import type { VaultCrypto } from "@core/wasm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Host, setHost } from "../host";
@@ -589,6 +599,7 @@ describe("pair --invite", () => {
 		const bus = createSyncBus();
 		return {
 			bus,
+			blockedBy: async () => null,
 			enrollment: { stopEnrollInvite: async () => {}, approveEnrollment: async () => {} },
 			enrollmentFor: () => ({
 				inviteDevice: async () => {
@@ -821,5 +832,221 @@ describe("the interactive mode", () => {
 		]);
 		expect(ui.said).toContain("Tip: run this directly with `bramble unlock Beta`");
 		expect(await run("vault.list", {}, quiet)).toMatchObject({ vaults: [{ name: "Beta" }] });
+	});
+});
+
+describe("mailbox", () => {
+	const NUMBER = "1234 5678 9012 3456 7890 12345";
+
+	/** A sync host for a vault in a group, whose mailbox rounds record `status`. */
+	function groupSync(opts: { inGroup?: boolean; status?: MailboxStatusRecord["status"] } = {}) {
+		const rounds: string[] = [];
+		let storage: StorageAdapter | null = null;
+		const sync = {
+			blockedBy: async () => null,
+			roster: {
+				storedGroup: async () =>
+					opts.inGroup === false
+						? undefined
+						: { groupKey: "k", roster: { devices: [], revoked: [] } },
+			},
+			mailboxRound: async (vaultId: string) => {
+				rounds.push(vaultId);
+				const status = opts.status ?? "synced";
+				await storage?.setMeta(mailboxStatusKey(vaultId), { status, at: 1_700_000_000_000 });
+				return status;
+			},
+		} as unknown as CliSync;
+		return { sync, rounds, wire: (s: StorageAdapter) => (storage = s) };
+	}
+
+	async function opened(ui: Ui = scriptedUi(), opts: Parameters<typeof groupSync>[0] = {}) {
+		const fake = groupSync(opts);
+		const env = setup(ui, { password: PW, sync: fake.sync });
+		fake.wire(env.storage);
+		await env.run("vault.create", { name: "Work" });
+		return { ...env, ...fake };
+	}
+
+	const setting = (session: VaultSession, key: string) => session.settings()?.[key]?.value;
+
+	it("takes a piped account number: Bramble's mailbox, for every device, and a first round", async () => {
+		const { run, session, rounds, ctx } = await opened();
+		const result = await runCommand("mailbox.account", { number: NUMBER }, ctx());
+		expect(setting(session, MAILBOX_ACCOUNT_PREF_KEY)).toBe(parseAccountNumber(NUMBER));
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({ kind: "hosted" });
+		expect(rounds).toHaveLength(1);
+		expect(result.text).toContain("Work syncs through the mailbox hosted by Bramble.");
+		expect(result.text).toContain("Synced");
+		expect(await run("mailbox")).toMatchObject({
+			mailbox: { kind: "hosted" },
+			hasAccount: true,
+			thisDevice: true,
+			status: "synced",
+		});
+	});
+
+	it("asks for the number unseen at a terminal, and says how to pipe it without one", async () => {
+		const ui = scriptedUi([NUMBER]);
+		const { run, session } = await opened(ui);
+		await run("mailbox.account", {});
+		expect(ui.asked).toEqual(["Account number:"]);
+		expect(setting(session, MAILBOX_ACCOUNT_PREF_KEY)).toBe(parseAccountNumber(NUMBER));
+
+		const quiet = await opened();
+		await expect(quiet.run("mailbox.account", {})).rejects.toThrow(/Pipe the account number in/);
+	});
+
+	it("refuses a number that isn't 25 digits, and changes nothing", async () => {
+		const { run, session } = await opened();
+		await expect(run("mailbox.account", { number: "1234" })).rejects.toThrow(
+			"An account number is 25 digits",
+		);
+		expect(setting(session, MAILBOX_PREF_KEY)).toBeUndefined();
+	});
+
+	it("has nothing to set up for a vault that syncs with no device", async () => {
+		const { run } = await opened(scriptedUi(), { inGroup: false });
+		await expect(run("mailbox.account", { number: NUMBER })).rejects.toThrow(
+			"doesn't sync with any device yet",
+		);
+		await expect(run("mailbox")).rejects.toThrow("doesn't sync with any device yet");
+	});
+
+	it("shows the account's figures only when they were read for the number the vault has", async () => {
+		const { run, storage, session, ctx } = await opened();
+		await run("mailbox.account", { number: NUMBER });
+		const vaultId = session.open?.id as string;
+		const figures = {
+			paidThrough: Date.UTC(2099, 0, 31),
+			frozen: false,
+			usedBytes: 12_000_000,
+			quotaBytes: 1_000_000_000,
+			renewal: null,
+			at: 1,
+		};
+		const record = (key: string) => ({ status: "synced", at: 1, account: { ...figures, key } });
+		await storage.setMeta(mailboxStatusKey(vaultId), record("another number's"));
+		expect((await run("mailbox")).account).toBeNull();
+		await storage.setMeta(
+			mailboxStatusKey(vaultId),
+			record(await accountKeyOf(parseAccountNumber(NUMBER) as string)),
+		);
+		const shown = await runCommand("mailbox", {}, ctx());
+		expect(shown.data.account).toMatchObject({ paidThrough: figures.paidThrough });
+		expect(shown.text).toMatch(/Account +Active until 2099-01-31 · 12 MB of 1 GB used/);
+		expect(shown.text).toMatch(/This device +On/);
+	});
+
+	it("turns off on this device only, and back on", async () => {
+		const { run, storage, session, ctx } = await opened();
+		await run("mailbox.account", { number: NUMBER });
+		const offKey = syncKeyFor(MAILBOX_OFF_PREF_KEY, session.open?.id as string);
+		const off = await runCommand("mailbox.off", {}, ctx());
+		expect(await storage.getMeta(offKey)).toBe(true);
+		expect(off.text).toContain("Your other devices keep using it.");
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({ kind: "hosted" });
+		expect(await run("mailbox")).toMatchObject({ thisDevice: false });
+		await run("mailbox.on");
+		expect(await storage.getMeta(offKey)).toBe(false);
+	});
+
+	it("turns on a vault's mailbox here as the apps' Turn it on here does: Bramble's", async () => {
+		const { run, session } = await opened();
+		await run("mailbox.on");
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({ kind: "hosted" });
+	});
+
+	it("takes a server of one's own, its token piped or typed, and refuses what isn't one", async () => {
+		const { run, session } = await opened();
+		await expect(run("mailbox.server", { url: "https://mail.example.com/inbox" })).rejects.toThrow(
+			"Enter just the server's address",
+		);
+		await expect(
+			run("mailbox.server", { url: "https://mail.example.com", token: "short" }),
+		).rejects.toThrow("A token is at least 16");
+		await run("mailbox.server", { url: "https://mail.example.com/", token: "t".repeat(16) });
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({
+			kind: "custom",
+			url: "https://mail.example.com",
+			token: "t".repeat(16),
+		});
+
+		const ui = scriptedUi([""]);
+		const typed = await opened(ui);
+		await typed.run("mailbox.server", { url: "http://192.168.1.5:8787" });
+		expect(ui.asked).toEqual(["Access token, if your server uses one (Enter for none):"]);
+		expect(setting(typed.session, MAILBOX_PREF_KEY)).toEqual({
+			kind: "custom",
+			url: "http://192.168.1.5:8787",
+		});
+	});
+
+	it("asks for the server's address when it's left out, and names it without a terminal", async () => {
+		const ui = scriptedUi(["https://mail.example.com", ""]);
+		const { run, session } = await opened(ui);
+		await run("mailbox.server", {});
+		expect(ui.asked).toEqual([
+			"Server address:",
+			"Access token, if your server uses one (Enter for none):",
+		]);
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({
+			kind: "custom",
+			url: "https://mail.example.com",
+		});
+		const quiet = await opened();
+		await expect(quiet.run("mailbox.server", { url: null, token: null })).rejects.toThrow(
+			"Name the server: `bramble mailbox server URL`.",
+		);
+	});
+
+	it("stops on every device once confirmed, by a terminal or by --yes", async () => {
+		const ui = scriptedUi(["n"]);
+		const { run, session } = await opened(ui);
+		await run("mailbox.account", { number: NUMBER });
+		expect(await run("mailbox.stop")).toMatchObject({ stopped: false });
+		expect(setting(session, MAILBOX_PREF_KEY)).toEqual({ kind: "hosted" });
+		expect(await run("mailbox.stop", { yes: true })).toMatchObject({ stopped: true });
+		expect(setting(session, MAILBOX_PREF_KEY)).toBeNull();
+		// The number stays, as the apps keep it, for turning it on again.
+		expect(setting(session, MAILBOX_ACCOUNT_PREF_KEY)).toBe(parseAccountNumber(NUMBER));
+		expect(await run("mailbox")).toMatchObject({ mailbox: null });
+	});
+});
+
+describe("sync in the desktop app's folder", () => {
+	const blockedSync = (why: "update-desktop" | "desktop-syncing") =>
+		({
+			blockedBy: async () => why,
+			roster: {
+				storedGroup: async () => ({ groupKey: "k", roster: { devices: [], revoked: [] } }),
+			},
+			keys: { publicKey: async () => null },
+		}) as unknown as CliSync;
+
+	it("leaves sync to a desktop app too old to share it, reading none of its keys", async () => {
+		const { run } = setup(scriptedUi(), { password: PW, sync: blockedSync("update-desktop") });
+		await run("vault.create", { name: "Work" });
+		for (const [command, args] of [
+			["sync", {}],
+			["sync", { now: true }],
+			["devices", {}],
+			["pair", { invite: true }],
+		] as const) {
+			await expect(run(command, args)).rejects.toThrow("Update it to sync them from here too.");
+		}
+	});
+
+	it("says the desktop app is syncing, and waits for it to lock before syncing from here", async () => {
+		const { run, ctx } = setup(scriptedUi(), {
+			password: PW,
+			sync: blockedSync("desktop-syncing"),
+		});
+		await run("vault.create", { name: "Work" });
+		const shown = await runCommand("sync", {}, ctx());
+		expect(shown.data).toMatchObject({ desktopSyncs: true });
+		expect(shown.text).toContain("Lock it there to sync from here.");
+		await expect(run("sync", { now: true })).rejects.toThrow("Lock it there to sync from here.");
+		await expect(run("pair", { invite: true })).rejects.toThrow("Lock it there");
 	});
 });

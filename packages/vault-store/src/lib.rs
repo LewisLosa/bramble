@@ -20,6 +20,9 @@
 
 pub type CmdResult<T> = Result<T, String>;
 
+#[cfg(feature = "credentials")]
+pub mod credentials;
+
 use std::{
     collections::HashMap,
     fs::{self, File, OpenOptions},
@@ -222,6 +225,72 @@ pub fn release_writes(token: u64) -> CmdResult<()> {
         .remove(&token);
     drop(guard);
     Ok(())
+}
+
+// ---- one app syncs at a time ----
+//
+// Sharing a data dir, the desktop app and the CLI are one device in each vault's sync group, and
+// two of them syncing at once would number that device's mailbox messages twice. So whichever
+// syncs holds `sync.lock`. The desktop app comes first: it holds `sync-desktop.lock` while it wants
+// to sync (a vault unlocked) and waits for `sync.lock`, and the CLI lets go of `sync.lock` when it
+// sees that. See docs/cli.md, "Sharing the desktop app's vaults".
+
+const SYNC_LOCK: &str = "sync.lock";
+const DESKTOP_WANTS_LOCK: &str = "sync-desktop.lock";
+
+/// A lock on a file in the data dir. Dropping it, or the process ending, lets it go.
+pub struct Held {
+    _file: File,
+}
+
+fn lock_file(root: &Path, name: &str) -> CmdResult<File> {
+    io(fs::create_dir_all(root), "create data dir")?;
+    let path = root.join(name);
+    let file = io(
+        OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path),
+        "open lock file",
+    )?;
+    restrict_file(&path)?;
+    Ok(file)
+}
+
+fn try_take(root: &Path, name: &str) -> CmdResult<Option<Held>> {
+    let file = lock_file(root, name)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Held { _file: file })),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(format!("take {name}: {e}")),
+    }
+}
+
+fn take(root: &Path, name: &str) -> CmdResult<Held> {
+    let file = lock_file(root, name)?;
+    io(file.lock(), "take lock")?;
+    Ok(Held { _file: file })
+}
+
+/// The right to sync this data dir's vaults, or None while the other app has it. The CLI's.
+pub fn try_hold_sync(root: &Path) -> CmdResult<Option<Held>> {
+    try_take(root, SYNC_LOCK)
+}
+
+/// Waits for the right to sync this data dir's vaults. The desktop app's, once it wants it.
+pub fn hold_sync(root: &Path) -> CmdResult<Held> {
+    take(root, SYNC_LOCK)
+}
+
+/// The desktop app wanting to sync, held until dropped. Waits only while a CLI is looking.
+pub fn want_sync(root: &Path) -> CmdResult<Held> {
+    take(root, DESKTOP_WANTS_LOCK)
+}
+
+/// Whether the desktop app wants to sync this data dir's vaults.
+pub fn desktop_wants_sync(root: &Path) -> CmdResult<bool> {
+    Ok(try_take(root, DESKTOP_WANTS_LOCK)?.is_none())
 }
 
 // ---- noticing another process's writes ----
@@ -835,6 +904,40 @@ mod tests {
         other.unlock().unwrap();
         writer.join().unwrap().unwrap();
         assert_eq!(ops::read_vault(d.path(), None).unwrap(), b"v2");
+    }
+
+    #[test]
+    fn one_app_holds_the_right_to_sync_and_the_other_gets_it_once_let_go() {
+        // Each call opens the lock file afresh, as the other app would: the lock is per open file.
+        let d = root();
+        let cli = ops::try_hold_sync(d.path())
+            .unwrap()
+            .expect("free at first");
+        assert!(
+            ops::try_hold_sync(d.path()).unwrap().is_none(),
+            "a second holder"
+        );
+        let dir = d.path().to_path_buf();
+        let desktop = std::thread::spawn(move || ops::hold_sync(&dir).map(|_| ()));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!desktop.is_finished(), "took it while the CLI held it");
+        drop(cli);
+        desktop.join().unwrap().unwrap();
+        assert!(ops::try_hold_sync(d.path()).unwrap().is_some());
+    }
+
+    #[test]
+    fn the_cli_sees_the_desktop_app_wanting_to_sync_only_while_it_does() {
+        let d = root();
+        assert!(!ops::desktop_wants_sync(d.path()).unwrap());
+        let wants = ops::want_sync(d.path()).unwrap();
+        assert!(ops::desktop_wants_sync(d.path()).unwrap());
+        // Looking leaves it as it was.
+        assert!(ops::desktop_wants_sync(d.path()).unwrap());
+        drop(wants);
+        assert!(!ops::desktop_wants_sync(d.path()).unwrap());
+        // And looking takes nothing the desktop app then waits on.
+        let _again = ops::want_sync(d.path()).unwrap();
     }
 
     #[test]

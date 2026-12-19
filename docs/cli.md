@@ -385,8 +385,9 @@ tray, the menu bar) apart from the Lingui catalogs its webview reads.
   `$XDG_DATA_HOME/bramble-cli` on Linux, `%APPDATA%\Bramble CLI` on Windows. `BRAMBLE_CLI_HOME`
   overrides both (tests use this).
 - The vault files are the same format as every app, through `packages/vault-store`.
-- Sync private keys are sealed under the vault key, as the extension does
-  (`docs/sync-keys-at-rest.md`), so the CLI needs no OS keychain.
+- In its own folder, sync private keys are sealed under the vault key, as the extension does
+  (`docs/sync-keys-at-rest.md`), so the CLI needs no OS keychain there. In the desktop's folder it
+  is the desktop's device and uses the desktop's keys, in the OS credential store (see Sharing).
 
 ## Sharing the desktop app's vaults
 
@@ -417,9 +418,24 @@ the other's half-written temp file into place.
   AutoFill's copy. And a running app with the vault open writes its file back on the next save or
   sync merge, outside the registry. The desktop's folder is the usual place, or any folder with the
   app's `storage.sharedWrites` mark (`BRAMBLE_CLI_HOME` pointed at it).
-- **One sync.** With the desktop's folder in use, the desktop does the syncing (its sync keys are
-  in the OS credential store); the CLI's edits go out the next time the app runs. Phase 3 keeps
-  the CLI's sync off there.
+- **One device, one sync at a time.** In the desktop's folder the two apps are one device in each
+  vault's group: one device id, one group record, one mailbox state. Either may sync, never both
+  at once, since two sessions as one device would number its mailbox messages twice. Whichever
+  syncs holds `sync.lock` in the data dir (`vault-store`). The desktop comes first: while it has a
+  vault unlocked it holds `sync-desktop.lock` and waits for `sync.lock`; the CLI checks every five
+  seconds and, seeing that, stops, lets a merge or mailbox round in flight finish, and lets go. So
+  the CLI syncs whenever the desktop is closed or locked. Both apps' sync hosts follow core's
+  sync gate (`sync/host/sync-gate.ts`), which says "unlocked" only while the vault is unlocked
+  and that app holds the lease.
+- **The desktop's keys.** The CLI reads the desktop's two sync keys from the OS credential store
+  (`app.bramble.desktop`, `sync.deviceKeypair` and `sync.signingKey`, and no other name), through
+  `vault-store`'s `credentials`, which the desktop uses too, so both look in one place. macOS ties a
+  keychain item to the program that made it: the first time the CLI reads the desktop's keys, macOS
+  asks to allow it ("Always Allow" ends that), and keys the CLI made first ask the desktop the same
+  once. Reads are cached for the agent's life, as the desktop caches them.
+- **Only a desktop that takes it.** The desktop records `storage.sharedSync` beside
+  `storage.sharedWrites`. In a folder without it (a desktop from before the lease), the CLI leaves
+  sync to the app, as before: `pair` and `sync --now` say to update the app.
 - The agent's own files (socket, lock, log) go in `cli/` inside the data dir, apart from the
   desktop's. `bramble status` says which folder is in use.
 
@@ -439,18 +455,22 @@ the other's half-written temp file into place.
   the repo's Node relay (`tests/network.rs`), and the class in Node (`websocket.test.ts`).
 - The host (built): core's sync host (docs/sync-host.md), wired in `src/sync/host.ts` to the
   agent's session. It runs while a vault is unlocked, for the open vault, over the relay only, and
-  moves no files (the CLI keeps no attachments). Each vault has its own pair of sync keys, sealed
-  under its VEK in the agent's metadata (`src/sync/keys.ts`, the extension's format,
-  docs/sync-keys-at-rest.md); a join's keys wait in the agent's memory until its vault opens. Off in
-  the desktop app's folder, as Sharing says.
+  moves no files (the CLI keeps no attachments). In its own folder each vault has its own pair of
+  sync keys, sealed under its VEK in the agent's metadata (`src/sync/keys.ts`, the extension's
+  format, docs/sync-keys-at-rest.md); a join's keys wait in the agent's memory until its vault
+  opens. In the desktop app's folder it is the desktop's device, with its keys, while the desktop
+  isn't syncing, as Sharing says.
 - A command waiting on the network (an invite, a join waiting for approval) checks every two
   seconds that its terminal is still there (a `ping` the client ignores), so a closed terminal ends
   it rather than holding the agent until the code expires.
-- `sync` says how many devices the open vault syncs with and when it last did; `sync --now` starts
-  again and waits up to ten seconds for a device. `devices` lists them, this device first.
+- `sync` says how many devices the open vault syncs with, when it last did, and how the mailbox's
+  last round went; `sync --now` starts again, waits up to ten seconds for a device, and runs a
+  mailbox round. `devices` lists them, this device first. In the desktop's folder while the
+  desktop syncs, `sync` says so, and `pair` and `sync --now` say to lock it there first.
 - The relay: a full code carries its own; a short code is claimed on the default relay unless
   `@ relay` or `--relay` names another; an invite uses `--relay`, else the vault's stored one.
-- The mailbox (store and forward over HTTP) for devices that are rarely online together.
+- The mailbox (built): store and forward over HTTP, for devices that are rarely online together;
+  see Mailbox.
 - Pairing: the CLI joins an existing group with the short code another device shows, or shows one.
 - Before this, the code each app keeps for its sync host moves into core. Enrollment is done:
   `createSyncEnrollment` (`sync/sync-enrollment.ts`) is the plain factory, and `useSyncEnrollment`
@@ -460,6 +480,40 @@ the other's half-written temp file into place.
   fourth copy.
 - `openEntries` (decrypt, recover, combine versions, set aside what can't be read) moves out of
   `useVault` into a plain core function that both use.
+
+## Mailbox
+
+The mailbox (docs/mailbox-service.md) as the apps' Mailbox card has it: which mailbox and the
+account number are the vault's synced settings, so setting them on any device sets them for the
+group; on or off is each device's own.
+
+```
+bramble mailbox                    which mailbox, how its last round went, the account, this device
+bramble mailbox account            Bramble's hosted mailbox, with an account number
+bramble mailbox server URL         a server of your own, with its access token if it has one
+bramble mailbox on | off           this device only; on, where the vault has none, is Bramble's
+bramble mailbox stop [--yes]       every device stops using it
+```
+
+- **Secrets come in on standard input.** The account number and the access token are never
+  arguments, which shells keep in their history and `ps` shows: piped in
+  (`pbpaste | bramble mailbox account`), or typed unseen at a terminal. With
+  `--master-password-stdin` standard input is the password's, so the command says to unlock
+  first. Without a terminal or a pipe, `account` says how to pipe the number in.
+- **The mailbox is the group's.** A vault in no group has nothing to set up, as the apps' "Add a
+  device first" says: these say to pair first.
+- **A round answers.** `account`, `server` and `on` run a round at once and print how it went, in
+  the apps' words ("The mailbox doesn't recognize this account number"); `sync --now` runs one
+  too, and `sync` adds the mailbox's line. `mailbox` shows the account's active date and storage
+  from the last round only when they were read for the number the vault has now. The number
+  itself is never printed.
+- **Rounds** run as in the desktop app (`createInProcessMailbox`): on unlock, after a change, every
+  five minutes while it is on, and on `sync --now`; only while this app holds the sync lease
+  (Sharing). The hosted mailbox follows the desktop's `mailboxHosted` switch: in its folder the two
+  are one device.
+- **No files.** The CLI keeps no attachments, so its mailbox engine has no file store: it wants
+  none, uploads none, and acknowledges each delivered file without downloading it, as it does a
+  file it holds. Other devices' files still reach them.
 
 ## Commands (v1)
 
@@ -479,6 +533,7 @@ bramble generate [--length N] [--words N] [--no-symbols]   also: gen
 bramble import [file] [--from APP]  see Import and export
 bramble export [file] [--format F]
 bramble sync [--now] | devices
+bramble mailbox [account | server URL | on | off | stop]   see Mailbox
 bramble config [key] [value]
 bramble completions [shell]        bash, zsh, fish, powershell, elvish; $SHELL's by default
 ```
@@ -629,7 +684,9 @@ crossterm (the interactive mode and password prompts), clap_complete (shell comp
 the RustCrypto crates core-rust already uses (sha2, hmac, hkdf, aes-gcm, getrandom, base64).
 Phase 3 adds a WebSocket client (tokio-tungstenite on rustls) and reqwest (already in the
 desktop), with rustls, rustls-platform-verifier and futures-util named directly at the versions
-those already bring. TypeScript: `@lingui/core` (the version core uses, for the CLI's own
+those already bring. keyring comes in through `vault-store`'s `credentials` feature
+(the version and per-platform backends the desktop already uses), for the desktop's sync keys in a
+shared folder. TypeScript: `@lingui/core` (the version core uses, for the CLI's own
 messages); the conformance harness uses chai and `@vitest/expect`, already in the lockfile
 through vitest.
 
@@ -651,9 +708,10 @@ through vitest.
    (docs/sync-host.md), which the desktop and mobile apps run on too; WebSocket and fetch; keys
    per vault sealed under its VEK; `pair` with the short code and the full code, `pair --invite`
    with the symbol prompt, `sync`, `devices`; two agents pairing and syncing over the local relay
-   (`tests/pairing.rs`); every message translatable, in the apps' languages ("Localization"). Left:
-   the mailbox; `cli` as a flags target if core's sync asks for one; pairing against the browser
-   extension.
+   (`tests/pairing.rs`); every message translatable, in the apps' languages ("Localization"); the
+   mailbox, with two agents never unlocked together syncing through the repo's test server
+   (`tests/mailbox.rs`); syncing in the desktop's folder as its device, one app at a time (Sharing).
+   Left: pairing against the browser extension.
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
    Windows signing, Linux packages and signatures, attestations; fuzzing in CI; the bytecode
    build without `Eval`.

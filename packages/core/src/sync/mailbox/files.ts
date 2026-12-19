@@ -9,8 +9,14 @@ import { limit, type MailboxContext } from "./context";
 import { type InboxResponse, MAX_MEMBERS, MAX_WANTS } from "./protocol";
 import type { MailboxState } from "./state";
 
+/** The file store, on the paths that run only where there is one. */
+function filesOf(ctx: MailboxContext): NonNullable<MailboxContext["blobs"]> {
+	if (!ctx.blobs) throw new Error("this device keeps no files");
+	return ctx.blobs;
+}
+
 const download = async (ctx: MailboxContext, hash: string) =>
-	ctx.blobs.mover.download(hash, await ctx.api.blobRequest("GET", hash));
+	filesOf(ctx).mover.download(hash, await ctx.api.blobRequest("GET", hash));
 
 /**
  * Collect delivered blobs; the hashes to acknowledge. A held hash is acknowledged without a
@@ -21,10 +27,13 @@ export async function collectBlobs(
 	ctx: MailboxContext,
 	blobs: InboxResponse["blobs"],
 ): Promise<string[]> {
+	const store = ctx.blobs?.store;
+	// A device that keeps no files acknowledges each one, as it does a file it holds.
+	if (!store) return blobs.map((b) => b.hash);
 	const acked: string[] = [];
 	for (const { hash } of blobs) {
 		try {
-			if (!(await ctx.blobs.store.has(hash))) await download(ctx, hash);
+			if (!(await store.has(hash))) await download(ctx, hash);
 			acked.push(hash);
 		} catch (err) {
 			console.warn("[mailbox] blob download failed; it stays for the next sync:", err);
@@ -44,10 +53,14 @@ export async function syncWants(
 	/** Wraps the wants update, a post a collect-only mailbox may refuse; fetching always runs. */
 	post: (send: () => Promise<void>) => Promise<void> = (send) => send(),
 ): Promise<void> {
-	const held = new Set(await ctx.blobs.store.list());
-	const missing = [...new Set(wantedFromPayload(local).map((w) => w.hash))]
-		.filter((hash) => !held.has(hash))
-		.sort();
+	// A device that keeps no files wants none.
+	const store = ctx.blobs?.store;
+	const held = new Set(store ? await store.list() : []);
+	const missing = store
+		? [...new Set(wantedFromPayload(local).map((w) => w.hash))]
+				.filter((hash) => !held.has(hash))
+				.sort()
+		: [];
 	// Tried once each, a few per sync: past the cap, the rest wait for the next sync, not forever.
 	const tried = new Set(state.tried.filter((hash) => missing.includes(hash)));
 	const got = new Set<string>();
@@ -87,7 +100,7 @@ export async function uploadTo(
 				// Not held for this device, or an older server: send the bytes.
 			}
 		}
-		await ctx.blobs.mover.upload(hash, await ctx.api.blobRequest("PUT", hash, part));
+		await filesOf(ctx).mover.upload(hash, await ctx.api.blobRequest("PUT", hash, part));
 	}
 }
 
@@ -98,10 +111,12 @@ export async function uploadWanted(
 	wanted: InboxResponse["wanted"],
 	roster: RosterPayload,
 ): Promise<void> {
+	const store = ctx.blobs?.store;
+	if (!store) return;
 	const members = new Set(activeSigKeys(roster));
 	for (const { hash, by } of wanted) {
 		const to = by.filter((key) => members.has(key));
-		if (to.length === 0 || !(await ctx.blobs.store.has(hash))) continue;
+		if (to.length === 0 || !(await store.has(hash))) continue;
 		try {
 			await uploadTo(ctx, hash, to, { deliverFirst: true });
 		} catch (err) {

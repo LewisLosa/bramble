@@ -22,6 +22,32 @@ export interface SecureStore {
 	remove(key: string): Promise<void>;
 }
 
+/**
+ * A SecureStore over a store of strings, each value kept as JSON: the desktop app's credential
+ * store, which the CLI reads too when it shares the app's folder.
+ */
+export function jsonSecureStore(raw: {
+	get(key: string): Promise<string | null>;
+	set(key: string, value: string): Promise<void>;
+	remove(key: string): Promise<void>;
+}): SecureStore {
+	return {
+		async get<T>(key: string) {
+			const stored = await raw.get(key);
+			if (!stored) return null;
+			try {
+				return JSON.parse(stored) as T;
+			} catch {
+				// A damaged value is not the same as an absent one, and treating it as absent would
+				// mint a new identity and evict this device from its own sync group without saying so.
+				throw new Error(`Stored ${key} is unreadable.`);
+			}
+		},
+		set: (key, value) => raw.set(key, JSON.stringify(value)),
+		remove: (key) => raw.remove(key),
+	};
+}
+
 export interface DeviceKeypair {
 	privateKey: string;
 	publicKey: string;

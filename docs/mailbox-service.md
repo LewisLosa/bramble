@@ -1054,6 +1054,16 @@ in-process wiring, for the unlocked active vault.
   folder as `.landing-<hash>`, hashing as it writes, and publishes it only on a match. Any other
   outcome removes it, and a body past `MAX_BLOB_BYTES` is abandoned. Uploads stream the stored blob
   through the shell's upload sink (`http_stream_open`) in raw chunks with a declared length.
+- **One app at a time.** Rounds follow core's sync gate, so the desktop runs none while the CLI,
+  sharing its folder as the same device, holds the sync lease (docs/cli.md, "Sharing the desktop
+  app's vaults"); before the lease goes, a round in flight finishes (`MailboxDriver.settled`).
+
+**As built in the CLI** (`clients/cli/src/sync/host.ts`, `commands/mailbox.ts`): the same in-process
+wiring, for the open vault, with `bramble mailbox` for the settings (docs/cli.md, "Mailbox").
+
+- **No file store.** The CLI keeps no attachments, so it passes no `blobs`: its engine wants
+  nothing, uploads nothing, and acknowledges each delivered file without downloading it.
+- **Ticks** from a 5-minute timer in the agent, which only runs while a vault is unlocked.
 
 **The hosted account, as built** (Plan 5c), the same on every app:
 

@@ -34,15 +34,17 @@ const session = new VaultSession(cliStorage, cliCrypto);
 
 const where = () => invoke<{ dataDir: string; sharedWithDesktop: boolean }>("storage_where");
 
-/** Sync, while a vault is unlocked. Not in the desktop app's folder, which the app syncs. */
-const sync = createCliSync({ storage: cliStorage, session });
-void where()
-	.then(({ sharedWithDesktop }) => {
-		if (sharedWithDesktop) return;
-		sync.roster.initRosterSync();
-		sync.enrollment.endInviteOnLock();
-	})
-	.catch(() => {});
+/** The folder in use doesn't change while the agent runs. */
+let shared: Promise<boolean> | null = null;
+const sharedWithDesktop = () => {
+	shared ??= where().then((w) => w.sharedWithDesktop);
+	return shared;
+};
+
+/** Sync and the mailbox, while a vault is unlocked: in the desktop app's folder, while the app
+ * isn't syncing it (docs/cli.md, "Sharing the desktop app's vaults"). */
+const sync = createCliSync({ storage: cliStorage, session, sharedWithDesktop });
+sync.start();
 
 // The desktop app may share these vault files: core's write lock also takes the one across
 // processes, for the whole read-merge-write. See docs/cli.md, "Sharing the desktop app's vaults".

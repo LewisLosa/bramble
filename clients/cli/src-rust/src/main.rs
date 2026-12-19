@@ -114,12 +114,26 @@ fn run_command(
 ) -> ExitCode {
     use bramble_cli::client;
     let password = if password_stdin {
-        match client::prompt::password_from_stdin() {
+        match client::prompt::line_from_stdin() {
             Ok(p) => Some(p),
             Err(e) => return fail(json, &e),
         }
     } else {
         password
+    };
+    let command = if cli::reads_stdin(&command) && !std::io::stdin().is_terminal() {
+        if password_stdin {
+            return fail(
+                json,
+                tr("Standard input carries the master password here, so it can't carry this too. Unlock first with `bramble unlock`."),
+            );
+        }
+        match client::prompt::line_from_stdin() {
+            Ok(line) => cli::with_piped(command, line),
+            Err(e) => return fail(json, &e),
+        }
+    } else {
+        command
     };
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     let command = match cli::with_file(command, interactive && !json, |prompt| {

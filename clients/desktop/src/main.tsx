@@ -32,6 +32,7 @@ import { forwardConsoleToLog } from "./log-forward";
 import { installNativeWebRtc } from "./native-webrtc";
 import { openLinksInBrowser } from "./open-links";
 import { reloadOnOtherWrites, shareVaultWrites } from "./shared-writes";
+import { syncGate } from "./sync/gate";
 import { initMailbox } from "./sync/mailbox";
 import { initRosterSync } from "./sync/roster";
 import { endInviteOnLock } from "./sync/transport";
@@ -77,7 +78,9 @@ function Root() {
 
 	useEffect(() => registerOpenSetup((screen?: OptionsScreen) => setView(screen ?? "setup")), []);
 
-	// Ongoing sync follows the lock state from here on: it starts on unlock and stops on lock.
+	// Ongoing sync follows the lock state from here on: it starts on unlock and stops on lock, and
+	// runs while this app holds the sync lease the command-line app may share (./sync/gate).
+	useEffect(() => syncGate.start(), []);
 	useEffect(() => initRosterSync(), []);
 	useEffect(() => endInviteOnLock(), []);
 	// And the mailbox, for the same vault (docs/mailbox-service.md).

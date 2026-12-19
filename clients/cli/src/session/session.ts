@@ -353,6 +353,13 @@ export class VaultSession {
 		return this.#open?.state.settings;
 	}
 
+	/** Write one of the open vault's synced settings, stamped from this device's clock, as the apps'
+	 * settings do; null clears it. It reaches the other devices with the vault. */
+	async setSetting(key: string, value: unknown | null): Promise<void> {
+		const open = this.#require();
+		open.state = await open.mutations.setSetting(open.state, key, value);
+	}
+
 	summary(vaultId: string): Promise<VaultSummary> {
 		return this.#summary(vaultId);
 	}

@@ -1,5 +1,5 @@
-//! What the tests that need a network share: the repo's Node relay
-//! (services/nostr-relay/node), which needs `node` on PATH to start.
+//! What the tests that need a network share: the repo's Node relay (services/nostr-relay/node) and
+//! mailbox server (services/mailbox), which need `node` on PATH to start.
 
 use std::{
     io::{Read, Write},
@@ -49,4 +49,45 @@ pub fn start_relay() -> Relay {
         assert!(Instant::now() < deadline, "the test relay didn't start");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[allow(dead_code)]
+pub struct Mailbox {
+    child: Child,
+    pub url: String,
+}
+
+impl Drop for Mailbox {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The repo's mailbox server, in memory (services/mailbox/src/test/serve.ts), as a self-hoster runs
+/// one: no accounts, no token.
+#[allow(dead_code)]
+pub fn start_mailbox() -> Mailbox {
+    use std::io::{BufRead, BufReader};
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../services/mailbox/src/test/serve.ts");
+    let mut child = Command::new("node")
+        .arg(script)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("node on PATH, to run the test mailbox");
+    let stdout = child.stdout.take().unwrap();
+    let (sent, got) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(url) = line.strip_prefix("mailbox listening on ") {
+                let _ = sent.send(url.trim().to_string());
+            }
+        }
+    });
+    let url = got
+        .recv_timeout(Duration::from_secs(15))
+        .expect("the test mailbox didn't start");
+    Mailbox { child, url }
 }

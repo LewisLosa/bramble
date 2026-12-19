@@ -74,7 +74,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "vaults", "unlock", "lock", "status", "select", "init", "vault", "import", "export",
         ],
     ),
-    (en!("Sync"), &["pair", "sync", "devices"]),
+    (en!("Sync"), &["pair", "sync", "devices", "mailbox"]),
     (en!("Setup"), &["config", "completions"]),
 ];
 
@@ -417,6 +417,12 @@ pub enum Command {
     /// The devices the open vault syncs with
     Devices,
 
+    /// Sync through a mailbox, for devices that are rarely online together: `mailbox`, `mailbox account`, `mailbox off`
+    Mailbox {
+        #[command(subcommand)]
+        command: Option<MailboxCommand>,
+    },
+
     /// Print the script that completes `bramble` commands in a shell
     Completions {
         /// bash, zsh, fish, powershell or elvish; the one in $SHELL when left out
@@ -444,6 +450,34 @@ pub enum VaultCommand {
         /// Its number from `bramble vaults`, its name, or its id
         vault: Option<String>,
         /// Don't ask for the vault's name
+        #[arg(long, short)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand)]
+#[command(disable_help_subcommand = true)]
+pub enum MailboxCommand {
+    /// Use the mailbox hosted by Bramble, with an account number piped in or typed unseen
+    Account {
+        /// Read from standard input, never from the command line
+        #[arg(skip)]
+        number: Option<String>,
+    },
+    /// Use a mailbox server of your own; its access token, if it has one, is piped in or asked for
+    Server {
+        /// The server's address, like https://mailbox.example.com
+        url: Option<String>,
+        #[arg(skip)]
+        token: Option<String>,
+    },
+    /// Use the mailbox on this device
+    On,
+    /// Stop using the mailbox on this device; your other devices keep using it
+    Off,
+    /// Stop using the mailbox on every device
+    Stop {
+        /// Don't ask
         #[arg(long, short)]
         yes: bool,
     },
@@ -792,6 +826,21 @@ pub fn request(command: Command) -> Result<(String, Value, Files), String> {
         }
         Command::Sync { now } => ("sync".into(), json!({ "now": now }), Files::default()),
         Command::Devices => ("devices".into(), json!({}), Files::default()),
+        Command::Mailbox { command } => {
+            let (name, args) = match command {
+                None => ("mailbox", json!({})),
+                Some(MailboxCommand::Account { number }) => {
+                    ("mailbox.account", json!({ "number": number }))
+                }
+                Some(MailboxCommand::Server { url, token }) => {
+                    ("mailbox.server", json!({ "url": url, "token": token }))
+                }
+                Some(MailboxCommand::On) => ("mailbox.on", json!({})),
+                Some(MailboxCommand::Off) => ("mailbox.off", json!({})),
+                Some(MailboxCommand::Stop { yes }) => ("mailbox.stop", json!({ "yes": yes })),
+            };
+            (name.into(), args, Files::default())
+        }
         Command::Import(a) => {
             let file = absolute(a.file.as_deref().ok_or("no file named")?)?;
             let key = a.key_file.as_deref().map(absolute).transpose()?;
@@ -880,6 +929,38 @@ pub fn with_file(
         }
         other => other,
     })
+}
+
+/// Whether `command` takes a line from standard input when one is piped in: the mailbox's account
+/// number, or its server's access token. A secret, so never an argument, which shells keep.
+pub fn reads_stdin(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Mailbox {
+            command: Some(MailboxCommand::Account { .. } | MailboxCommand::Server { .. })
+        }
+    )
+}
+
+/// `command` with the line piped in to it.
+pub fn with_piped(command: Command, line: String) -> Command {
+    match command {
+        Command::Mailbox {
+            command: Some(MailboxCommand::Account { .. }),
+        } => Command::Mailbox {
+            command: Some(MailboxCommand::Account { number: Some(line) }),
+        },
+        Command::Mailbox {
+            command: Some(MailboxCommand::Server { url, .. }),
+        } => Command::Mailbox {
+            command: Some(MailboxCommand::Server {
+                url,
+                // An empty line is no token.
+                token: Some(line).filter(|t| !t.trim().is_empty()),
+            }),
+        },
+        other => other,
+    }
 }
 
 /// `bramble completions`: the script for `shell`, or for the one $SHELL names.

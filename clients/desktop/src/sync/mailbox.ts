@@ -13,9 +13,9 @@ import { desktopCrypto } from "../adapters/crypto";
 import { desktopFiles } from "../adapters/files";
 import { desktopHttp } from "../adapters/http";
 import { desktopStorage, onVaultWritten } from "../adapters/storage";
-import { onVaultStateChange } from "../adapters/vault-session";
 import { TICK_EVENT } from "../backup";
 import { desktopBlobMover } from "./blob-mover";
+import { syncGate } from "./gate";
 import { signRoster, syncSigningPublicKey } from "./keys";
 import {
 	activeVaultId,
@@ -44,7 +44,8 @@ const desktopMailbox = createInProcessMailbox({
 	queueApply,
 	blobs: mailboxBlobs,
 	activeVaultId,
-	onVaultStateChange,
+	onVaultStateChange: (cb) => syncGate.onVaultStateChange(cb),
+	isLocked: () => syncGate.isLocked(),
 	onVaultWritten,
 	onTick: (cb) => {
 		const stop = listen(TICK_EVENT, cb);
@@ -58,6 +59,9 @@ const desktopMailbox = createInProcessMailbox({
 	},
 	hosted: can("mailboxHosted", "desktop"),
 });
+
+// A round still running finishes before the CLI may run one as this device.
+syncGate.settleWith(() => desktopMailbox.driver.settled());
 
 export const mailboxDriver = desktopMailbox.driver;
 export const initMailbox = desktopMailbox.init;

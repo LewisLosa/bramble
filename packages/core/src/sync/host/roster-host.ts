@@ -74,7 +74,10 @@ export interface RosterHostDeps {
 	deviceKeypair(vaultId: string): Promise<{ privateKey: string; publicKey: string }>;
 	/** The vault that syncs, where it isn't the recorded active one (the CLI's open vault). */
 	activeVaultId?(): Promise<string | undefined>;
+	/** The lock state sync follows: the vault's own, or a sync gate's (sync-gate.ts). */
 	onVaultStateChange(cb: (locked: boolean) => void): () => void;
+	/** The lock state sync follows now; the vault's own when left out. */
+	isLocked?(): Promise<boolean>;
 	/** Refresh the open vault's list after a merge changed it. */
 	notifyExternalChange(): void;
 	bus: Pick<SyncBus, "report" | "emit">;
@@ -96,6 +99,8 @@ export type RosterHost = ReturnType<typeof createRosterHost>;
 
 export function createRosterHost(deps: RosterHostDeps) {
 	const { storage, crypto, slotMarks, bus } = deps;
+	/** Locked for sync: the vault, or the gate it follows (the other app syncs). */
+	const isLocked = async () => (await crypto.isLocked()) || ((await deps.isLocked?.()) ?? false);
 	const { report, emit } = bus;
 
 	/**
@@ -217,6 +222,8 @@ export function createRosterHost(deps: RosterHostDeps) {
 	const lastSyncStampAt = new Map<string, number>();
 
 	async function startRoster(): Promise<void> {
+		// Behind a sync gate, a start that comes another way (a join just finished) waits for it.
+		if (deps.isLocked && (await deps.isLocked())) return;
 		const vaultId = await activeVaultId();
 		if (!vaultId) return;
 		const groupMetaKey = syncKeyFor(GROUP_KEY, vaultId);
@@ -382,7 +389,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 	 * kept.
 	 */
 	async function restartRosterSync(): Promise<void> {
-		if (await crypto.isLocked()) throw new Error("the vault is locked");
+		if (await isLocked()) throw new Error("the vault is locked");
 		await starting;
 		stopRosterSync();
 		await maybeStartRosterSync();
@@ -509,7 +516,7 @@ export function createRosterHost(deps: RosterHostDeps) {
 		// key lives in the Rust process, which outlives the window, and on Wayland every reopen is
 		// this case, because closing destroys the window.
 		void Promise.resolve()
-			.then(() => crypto.isLocked())
+			.then(() => isLocked())
 			.then((locked) => {
 				if (!locked) unlocked();
 			})

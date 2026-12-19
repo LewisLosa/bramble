@@ -9,6 +9,31 @@ description = "Vault files and metadata on the native filesystem, shared by the 
 
 [dependencies]
 serde_json = "1.0"
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+# The OS credential store (src/credentials.rs): the desktop app keeps its sync keys there, and the
+# CLI reads them there when it shares the app's folder.
+credentials = ["dep:keyring", "dep:serde"]
+
+# Each platform's own backend, as the desktop app had them: their deps do not cross-compile, and the
+# secret-service one pulls dbus, which has no business in a macOS build.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"], optional = true }
+
+# Both Linux backends, chosen at RUNTIME (see credentials::best_tier): Secret Service where a
+# session bus offers one, else kernel keyutils, which needs no daemon and works headless. Not the
+# crate's `linux-native-sync-persistent` combo, which writes to keyutils AND Secret Service and
+# fails the write if the latter is absent, so it cannot cover the case this is here for.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = [
+    "sync-secret-service",
+    "linux-native",
+    "crypto-rust",
+], optional = true }
 
 [dev-dependencies]
 # Each test gets its own data dir, so they run in parallel and clean up after themselves. The suite

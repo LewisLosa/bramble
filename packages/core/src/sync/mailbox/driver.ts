@@ -60,6 +60,8 @@ export interface MailboxDriver {
 	members(): Promise<MembersResponse["members"] | null>;
 	/** For the vault port: is this vault still the one to judge messages for? */
 	current(vaultId: string): boolean;
+	/** Resolves once no round is running: before another process may run one as this device. */
+	settled(): Promise<void>;
 }
 
 export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
@@ -264,5 +266,8 @@ export function createMailboxDriver(deps: MailboxDriverDeps): MailboxDriver {
 			}
 		},
 		current,
+		settled: async () => {
+			await running?.catch(() => {});
+		},
 	};
 }

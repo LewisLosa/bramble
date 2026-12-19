@@ -71,10 +71,11 @@ async function uploadNew(
 	parts: MailboxEnvelope["entries"][],
 	to: string[],
 ) {
-	if (Object.keys(state.posted).length === 0) return;
+	const store = ctx.blobs?.store;
+	if (!store || Object.keys(state.posted).length === 0) return;
 	const done = new Set(state.uploaded);
 	for (const file of parts.flatMap((p) => p.files ?? [])) {
-		if (done.has(file.hash) || !(await ctx.blobs.store.has(file.hash))) continue;
+		if (done.has(file.hash) || !(await store.has(file.hash))) continue;
 		done.add(file.hash);
 		try {
 			if (to.length > 0) await uploadTo(ctx, file.hash, to);

@@ -65,6 +65,7 @@ const TERMS = [
 	"Notes",
 	"Attachments",
 	"Website",
+	"Mailbox",
 ];
 
 /** The shared words in core's translation for `code`, as an instruction for the model. */

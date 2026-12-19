@@ -4,6 +4,7 @@ import type { SyncEvent } from "@core/adapters/shell";
 import { SAS_EMOJI_NAMES } from "@core/app/components/sas-emoji-names";
 import { SYNC_LAST_SYNCED_KEY } from "@core/sync";
 import { givenDeviceName } from "@core/sync/device-names";
+import { readMailboxSettings } from "@core/sync/mailbox";
 import { activeDevices } from "@core/sync/roster";
 import { SAS_EMOJI } from "@core/sync/sas-emoji";
 import { parseShortCode } from "@core/sync/short-code";
@@ -18,23 +19,26 @@ import { WrongPasswordError } from "../session/session";
 import { addVaultRecord } from "../session/vaults";
 import type { CliSync } from "../sync/host";
 import { type Context, masterPassword, openVault, type Result } from "./context";
+import { mailboxRecord, statusLine } from "./mailbox";
 import { askFor } from "./pick";
 
 /** How often a wait on the network checks the terminal that started it is still there. */
 const HEARTBEAT_MS = 2_000;
 
-function syncOf(ctx: Context): CliSync {
+export function syncOf(ctx: Context): CliSync {
 	if (!ctx.sync) throw new CliError(msg`Sync isn't available here.`);
 	return ctx.sync;
 }
 
-/** In the desktop app's folder the app syncs, with keys in the OS credential store. */
-async function notInDesktopFolder(ctx: Context): Promise<void> {
-	if ((await ctx.where?.())?.sharedWithDesktop) {
-		throw new CliError(
-			msg`These are the desktop app's vaults, and the app does their syncing: pair and sync this device there.`,
-		);
-	}
+/** In the desktop app's folder the two apps are one device, and the app syncs first. */
+const BLOCKED: Record<"update-desktop" | "desktop-syncing", MessageDescriptor> = {
+	"update-desktop": msg`These are the desktop app's vaults, and this version of the app syncs them on its own. Update it to sync them from here too.`,
+	"desktop-syncing": msg`The desktop app has these vaults unlocked, so it does the syncing. Lock it there to sync from here.`,
+};
+
+async function syncingHere(sync: CliSync): Promise<void> {
+	const blocked = await sync.blockedBy();
+	if (blocked) throw new CliError(BLOCKED[blocked]);
 }
 
 /** The bus's events from now on, one at a time. */
@@ -117,7 +121,7 @@ export const pairArgs = z.object({
 });
 
 export async function pair(ctx: Context, args: z.infer<typeof pairArgs>): Promise<Result> {
-	await notInDesktopFolder(ctx);
+	await syncingHere(syncOf(ctx));
 	return args.invite ? invite(ctx, args) : join(ctx, args);
 }
 
@@ -309,9 +313,11 @@ export const syncArgs = z.object({ now: z.boolean().optional() });
 
 /** Where the open vault's sync stands, or (`--now`) sync again with every device. */
 export async function syncNow(ctx: Context, args: z.infer<typeof syncArgs>): Promise<Result> {
-	await notInDesktopFolder(ctx);
 	const sync = syncOf(ctx);
 	const vault = await openVault(ctx);
+	const blocked = await sync.blockedBy();
+	// With an app too old to share sync, the app's keys aren't this app's to read.
+	if (blocked && (args.now || blocked === "update-desktop")) throw new CliError(BLOCKED[blocked]);
 	const vaultName = vault.name;
 	const group = await sync.roster.storedGroup(vault.id);
 	if (!group) {
@@ -322,16 +328,20 @@ export async function syncNow(ctx: Context, args: z.infer<typeof syncArgs>): Pro
 	}
 	const mine = await sync.keys.publicKey("device", vault.id);
 	const others = activeDevices(group.roster).filter((d) => d.publicKey !== mine).length;
+	const { config } = readMailboxSettings(ctx.session.settings());
 	let synced = false;
 	if (args.now) {
 		const events = eventsFrom(sync);
 		try {
 			await sync.roster.restartRosterSync();
+			// The mailbox's round runs beside the wait for a device.
+			const round = config ? sync.mailboxRound(vault.id) : Promise.resolve(null);
 			const until = Date.now() + 10_000;
 			while (!synced && Date.now() < until) {
 				const event = await events.next(Math.min(HEARTBEAT_MS, until - Date.now()));
 				synced = event?.kind === "synced";
 			}
+			await round;
 		} finally {
 			events.stop();
 		}
@@ -346,23 +356,46 @@ export async function syncNow(ctx: Context, args: z.infer<typeof syncArgs>): Pro
 				one: `${vaultName} syncs with # other device while it's unlocked.`,
 				other: `${vaultName} syncs with # other devices while it's unlocked.`,
 			})}`;
-	const lines = [ctx.i18n._(lead), ...(at ? [ctx.i18n._(msg`Last synced ${when}.`)] : [])];
+	const record = config ? await mailboxRecord(ctx, vault.id) : null;
+	const mailbox = record ? statusLine(ctx.i18n, record) : null;
+	const lines = [
+		[ctx.i18n._(lead), ...(at ? [ctx.i18n._(msg`Last synced ${when}.`)] : [])].join(" "),
+		...(mailbox
+			? [
+					ctx.i18n._(
+						msg({
+							message: `Mailbox: ${mailbox}`,
+							comment: "A line of `sync`'s output; {mailbox} is how the mailbox's last round went",
+						}),
+					),
+				]
+			: []),
+		...(blocked ? [ctx.i18n._(BLOCKED[blocked])] : []),
+	];
 	return {
-		data: { vault, inGroup: true, devices: others, lastSyncedAt: at ?? null, synced },
-		text: lines.join(" "),
+		data: {
+			vault,
+			inGroup: true,
+			devices: others,
+			lastSyncedAt: at ?? null,
+			synced,
+			mailbox: record?.status ?? null,
+			desktopSyncs: blocked !== null,
+		},
+		text: lines.join("\n"),
 	};
 }
 
 /** What `sync` and `devices` say for a vault in no group. */
-function notSyncing(vaultName: string): MessageDescriptor {
+export function notSyncing(vaultName: string): MessageDescriptor {
 	return msg`${vaultName} doesn't sync with any device yet. Add one with \`bramble pair --invite\`.`;
 }
 
 /** The devices in the open vault's group. */
 export async function devices(ctx: Context): Promise<Result> {
-	await notInDesktopFolder(ctx);
 	const sync = syncOf(ctx);
 	const vault = await openVault(ctx);
+	if ((await sync.blockedBy()) === "update-desktop") throw new CliError(BLOCKED["update-desktop"]);
 	const group = await sync.roster.storedGroup(vault.id);
 	if (!group) {
 		return { data: { vault, devices: [] }, text: ctx.i18n._(notSyncing(vault.name)) };

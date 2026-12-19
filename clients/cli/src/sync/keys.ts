@@ -1,7 +1,8 @@
-// This device's sync keys in the CLI: a pair for each vault (the Noise static key, the roster-signing
-// key), their private halves sealed under that vault's VEK in the agent's metadata, as the extension
-// keeps them (docs/sync-keys-at-rest.md). There is no OS key store to lean on, and a copy of the
-// data folder then holds nothing that acts as this device.
+// This device's sync keys in the CLI. In its own folder: a pair for each vault (the Noise static key,
+// the roster-signing key), their private halves sealed under that vault's VEK in the agent's
+// metadata, as the extension keeps them (docs/sync-keys-at-rest.md), so a copy of the data folder
+// holds nothing that acts as this device. In the desktop app's folder it is the app's device, with
+// the app's keys (createDesktopSyncKeys).
 //
 // A key made before its vault has a VEK (a join: the handshake needs the keys before the vault
 // arrives) stays in the agent's memory until that vault unlocks, and is sealed then. A vault in a
@@ -9,6 +10,13 @@
 // stranger to the group.
 
 import type { StorageAdapter } from "@core/adapters/storage";
+import {
+	createDeviceKeys,
+	DEVICE_KEYPAIR_KEY,
+	type DeviceKeyCrypto,
+	jsonSecureStore,
+	SIGNING_KEY_KEY,
+} from "@core/sync/host/device-keys";
 import {
 	openSyncKeyRecord,
 	parseSyncKeyRecord,
@@ -21,6 +29,7 @@ import {
 import { syncKeyFor } from "@core/sync/sync-keys";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import { invoke } from "../host";
 import { CliError } from "../i18n";
 
 export interface CliSyncKeysDeps {
@@ -39,9 +48,56 @@ const UNREADABLE: Record<SyncKeyKind, MessageDescriptor> = {
 	signing: msg`this device's signing key can't be read`,
 };
 
-export type CliSyncKeys = ReturnType<typeof createCliSyncKeys>;
+/** This device's sync keys for a vault, wherever they are kept. */
+export interface CliSyncKeys {
+	deviceKeypair(vaultId: string): Promise<{ privateKey: string; publicKey: string }>;
+	signingKeypair(vaultId: string): Promise<{ secretKey: string; publicKey: string }>;
+	/** This vault's public key of this kind, read without opening anything; null for none. */
+	publicKey(kind: SyncKeyKind, vaultId: string): Promise<string | null>;
+	/** Seal what this vault's keys still hold in memory, now that it is open. */
+	settle(vaultId: string): Promise<void>;
+	/** Forget this vault's keys: a reset, or a vault removed. */
+	clear(vaultId: string): Promise<void>;
+}
 
-export function createCliSyncKeys(deps: CliSyncKeysDeps) {
+/**
+ * In the desktop app's folder this app is the same device as the desktop app, so its keys are the
+ * app's: one pair for every vault, in the OS credential store (core's device-keys, the desktop's
+ * sync/keys.ts). See docs/cli.md, "Sharing the desktop app's vaults".
+ */
+export function createDesktopSyncKeys(deps: {
+	storage: StorageAdapter;
+	syncCrypto: DeviceKeyCrypto;
+}): CliSyncKeys {
+	const store = jsonSecureStore({
+		get: (key) => invoke<string | null>("secure_get", { key }),
+		set: async (key, value) => {
+			await invoke<null>("secure_set", { key, value });
+		},
+		remove: async (key) => {
+			await invoke<null>("secure_delete", { key });
+		},
+	});
+	const keys = createDeviceKeys({
+		store,
+		storage: deps.storage,
+		syncCrypto: () => deps.syncCrypto,
+	});
+	return {
+		deviceKeypair: () => keys.deviceKeypair(),
+		signingKeypair: () => keys.signingKeypair(),
+		async publicKey(kind) {
+			const stored = await store.get<{ publicKey?: string }>(
+				kind === "device" ? DEVICE_KEYPAIR_KEY : SIGNING_KEY_KEY,
+			);
+			return stored?.publicKey ?? null;
+		},
+		settle: async () => {},
+		clear: () => keys.clearSyncIdentity(),
+	};
+}
+
+export function createCliSyncKeys(deps: CliSyncKeysDeps): CliSyncKeys {
 	const { storage } = deps;
 	/** Made before their vault had a VEK, by `${kind} ${vaultId}`. */
 	const held = new Map<string, SyncKey>();

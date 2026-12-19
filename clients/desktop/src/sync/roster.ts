@@ -10,9 +10,10 @@ import { desktopCrypto } from "../adapters/crypto";
 import { desktopFiles } from "../adapters/files";
 import { desktopSlotMarks } from "../adapters/slot-marks";
 import { desktopStorage } from "../adapters/storage";
-import { notifyExternalChange, onVaultStateChange } from "../adapters/vault-session";
+import { notifyExternalChange } from "../adapters/vault-session";
 import { desktopSyncCrypto } from "../sync-crypto";
 import { emit, report } from "./bus";
+import { syncGate } from "./gate";
 import { deviceKeypair, publishSyncIdentity } from "./keys";
 import { linkBlobSource } from "./link-blob";
 import {
@@ -35,7 +36,8 @@ const host = createRosterHost({
 	slotMarks: desktopSlotMarks,
 	files: desktopFiles,
 	deviceKeypair: () => deviceKeypair(),
-	onVaultStateChange: (cb) => onVaultStateChange(cb),
+	onVaultStateChange: (cb) => syncGate.onVaultStateChange(cb),
+	isLocked: () => syncGate.isLocked(),
 	notifyExternalChange: () => notifyExternalChange(),
 	bus: { report: (s) => report(s), emit: (e) => emit(e) },
 	onUnlocked: () => void publishSyncIdentity(),
@@ -62,6 +64,9 @@ const host = createRosterHost({
 	],
 	blobSources: [linkBlobSource],
 });
+
+// A merge still queued finishes before the CLI may sync as this device.
+syncGate.settleWith(() => host.queueApply(async () => {}));
 
 export const {
 	activeVaultId,

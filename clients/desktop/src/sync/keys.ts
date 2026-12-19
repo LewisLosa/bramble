@@ -3,31 +3,21 @@
 // The rules (made on first use, never made again while this device is in a group) are core's
 // (docs/sync-host.md); this is the desktop's store for them.
 
-import { createDeviceKeys, type SecureStore } from "@core/sync/host/device-keys";
+import { createDeviceKeys, jsonSecureStore } from "@core/sync/host/device-keys";
 import { invoke } from "@tauri-apps/api/core";
 import { desktopStorage } from "../adapters/storage";
 import { desktopSyncCrypto } from "../sync-crypto";
 
 /** The OS credential store, through the shell. */
-const credentialStore: SecureStore = {
-	async get<T>(key: string) {
-		const raw = await invoke<string | null>("secure_get", { key });
-		if (!raw) return null;
-		try {
-			return JSON.parse(raw) as T;
-		} catch {
-			// A damaged value is not the same as an absent one, and treating it as absent would
-			// mint a new identity and evict this device from its own sync group without saying so.
-			throw new Error(`Stored ${key} is unreadable.`);
-		}
+const credentialStore = jsonSecureStore({
+	get: (key) => invoke<string | null>("secure_get", { key }),
+	set: async (key, value) => {
+		await invoke("secure_set", { key, value });
 	},
-	async set(key, value) {
-		await invoke("secure_set", { key, value: JSON.stringify(value) });
-	},
-	async remove(key) {
+	remove: async (key) => {
 		await invoke("secure_delete", { key });
 	},
-};
+});
 
 export const {
 	deviceKeypair,

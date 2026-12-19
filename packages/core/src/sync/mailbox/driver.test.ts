@@ -134,6 +134,25 @@ describe("the mailbox driver", () => {
 		return (status) => finish(status);
 	}
 
+	it("is settled once a round still running after a retarget has finished", async () => {
+		const s = setup();
+		const finish = heldRound(s);
+		const driver = createMailboxDriver(s.deps);
+		driver.retarget("v1");
+		await vi.waitFor(() => expect(s.sync.sync).toHaveBeenCalledTimes(1));
+		driver.retarget(null);
+		let settled = false;
+		const waiting = driver.settled().then(() => {
+			settled = true;
+		});
+		await new Promise((r) => setTimeout(r, 10));
+		expect(settled).toBe(false);
+		finish("synced");
+		await waiting;
+		expect(s.statuses).toEqual([["v1", "synced"]]);
+		await driver.settled();
+	});
+
 	it("a wake within a minute of a round's start asks for nothing more, even after it failed", async () => {
 		vi.useFakeTimers();
 		const s = setup();

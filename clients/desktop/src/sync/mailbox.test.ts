@@ -69,7 +69,7 @@ describe("the desktop mailbox", () => {
 	});
 
 	it("moves blobs through the desktop mover", () => {
-		expect(platform().blobs("v")).toEqual({ store: "store", mover: "desktop-mover" });
+		expect(platform().blobs?.("v")).toEqual({ store: "store", mover: "desktop-mover" });
 		expect(platform().hosted).toBe(can("mailboxHosted", "desktop"));
 	});
 });

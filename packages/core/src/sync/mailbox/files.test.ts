@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RosterPayload } from "../roster";
+import { wantedFromPayload } from "../transport/blob-sync";
 import type { MailboxContext } from "./context";
-import { uploadWanted } from "./files";
+import { collectBlobs, syncWants, uploadWanted } from "./files";
+import { freshState } from "./state";
 
 // A key the roster accepts as a signing key (SIG_KEY_RE): 42 characters, then one of the allowed
 // last ones, then "=".
@@ -47,5 +49,52 @@ describe("sending a wanted file", () => {
 		});
 		await uploadWanted(ctx, [{ hash: HASH, by: [WANTER] }], roster);
 		expect(upload).toHaveBeenCalledOnce();
+	});
+});
+
+describe("a device that keeps no files", () => {
+	const ctx = {
+		api: {
+			deliver: vi.fn(),
+			blobRequest: vi.fn(),
+			wants: vi.fn(async () => {}),
+		},
+	} as unknown as MailboxContext;
+	const local = {
+		entries: [],
+		tombstones: [],
+		files: [
+			{
+				id: "f1",
+				hlc: { wall: 1, counter: 0, node: "laptop" },
+				hash: HASH,
+				size: 10,
+				wrappedFek: "x",
+				fekIv: "x",
+				noncePrefix: "x",
+				metaBlob: "x",
+				metaIv: "x",
+			},
+		],
+	};
+
+	it("acknowledges every delivery without downloading it", async () => {
+		expect(await collectBlobs(ctx, [{ hash: HASH }] as never)).toEqual([HASH]);
+		expect(ctx.api.blobRequest).not.toHaveBeenCalled();
+	});
+
+	it("wants nothing, even for a file its vault names", async () => {
+		expect(wantedFromPayload(local as never).map((w) => w.hash)).toEqual([HASH]);
+		const state = { ...freshState((n) => new Uint8Array(n)), wants: [HASH] };
+		await syncWants(ctx, state, local as never);
+		expect(ctx.api.wants).toHaveBeenCalledWith([]);
+		expect(state.wants).toEqual([]);
+		expect(ctx.api.blobRequest).not.toHaveBeenCalled();
+	});
+
+	it("uploads nothing another device wants", async () => {
+		await uploadWanted(ctx, [{ hash: HASH, by: [WANTER] }], roster);
+		expect(ctx.api.deliver).not.toHaveBeenCalled();
+		expect(ctx.api.blobRequest).not.toHaveBeenCalled();
 	});
 });

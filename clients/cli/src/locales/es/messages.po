@@ -146,6 +146,10 @@ msgstr "{skipped, plural, one {Este archivo contenía # elemento, pero no coinci
 msgid "{unreadable, plural, one {# item in the file couldn't be opened.} other {# items in the file couldn't be opened.}}"
 msgstr "{unreadable, plural, one {# elemento del archivo no se pudo abrir.} other {# elementos del archivo no se pudieron abrir.}}"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{used} of {quota} used"
+msgstr "{used} de {quota} usado"
+
 #: clients/cli/src/commands/config.ts
 msgid "{value, plural, one {# minute} other {# minutes}}"
 msgstr "{value, plural, one {# minuto} other {# minutos}}"
@@ -153,6 +157,14 @@ msgstr "{value, plural, one {# minuto} other {# minutos}}"
 #: clients/cli/src/commands/sync.ts
 msgid "{vaultName} doesn't sync with any device yet. Add one with `bramble pair --invite`."
 msgstr "{vaultName} aún no se sincroniza con ningún dispositivo. Añada uno con `bramble pair --invite`."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox."
+msgstr "{vaultName} no usa el buzón."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} doesn't use the mailbox. Start it with `bramble mailbox account`, or `bramble mailbox server URL` for a server of your own."
+msgstr "{vaultName} no usa el buzón. Inícielo con `bramble mailbox account`, o con `bramble mailbox server URL` para un servidor propio."
 
 #: clients/cli/src/commands/export.ts
 msgid "{vaultName} has attachments ({attachmentCount}), which the command-line app can't read yet, so an export from here would be missing them. Export it from the desktop app."
@@ -178,6 +190,18 @@ msgstr "{vaultName} está desbloqueada."
 msgid "{vaultName} is up to date with your devices."
 msgstr "{vaultName} está al día con sus dispositivos."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} stopped using the mailbox on every device."
+msgstr "{vaultName} dejó de usar el buzón en todos los dispositivos."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox at {url}."
+msgstr "{vaultName} se sincroniza a través del buzón en {url}."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "{vaultName} syncs through the mailbox hosted by Bramble."
+msgstr "{vaultName} se sincroniza a través del buzón alojado por Bramble."
+
 #: clients/cli/src/commands/entries.ts
 msgid "{vaultName}: {count, plural, one {# entry} other {# entries}}"
 msgstr "{vaultName}: {count, plural, one {# entrada} other {# entradas}}"
@@ -198,6 +222,10 @@ msgstr "Un dispositivo"
 msgid "A passkey on \"{entryName}\" is damaged and can't be written to a KeePass file. Nothing was exported."
 msgstr "Una clave de acceso de \"{entryName}\" está dañada y no se puede escribir en un archivo KeePass. No se exportó nada."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "A token is at least 16 letters, digits, dashes or underscores"
+msgstr "Un token debe tener al menos 16 letras, números, guiones o guiones bajos"
+
 #: clients/cli/src/commands/entries.ts
 msgid "a username and password"
 msgstr "un nombre de usuario y una contraseña"
@@ -205,6 +233,26 @@ msgstr "un nombre de usuario y una contraseña"
 #: clients/cli/src/commands/pick.ts
 msgid "a vault's name"
 msgstr "el nombre de una caja fuerte"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Access token, if your server uses one (Enter for none):"
+msgstr "Token de acceso, si su servidor usa uno (Pulse Intro para ninguno):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account"
+msgstr "Cuenta"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Account number:"
+msgstr "Número de cuenta:"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Active until {date}"
+msgstr "Activo hasta el {date}"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Add an account number to start the mailbox"
+msgstr "Agregar un número de cuenta para iniciar el buzón"
 
 #: clients/cli/src/commands/sync.ts
 msgid "added {date}"
@@ -233,6 +281,10 @@ msgstr "No se pudo añadir el dispositivo."
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Aeroplane"
 msgstr "Avión"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "An account number is 25 digits"
+msgstr "Un número de cuenta tiene 25 dígitos"
 
 #: clients/cli/src/commands/pick.ts
 msgid "an entry's name"
@@ -290,6 +342,10 @@ msgstr "Cactus"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Cake"
 msgstr "Pastel"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Can't reach the mailbox; trying again soon"
+msgstr "No se puede acceder al buzón; se intentará de nuevo en breve"
 
 #: clients/cli/src/entries.ts
 msgid "Cardholder"
@@ -369,6 +425,14 @@ msgstr "Elefante"
 msgid "Email"
 msgstr "Correo electrónico"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Ended {date}"
+msgstr "Finalizado el {date}"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Enter just the server's address, like https://mailbox.example.com"
+msgstr "Introduzca solo la dirección del servidor, como https://mailbox.example.com"
+
 #: clients/cli/src/entries.ts
 msgid "Expiry"
 msgstr "Caducidad"
@@ -438,6 +502,10 @@ msgstr "oculto"
 msgid "Horse"
 msgstr "Caballo"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Hosted by Bramble"
+msgstr "Alojado por Bramble"
+
 #. The servers an SSH key is for
 #: clients/cli/src/entries.ts
 msgid "Hosts"
@@ -503,6 +571,16 @@ msgstr "inicio de sesión o nota"
 msgid "Looking for your devices; {vaultName} keeps syncing while it's unlocked."
 msgstr "Buscando sus dispositivos; {vaultName} sigue sincronizándose mientras esté desbloqueada."
 
+#. A label: which mailbox the vault syncs through
+#: clients/cli/src/commands/mailbox.ts
+msgid "Mailbox"
+msgstr "Buzón"
+
+#. A line of `sync`'s output; {mailbox} is how the mailbox's last round went
+#: clients/cli/src/commands/sync.ts
+msgid "Mailbox: {mailbox}"
+msgstr "Buzón: {mailbox}"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Master password for {vaultName}, to add a device:"
 msgstr "Contraseña maestra de {vaultName}, para añadir un dispositivo:"
@@ -564,6 +642,10 @@ msgstr "Indique el código: `bramble pair <code>`."
 msgid "Name the entry: `bramble add <login|note> <name>`."
 msgstr "Indique la entrada: `bramble add <login|note> <name>`."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Name the server: `bramble mailbox server URL`."
+msgstr "Indique el nombre del servidor: `bramble mailbox server URL`."
+
 #: clients/cli/src/commands/entries.ts
 msgid "Name what to search for: `bramble search <text>`."
 msgstr "Indique qué buscar: `bramble search <text>`."
@@ -621,6 +703,10 @@ msgstr "No hay ninguna caja fuerte para emparejar."
 msgid "No vaults on this device. Create one with `bramble vault create`."
 msgstr "No hay cajas fuertes en este dispositivo. Cree una con `bramble vault create`."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Not active yet"
+msgstr "Aún no activo"
+
 #: clients/cli/src/commands/sync.ts
 msgid "Not added: {deviceName} showed different symbols."
 msgstr "No se ha añadido: {deviceName} mostró símbolos diferentes."
@@ -637,6 +723,10 @@ msgstr "Notas"
 #: clients/cli/src/commands/import.ts
 msgid "Nothing new: everything in this file is already in {vaultName}."
 msgstr "Nada nuevo: todo lo que hay en este archivo ya está en {vaultName}."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Nothing was changed."
+msgstr "No se cambió nada."
 
 #: clients/cli/src/commands/entries.ts
 msgid "Nothing was deleted."
@@ -658,6 +748,20 @@ msgstr "Número"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Octopus"
 msgstr "Pulpo"
+
+#. This device doesn't use the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off"
+msgstr "Desactivado"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Off on this device"
+msgstr "Desactivado en este dispositivo"
+
+#. This device uses the mailbox
+#: clients/cli/src/commands/mailbox.ts
+msgid "On"
+msgstr "Activado"
 
 #: clients/cli/src/commands/sync.ts
 msgid "On your other device, choose to join a vault you have, and enter:"
@@ -732,9 +836,17 @@ msgstr "Cerdo"
 msgid "Pin"
 msgstr "Alfiler"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Pipe the account number in, as in `bramble mailbox account < number.txt`."
+msgstr "Pase el número de cuenta por una tubería, como en `bramble mailbox account < number.txt`."
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Pizza"
 msgstr "Pizza"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Posting is paused for this account"
+msgstr "La publicación está en pausa para esta cuenta"
 
 #: clients/cli/src/entries.ts
 msgid "Private key"
@@ -812,6 +924,10 @@ msgstr "Seleccionar una entrada"
 msgid "Sending {vaultName}..."
 msgstr "Enviando {vaultName}..."
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "Server address:"
+msgstr "Dirección del servidor:"
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Smiley"
 msgstr "Carita sonriente"
@@ -819,6 +935,15 @@ msgstr "Carita sonriente"
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Spanner"
 msgstr "Llave inglesa"
+
+#. A label: how the mailbox's last round went
+#: clients/cli/src/commands/mailbox.ts
+msgid "Status"
+msgstr "Estado"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Stop using the mailbox for {vaultName}? Every device stops syncing through it."
+msgstr "¿Dejar de usar el buzón para {vaultName}? Todos los dispositivos dejarán de sincronizarse a través de él."
 
 #: clients/cli/src/commands/sync.ts
 msgid "Stopped: the terminal closed."
@@ -831,6 +956,11 @@ msgstr "Fresa"
 #: clients/cli/src/commands/sync.ts
 msgid "Sync isn't available here."
 msgstr "La sincronización no está disponible aquí."
+
+#. The mailbox's last round on this device went through; {at} is a date and time
+#: clients/cli/src/commands/mailbox.ts
+msgid "Synced {at}"
+msgstr "Sincronizado {at}"
 
 #: clients/cli/src/entries.ts
 msgid "Tags"
@@ -873,6 +1003,10 @@ msgstr "Esa caja fuerte ya no está en este dispositivo."
 msgid "The code expired before a device used it."
 msgstr "El código caducó antes de que ningún dispositivo lo usara."
 
+#: clients/cli/src/commands/sync.ts
+msgid "The desktop app has these vaults unlocked, so it does the syncing. Lock it there to sync from here."
+msgstr "La aplicación de escritorio tiene estas cajas fuertes desbloqueadas, por lo que realiza la sincronización. Bloquéela allí para sincronizar desde aquí."
+
 #. A device asking to join, which gave no name
 #: clients/cli/src/commands/sync.ts
 msgid "the device"
@@ -893,6 +1027,18 @@ msgstr "El archivo KeePass necesita una contraseña. No se exportó nada."
 #: clients/cli/src/commands/config.ts
 msgid "The language bramble speaks; auto follows the terminal's"
 msgstr "El idioma que usa bramble; auto sigue el del terminal"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox doesn't recognize this account number"
+msgstr "El buzón no reconoce este número de cuenta"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox is full"
+msgstr "El buzón está lleno"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "The mailbox only delivers right now"
+msgstr "El buzón solo entrega ahora mismo"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "The master password can't be empty."
@@ -918,11 +1064,16 @@ msgstr "Las contraseñas no coincidían. No se exportó nada."
 msgid "The relay couldn't take a short code. On your other device, choose to join a vault you have, and enter:"
 msgstr "El relay no pudo aceptar un código corto. En su otro dispositivo, elija unirse a una caja fuerte que ya tenga e introduzca:"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "The server didn't accept the access token"
+msgstr "El servidor no aceptó el token de acceso"
+
 #: clients/cli/src/session/session.ts
 msgid "The vault didn't open."
 msgstr "La caja fuerte no se abrió."
 
 #: clients/cli/src/session/session.ts
+#: clients/cli/src/sync/host.ts
 #: clients/cli/src/sync/keys.ts
 msgid "The vault is locked."
 msgstr "La caja fuerte está bloqueada."
@@ -941,8 +1092,12 @@ msgid "There's no vault on this device yet. Create one with `bramble init`."
 msgstr "Todavía no hay ninguna caja fuerte en este dispositivo. Cree una con `bramble init`."
 
 #: clients/cli/src/commands/sync.ts
-msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
-msgstr "Estas son las cajas fuertes de la aplicación de escritorio, y la aplicación se encarga de su sincronización: empareje y sincronice este dispositivo allí."
+#~ msgid "These are the desktop app's vaults, and the app does their syncing: pair and sync this device there."
+#~ msgstr "Estas son las cajas fuertes de la aplicación de escritorio, y la aplicación se encarga de su sincronización: empareje y sincronice este dispositivo allí."
+
+#: clients/cli/src/commands/sync.ts
+msgid "These are the desktop app's vaults, and this version of the app syncs them on its own. Update it to sync them from here too."
+msgstr "Estas son las cajas fuertes de la aplicación de escritorio, y esta versión de la aplicación las sincroniza por su cuenta. Actualícela para sincronizarlas también desde aquí."
 
 #: clients/cli/src/commands/vaults.ts
 msgid "These are the desktop app's vaults: remove one in the app, which also clears what it keeps for the vault outside this folder (its Touch ID key, saved backup credentials, browser link). Nothing was removed."
@@ -957,11 +1112,31 @@ msgstr "Esta copia de seguridad no tiene contraseña maestra, así que no se pue
 msgid "this device"
 msgstr "Este dispositivo"
 
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device"
+msgstr "Este dispositivo"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device doesn't trust the mailbox's certificate"
+msgstr "Este dispositivo no confía en el certificado del buzón"
+
 #: clients/cli/src/session/vaults.ts
 msgid "This device has more than one vault. Pick one with --vault, or `bramble select`:\n"
 "{list}"
 msgstr "Este dispositivo tiene más de una caja fuerte. Elija una con --vault o con `bramble select`:\n"
 "{list}"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device needs an https:// address for the mailbox"
+msgstr "Este dispositivo necesita una dirección https:// para el buzón"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device stopped using the mailbox for {vaultName}. Your other devices keep using it."
+msgstr "Este dispositivo dejó de usar el buzón para {vaultName}. Sus otros dispositivos siguen usándolo."
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "This device uses the mailbox for {vaultName}."
+msgstr "Este dispositivo usa el buzón para {vaultName}."
 
 #: clients/cli/src/sync/keys.ts
 msgid "this device's signing key can't be read"
@@ -1071,6 +1246,10 @@ msgstr "Usando las cajas fuertes de la aplicación de escritorio."
 #: clients/cli/src/commands/vaults.ts
 msgid "Vault name (optional):"
 msgstr "Nombre de la caja fuerte (opcional):"
+
+#: clients/cli/src/commands/mailbox.ts
+msgid "Waiting for another device to add this one"
+msgstr "Esperando a que otro dispositivo añada este"
 
 #: clients/cli/src/commands/sync.ts
 msgid "Waiting for approval..."

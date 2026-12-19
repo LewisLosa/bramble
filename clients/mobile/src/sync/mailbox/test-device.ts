@@ -27,11 +27,14 @@ import {
 import type { QuarantineRecord } from "@core/vault/quarantine";
 import type { TestMailbox } from "./test-server";
 
+/** A phone keeps files, so its engine always has a file store. */
+type PhoneContext = MailboxContext & { blobs: NonNullable<MailboxContext["blobs"]> };
+
 export interface TestDevice {
 	name: string;
 	sigKey: string;
 	signer: MailboxSigner;
-	ctx: MailboxContext;
+	ctx: PhoneContext;
 	state: MailboxState;
 	vault: ReturnType<typeof harness> & { files: FileMutations };
 	blobs: BlobStore;
@@ -140,7 +143,7 @@ export async function testGroup(
 			vaultId: "v",
 			current: () => current.value,
 		});
-		const ctx: MailboxContext = {
+		const ctx: PhoneContext = {
 			api: mailboxApi({
 				http: fetchTransport,
 				server: {

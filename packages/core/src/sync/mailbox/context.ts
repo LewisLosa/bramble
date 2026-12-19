@@ -11,7 +11,9 @@ export interface MailboxContext {
 	api: MailboxApi;
 	crypto: MailboxCryptoPort;
 	vault: MailboxVaultPort;
-	blobs: { store: BlobStore; mover: MailboxBlobMover };
+	/** Absent on a device that keeps no files (the CLI): it wants none and uploads none, and it
+	 * acknowledges each delivery without downloading it. */
+	blobs?: { store: BlobStore; mover: MailboxBlobMover };
 	groupKeyB64: string;
 	sigKey: string;
 	now: () => number;
