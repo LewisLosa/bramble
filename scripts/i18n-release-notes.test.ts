@@ -34,3 +34,13 @@ describe("translateNotes", () => {
 		assert.deepEqual(out, ["Titel.\n\n- Eins zwei."]);
 	});
 });
+
+describe("the app's labels a note names", () => {
+	it("names each with the app's translation, not a word that only starts a sentence", async () => {
+		const { labelsIn } = await import("./i18n/po.mjs");
+		const words = labelsIn("de", "On Linux, turn on Fingerprint in Settings → Security.");
+		assert.match(words, /"Fingerprint" is "Fingerabdruck"/);
+		assert.match(words, /"Settings" is "Einstellungen"/);
+		assert.doesNotMatch(words, /"On" is/);
+	});
+});

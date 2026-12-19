@@ -9,6 +9,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { join } from "node:path";
 import { APP_STORE_MIRRORS, FASTLANE_DIR, SOURCE } from "./locales.mjs";
 import { fitToLimit, forEachLocale, translateText } from "./ollama.mjs";
+import { labelsIn, termsFor } from "./po.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const SOURCE_DIR = "en-US";
@@ -44,7 +45,8 @@ export async function run() {
 			let value;
 			if (VERBATIM.has(file)) value = en;
 			else if (file === KEYWORDS) value = await translateKeywords(name, en);
-			else if (PROSE.has(file)) value = await translateText(name, en);
+			else if (PROSE.has(file))
+				value = await translateText(name, en, `${termsFor(code)} ${labelsIn(code, en)}`);
 			else value = en; // unknown file: copy through
 			writeFileSync(target, value);
 			if (!SEARCH.has(file)) recordSource(target, en);

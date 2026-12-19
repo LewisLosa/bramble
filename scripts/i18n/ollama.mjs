@@ -42,7 +42,8 @@ const GUIDANCE =
 	`its imperative too ("Wählen Sie", "Elija", "Choisissez", "Scelga"); never use informal ` +
 	`address, not even in a short tip. Preserve placeholders verbatim and in place ({appName}, %s, ` +
 	`%d, %@, %lld, %1$s and similar). Never translate brand or standard terms (Bramble, ` +
-	`Face ID, Touch ID, Optic ID, AES-256-GCM, KeePass, TOTP). In Spanish, "vault" is "caja fuerte", never "bóveda".`;
+	`Face ID, Touch ID, Optic ID, AES-256-GCM, KeePass, TOTP). In Spanish, "vault" is "caja fuerte", never "bóveda". ` +
+	`In German, a quotation opens with „ and closes with “.`;
 
 // Appended to the translation prompts: a cheap self-review pass catches the failures we
 // otherwise only detect after the fact (count/placeholder drift) or not at all (stilted

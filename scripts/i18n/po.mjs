@@ -81,6 +81,31 @@ export function termsFor(code) {
 		: "";
 }
 
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether `text` names the label `id`: several words in any case, or one word that doesn't
+ * just begin a sentence ("On Linux" names no "On" toggle). */
+function names(text, id) {
+	const label = id.replace(/[.!?]$/, "");
+	if (label.length < 3 || /[{}<>%\n]/.test(label)) return false;
+	if (label.includes(" ")) return new RegExp(`\\b${escape(label)}\\b`, "i").test(text);
+	return new RegExp(`(?<![.!?:]\\s|^|\\n|- )\\b${escape(label)}\\b`).test(text);
+}
+
+/**
+ * The app's labels that `text` names, with core's translation for `code`, as an instruction: prose
+ * about the app (release notes, the store's text) then calls a setting what the app calls it.
+ */
+export function labelsIn(code, text) {
+	const pairs = [...translationsIn(PO_CATALOG(code))]
+		.filter(([id, str]) => id !== str && names(text, id))
+		.map(([id, str]) => `"${id.replace(/[.!?]$/, "")}" is "${str.replace(/[.!?]$/, "")}"`);
+	return pairs.length
+		? `The app's own labels this text names are, in this language: ${pairs.join("; ")}. ` +
+				"Call each what the app calls it, and quote a setting's name the way this language quotes."
+		: "";
+}
+
 /** Each msgid's translation in another catalog of the same locale; empty when it has none. */
 function translationsIn(path) {
 	try {

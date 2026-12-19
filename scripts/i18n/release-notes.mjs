@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { RELEASE_NOTES_DIR, SOURCE } from "./locales.mjs";
 import { forEachLocale, translateBatch } from "./ollama.mjs";
+import { labelsIn, termsFor } from "./po.mjs";
 import { flushSources, recordSource, sourceChanged } from "./source-hash.mjs";
 
 const RULES =
@@ -60,9 +61,10 @@ export async function run() {
 				return;
 			}
 			const notes = stale.map(({ en }) => splitFrontMatter(en));
+			const words = [termsFor(code), labelsIn(code, notes.map((n) => n.body).join("\n"))];
 			const bodies = await translateNotes(
 				notes.map((n) => n.body),
-				(lines) => translateBatch(`${name}. ${RULES}`, lines),
+				(lines) => translateBatch([name, RULES, ...words].filter(Boolean).join(" "), lines),
 			);
 			stale.forEach(({ target, en }, i) => {
 				writeFileSync(target, `${notes[i].front}\n${bodies[i]}\n`);
