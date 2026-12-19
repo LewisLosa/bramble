@@ -17,8 +17,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // versionCode is committed (not computed at build) so a rebuild of a tag carries the same
         // code. `pnpm run release android` bumps it to seconds-since-2020, kept monotonic.
-        versionCode 219729857
-        versionName "0.41.0"
+        versionCode 219878778
+        versionName "0.42.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs scripts/build-crypto-ffi.sh builds vault_crypto for. JNA's AAR also carries
         // jnidispatch for armeabi, mips and mips64, where the app couldn't load its crypto anyway.

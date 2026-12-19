@@ -1,0 +1,10 @@
+What's new in this release:
+
+- Custom fields can be a link, recovery codes or a Login ID, and you can drag them into any order.
+- Large vaults open several times faster.
+- Fetch site icons in Settings gets a site's icon when Bramble has none. It's off by default.
+- Uploading an image for an item's icon works.
+- A phone restored from a backup can set up sync again.
+- Various fixes and UI improvements.
+
+No account needed, and anything that leaves your device is end-to-end encrypted.
