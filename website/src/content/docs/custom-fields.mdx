@@ -1,0 +1,80 @@
+---
+title: Custom fields
+description: Extra fields on any item, in the order you choose, including links, a site's recovery codes and a Login ID.
+section: start
+kind: guide
+order: 4
+since: "be52dbbd"
+updatedDate: 2026-12-15
+keywords:
+  - custom field
+  - extra field
+  - Add field
+  - recovery codes
+  - backup codes
+  - 2FA backup codes
+  - two-factor backup codes
+  - Copy next
+  - Mark used
+  - Replace with new codes
+  - Login ID
+  - account name
+  - sign in with email
+  - link
+  - mailto
+  - reorder fields
+  - drag
+  - API key
+---
+
+Any item can hold extra fields. Open it, choose **Edit**, then **Add field** under **Custom fields**. Give the field a name and choose its **Type**:
+
+| Type | What it does |
+| --- | --- |
+| **Text** | Shows the value as typed. |
+| **Password** | Masks the value until you choose **Show value**. |
+| **Link** | Opens the value in the app your device uses for it, such as an email address in your mail app. |
+| **Recovery codes** | Keeps a site's backup codes one by one, and which ones you've used. |
+| **Login ID** | Logins only. Fills the page's username box instead of the **Username**. |
+
+Every field has its own copy button, so an API key or an account number is one click away.
+
+## Change the order
+
+Drag a field by the handle at its left. From the keyboard, move to the handle with Tab, press Space, move the field with the arrow keys and press Space again. Escape puts it back.
+
+The order you set is the order everywhere: in the item, in the list's copy menu and in exports.
+
+## Recovery codes
+
+When you turn on two-factor sign-in, a site usually gives you a set of backup codes. To keep them:
+
+1. Add a field and choose **Recovery codes**.
+2. Paste the whole list into **Paste your codes**. Under the box, Bramble shows the codes it found, and lists what it took out, such as a heading, after **Removed**. Edit the box until the list is right.
+3. Save.
+
+To use one, open the item and choose **Copy next**. It copies the first code you haven't used. Once the site accepts it, choose **Mark used**. Copying alone doesn't mark a code, in case the site didn't take it. You can also tick the box beside any code. Used codes fold away under **used**; untick one to bring it back.
+
+When only a few are left, Bramble says **Get new codes from the site**. Get a new set there, then in **Edit** choose **Replace with new codes** and paste them.
+
+The list's copy menu copies the next unused code too. Marks reach your other devices, even when two devices mark codes at the same time. Recovery codes are never filled on web pages.
+
+## Links
+
+Type the address the way you'd say it. An email address opens your mail app, a phone number starting with + opens your phone app, and a website opens in your browser. An address with its own scheme, such as `ssh://` or `gopher://`, opens in the app set for it. Under the box, Bramble shows what it opens.
+
+Bramble doesn't open every kind of link. Links to files and network shares (`file:`, `smb:`), scripts (`javascript:`) and others are kept as text, marked **Saved as text**. You can still copy them.
+
+A link doesn't change where a login fills. That's set by the login's **Websites**.
+
+## Login ID
+
+Some sites sign you in with something other than your username, such as an email address or an account number. Make that field a **Login ID**, and Bramble fills it in the page's username box instead of the **Username**. The username stays in the item and still copies.
+
+A login has one Login ID. Choosing it for another field turns the first one back to **Text**.
+
+The Login ID fills in the browser, in AutoFill on iPhone, iPad and Android, and from Quick Access in the desktop app.
+
+## Devices with an older version
+
+Bramble before 1.50 in Chrome, 1.47 in Firefox, 0.28 on the desktop, 0.41 on Android and 1.36 on iPhone and iPad shows links and Login IDs as text, and recovery codes as one **Hidden** field. Editing the item there drops the used marks, so update every device first. From those versions on, a field keeps its type, even where the **Type** menu offers only **Visible** and **Hidden**.
