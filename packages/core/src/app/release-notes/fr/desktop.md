@@ -1,16 +1,12 @@
 ---
-version: 0.28.0
+version: 0.29.0
 ---
 
-Les identifiants affichent l’icône de leur site, et vous pouvez accepter le risque pour un mot de passe que vous ne pouvez pas modifier.
+Les champs personnalisés peuvent être un lien, les codes de récupération d'un site ou un identifiant, et sur Linux une empreinte digitale déverrouille Bramble après un verrouillage automatique.
 
-- Les identifiants affichent l’icône de leur site et les cartes affichent celle de leur réseau, et vous pouvez attribuer à chaque élément sa propre icône.
-- Vous pouvez accepter le risque pour un identifiant faible, réutilisé ou compromis que vous ne pouvez pas modifier, et il n’est plus compté comme à risque.
-- L’option Déverrouiller à l’ouverture attend que la fenêtre de Bramble ait le focus, afin que Windows Hello et Touch ID ne s’affichent plus par-dessus les autres applications.
-- Sur un Mac, un verrouillage de Touch ID n’affiche plus Touch ID comme étant désactivé.
-- Zen, Floorp et LibreWolf se connectent à l’application de bureau sans que Firefox soit installé.
-- Un relais auto-hébergé sans TLS fonctionne, et l’adresse des serveurs ICE suit votre relais, sauf si vous la définissez manuellement.
-- La boîte aux lettres fonctionne dans chaque coffre-fort qui en possède une.
-- Les coffres-forts volumineux se déverrouillent et s’enregistrent plus rapidement.
-- Le coréen et les autres méthodes de saisie fonctionnent dans le champ de recherche du coffre-fort.
-- Diverses corrections et améliorations de l’interface.
+- Les champs personnalisés peuvent être un lien, les codes de récupération d'un site ou l'identifiant d'une connexion, et vous pouvez les faire glisser dans l'ordre de votre choix.
+- Sur Linux, activez « Empreinte digitale » dans Paramètres → Sécurité pour déverrouiller avec votre empreinte digitale après un verrouillage automatique.
+- L'option « Récupérer les icônes de site » des Paramètres récupère l'icône d'un site pour lequel Bramble n'en a aucune. Elle est désactivée par défaut.
+- Le téléversement d'une image comme icône d'un élément n'échoue plus avec le message « Impossible de lire cette image ».
+- Un appareil restauré à partir de la sauvegarde d'un autre peut maintenant configurer à nouveau la synchronisation dans Paramètres → Synchronisation.
+- Diverses corrections et améliorations de l’interface utilisateur.

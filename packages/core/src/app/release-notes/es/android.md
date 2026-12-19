@@ -1,14 +1,12 @@
 ---
-version: 0.41.0
+version: 0.42.0
 ---
 
-Los inicios de sesión muestran el icono de su sitio y puede aceptar el riesgo en una contraseña que no puede cambiar.
+Las cajas fuertes grandes se abren varias veces más rápido, y los campos personalizados pueden ser un enlace, los códigos de recuperación de un sitio o un ID de inicio de sesión.
 
-- Los inicios de sesión muestran el icono de su sitio y las tarjetas el de su red, y puede asignar a cualquier elemento su propio icono.
-- Acepte el riesgo en un inicio de sesión débil, reutilizado o filtrado que no puede cambiar y dejará de contarse como en riesgo.
-- Bramble ya no se cierra inesperadamente al iniciarse en teléfonos con páginas de memoria de 16 KB.
-- Añadir una llave de seguridad ya no bloquea la caja fuerte cuando el bloqueo automático está configurado como Inmediato.
-- El buzón funciona en todas las cajas fuertes que lo tienen.
-- Las cajas fuertes grandes se desbloquean y guardan más rápido.
-- El coreano y otros métodos de entrada funcionan en el cuadro de búsqueda de la caja fuerte.
+- Los campos personalizados pueden ser un enlace, los códigos de recuperación de un sitio o, en un inicio de sesión, su ID de inicio de sesión, y puede arrastrarlos para ordenarlos como quiera.
+- Las cajas fuertes grandes se abren varias veces más rápido y se guardan más rápido.
+- La opción «Obtener iconos de sitios web» de Configuración obtiene el icono de un sitio para el que Bramble no tiene ninguno. Está desactivada de forma predeterminada.
+- Subir una imagen como icono de un elemento ya no falla con «No se pudo leer esa imagen».
+- Un dispositivo restaurado desde la copia de seguridad de otro ya puede volver a configurar la sincronización en Configuración → Sincronización.
 - Diversas correcciones y mejoras de la interfaz.

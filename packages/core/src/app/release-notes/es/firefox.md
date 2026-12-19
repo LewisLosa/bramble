@@ -1,13 +1,9 @@
 ---
-version: 1.47.0
+version: 1.48.0
 ---
 
-Los inicios de sesión muestran el icono de su sitio y puede aceptar el riesgo de una contraseña que no puede cambiar.
+Los campos personalizados pueden ser un enlace, los códigos de recuperación de un sitio o, en un inicio de sesión, su ID de inicio de sesión, y puede arrastrarlos para ordenarlos como quiera.
 
-- Los inicios de sesión muestran el icono de su sitio y las tarjetas, el de su red, y puede dar a cualquier elemento su propio icono.
-- La opción Obtener iconos de sitios web en Ajustes obtiene el icono de un sitio del que Bramble no tiene ninguno. Está desactivada de forma predeterminada.
-- Puede aceptar el riesgo en un inicio de sesión débil, reutilizado o filtrado que no puede cambiar, y este deja de contarse como en riesgo.
-- El menú de autocompletado coincide con el aspecto claro u oscuro de la página y se abre centrado en un campo ancho.
-- Las cajas fuertes grandes se desbloquean y guardan más rápido.
-- Los métodos de entrada de coreano y de otros idiomas funcionan en el cuadro de búsqueda de la caja fuerte.
+- Los campos personalizados pueden ser un enlace, los códigos de recuperación de un sitio o, en un inicio de sesión, su ID de inicio de sesión, y puede arrastrarlos para ordenarlos como quiera.
+- «Obtener iconos de sitios web» también obtiene el icono de un sitio que redirige, por ejemplo, a su dirección www.
 - Diversas correcciones y mejoras de la interfaz.

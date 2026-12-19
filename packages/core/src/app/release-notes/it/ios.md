@@ -1,14 +1,12 @@
 ---
-version: 1.36.0
+version: 1.37.0
 ---
 
-Gli accessi mostrano l'icona del sito e si può accettare il rischio su una password che non è possibile modificare.
+I campi personalizzati possono essere un link, i codici di recupero di un sito o un ID di accesso, e le casseforti di grandi dimensioni si aprono e si salvano più rapidamente.
 
-- Gli accessi mostrano l'icona del sito e le carte quella del circuito, e si può assegnare a qualsiasi elemento un'icona personalizzata.
-- Accettare il rischio su un accesso debole, riutilizzato o violato che non può essere modificato fa sì che non venga più considerato a rischio.
-- L'aggiunta di una chiave di sicurezza non blocca più la cassaforte quando il blocco automatico è impostato su Immediato.
-- Lo sblocco con una delle diverse chiavi di sicurezza non fallisce più per una mancata corrispondenza.
-- La casella funziona in ogni cassaforte che ne è dotata.
-- Le casseforti di grandi dimensioni si sbloccano e salvano più velocemente.
-- Il metodo di input coreano e gli altri metodi funzionano nel campo di ricerca della cassaforte.
+- I campi personalizzati possono essere un link, i codici di recupero di un sito o, in un accesso, il suo ID di accesso, e possono essere trascinati in qualsiasi ordine.
+- Le casseforti di grandi dimensioni si aprono e si salvano più rapidamente.
+- «Recuperare le icone dei siti» in Impostazioni ottiene l'icona da un sito per cui Bramble non ne ha nessuna. L'opzione è disattivata per impostazione predefinita.
+- Il caricamento di un'immagine come icona di un elemento non fallisce più con «Impossibile leggere quell'immagine».
+- Un dispositivo ripristinato dal backup di un altro dispositivo può ora configurare di nuovo la sincronizzazione in Impostazioni → Sincronizzazione.
 - Varie correzioni e miglioramenti all'interfaccia.

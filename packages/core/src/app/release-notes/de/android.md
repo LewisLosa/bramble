@@ -1,14 +1,12 @@
 ---
-version: 0.41.0
+version: 0.42.0
 ---
 
-Logins zeigen das Symbol ihrer Website, und Sie können das Risiko bei einem Passwort, das Sie nicht ändern können, akzeptieren.
+Große Tresore öffnen sich um ein Vielfaches schneller, und benutzerdefinierte Felder können ein Link, die Wiederherstellungscodes einer Website oder eine Anmelde-ID sein.
 
-- Logins zeigen das Symbol ihrer Website, Karten das ihres Netzwerks, und Sie können jedem Eintrag ein eigenes Symbol geben.
-- Sie können das Risiko bei einem schwachen, wiederverwendeten oder kompromittierten Login akzeptieren, den Sie nicht ändern können, und er zählt dann nicht mehr als gefährdet.
-- Bramble stürzt beim Start auf Smartphones mit 16-KB-Speicherseiten nicht mehr ab.
-- Das Hinzufügen eines Sicherheitsschlüssels sperrt den Tresor nicht mehr, wenn die automatische Sperre auf „Sofort“ eingestellt ist.
-- Das Postfach funktioniert in jedem Tresor, der eines hat.
-- Große Tresore lassen sich schneller entsperren und speichern.
-- Koreanische und andere Eingabemethoden funktionieren im Suchfeld des Tresors.
+- Benutzerdefinierte Felder können ein Link, die Wiederherstellungscodes einer Website oder die Anmelde-ID eines Logins sein, und Sie können sie in eine beliebige Reihenfolge ziehen.
+- Große Tresore öffnen sich um ein Vielfaches schneller und werden schneller gespeichert.
+- „Website-Icons abrufen“ in den Einstellungen holt das Icon von einer Website, für die Bramble keines hat. Es ist standardmäßig deaktiviert.
+- Das Hochladen eines Bildes für das Icon eines Elements schlägt nicht mehr mit „Dieses Bild konnte nicht gelesen werden“ fehl.
+- Ein Gerät, das aus dem Backup eines anderen Geräts wiederhergestellt wurde, kann die Synchronisierung jetzt in Einstellungen → Synchronisierung erneut einrichten.
 - Verschiedene Fehlerbehebungen und Verbesserungen der Benutzeroberfläche.

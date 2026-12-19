@@ -1,14 +1,12 @@
 ---
-version: 0.41.0
+version: 0.42.0
 ---
 
-Logins show their site's icon, and you can accept the risk on a password you can't change.
+Large vaults open several times faster, and custom fields can be a link, a site's recovery codes or a Login ID.
 
-- Logins show their site's icon and cards their network's, and you can give any item its own icon.
-- Accept risk on a weak, reused or breached login you can't change, and it stops counting as at risk.
-- Bramble no longer crashes at launch on phones with 16 KB memory pages.
-- Adding a security key no longer locks the vault when auto-lock is set to Immediate.
-- The mailbox works in every vault that has one.
-- Large vaults unlock and save faster.
-- Korean and other input methods work in the vault search box.
+- Custom fields can be a link, a site's recovery codes or a login's Login ID, and you can drag them into any order.
+- Large vaults open several times faster, and save faster.
+- Fetch site icons in Settings gets the icon from a site Bramble has none for. It's off by default.
+- Uploading an image for an item's icon no longer fails with "Couldn't read that image".
+- A device restored from another one's backup can now set up sync again in Settings → Sync.
 - Various fixes and UI improvements.

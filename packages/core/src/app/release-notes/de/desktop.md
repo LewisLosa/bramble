@@ -1,16 +1,12 @@
 ---
-version: 0.28.0
+version: 0.29.0
 ---
 
-Logins zeigen das Symbol ihrer Website, und Sie können das Risiko bei einem Passwort akzeptieren, das Sie nicht ändern können.
+Benutzerdefinierte Felder können ein Link, die Wiederherstellungscodes einer Website oder eine Anmelde-ID sein, und unter Linux entsperrt ein Fingerabdruck Bramble nach einer automatischen Sperre.
 
-- Logins zeigen das Symbol ihrer Website und Karten das Symbol ihres Netzwerks, und Sie können jedem Eintrag ein eigenes Symbol geben.
-- Akzeptieren Sie das Risiko bei einem schwachen, wiederverwendeten oder kompromittierten Login, den Sie nicht ändern können, und er zählt nicht mehr als gefährdet.
-- „Beim Öffnen entsperren“ wartet, bis das Bramble-Fenster den Fokus hat, sodass Windows Hello und Touch ID nicht mehr über anderen Apps erscheinen.
-- Auf einem Mac zeigt eine Touch-ID-Sperre Touch ID nicht mehr als deaktiviert an.
-- Zen, Floorp und LibreWolf verknüpfen sich mit der Desktop-App, ohne dass Firefox installiert ist.
-- Ein selbst gehostetes Relay ohne TLS funktioniert, und die ICE-Server-Adresse folgt Ihrem Relay, es sei denn, Sie legen sie manuell fest.
-- Das Postfach funktioniert in jedem Tresor, der eines hat.
-- Große Tresore lassen sich schneller entsperren und speichern.
-- Koreanische und andere Eingabemethoden funktionieren im Suchfeld des Tresors.
-- Verschiedene Fehlerbehebungen und UI-Verbesserungen.
+- Benutzerdefinierte Felder können ein Link, die Wiederherstellungscodes einer Website oder die Anmelde-ID eines Logins sein, und Sie können sie in eine beliebige Reihenfolge ziehen.
+- Aktivieren Sie unter Linux „Fingerabdruck“ in Einstellungen → Sicherheit, um nach einer automatischen Sperre mit Ihrem Fingerabdruck zu entsperren.
+- „Website-Icons abrufen“ in den Einstellungen holt das Icon von einer Website, für die Bramble keines hat. Es ist standardmäßig deaktiviert.
+- Das Hochladen eines Bildes für das Icon eines Elements schlägt nicht mehr mit „Dieses Bild konnte nicht gelesen werden“ fehl.
+- Ein Gerät, das aus dem Backup eines anderen Geräts wiederhergestellt wurde, kann die Synchronisierung jetzt in Einstellungen → Synchronisierung erneut einrichten.
+- Verschiedene Fehlerbehebungen und Verbesserungen der Benutzeroberfläche.

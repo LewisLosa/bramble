@@ -1,14 +1,12 @@
 ---
-version: 1.36.0
+version: 1.37.0
 ---
 
-Les identifiants affichent l’icône de leur site, et vous pouvez accepter le risque pour un mot de passe que vous ne pouvez pas modifier.
+Les champs personnalisés peuvent être un lien, les codes de récupération d'un site ou un identifiant, et les grands coffres-forts s'ouvrent et s'enregistrent plus vite.
 
-- Les identifiants affichent l’icône de leur site, les cartes affichent celle de leur réseau, et vous pouvez attribuer sa propre icône à n’importe quel élément.
-- Acceptez le risque pour un identifiant faible, réutilisé ou compromis que vous ne pouvez pas modifier, et il cesse d’être considéré comme à risque.
-- L’ajout d’une clé de sécurité ne verrouille plus le coffre-fort lorsque le verrouillage automatique est réglé sur Immédiat.
-- Le déverrouillage avec l’une des clés de sécurité ne se solde plus par une erreur de non-correspondance.
-- La boîte aux lettres fonctionne dans tous les coffres-forts qui en sont dotés.
-- Les coffres-forts volumineux se déverrouillent et s’enregistrent plus rapidement.
-- Les méthodes de saisie coréennes et autres fonctionnent dans le champ de recherche du coffre-fort.
+- Les champs personnalisés peuvent être un lien, les codes de récupération d'un site ou l'identifiant d'une connexion, et vous pouvez les faire glisser dans l'ordre de votre choix.
+- Les grands coffres-forts s'ouvrent et s'enregistrent plus vite.
+- L'option « Récupérer les icônes de site » des Paramètres récupère l'icône d'un site pour lequel Bramble n'en a aucune. Elle est désactivée par défaut.
+- Le téléversement d'une image comme icône d'un élément n'échoue plus avec le message « Impossible de lire cette image ».
+- Un appareil restauré à partir de la sauvegarde d'un autre peut maintenant configurer à nouveau la synchronisation dans Paramètres → Synchronisation.
 - Diverses corrections et améliorations de l’interface utilisateur.
