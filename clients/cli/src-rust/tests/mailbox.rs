@@ -217,17 +217,6 @@ fn the_hosted_mailbox_takes_an_account_number_from_a_pipe_and_shows_the_account(
         NUMBER.replace(' ', "")
     );
     let mailbox = common::start_mailbox_with(&[("ACCOUNTS", &accounts)]);
-    eprintln!("DEBUG accounts={accounts} url={}", mailbox.url);
-    let probe = std::process::Command::new("curl")
-        .args([
-            "-s",
-            "-H",
-            &format!("x-bramble-account: {NUMBER}"),
-            &format!("{}/v1/accounts/status", mailbox.url),
-        ])
-        .output()
-        .unwrap();
-    eprintln!("DEBUG status={}", String::from_utf8_lossy(&probe.stdout));
     let env = [("BRAMBLE_TEST_HOSTED_MAILBOX", mailbox.url.as_str())];
     let relay = common::start_relay();
     let a = Home::with_env(&env);
