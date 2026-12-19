@@ -2,8 +2,8 @@
 version: 1.51.0
 ---
 
-Os campos personalizados podem ser um link, os códigos de recuperação de um site ou, em um login, o seu ID de login, e você pode arrastá-los na ordem que quiser.
+Campos personalizados têm novos tipos, e você pode colocá-los em qualquer ordem.
 
-- Os campos personalizados podem ser um link, os códigos de recuperação de um site ou, em um login, o seu ID de login, e você pode arrastá-los na ordem que quiser.
-- A opção "Buscar ícones dos sites" também busca o ícone de um site que redireciona, como para seu endereço www.
-- Diversas correções e melhorias na interface.
+- Campos personalizados podem ser um link, os Códigos de recuperação de um site ou o ID de login de um login, e você pode arrastá-los para qualquer ordem.
+- Buscar ícones dos sites também obtém o ícone de um site que redireciona, como para seu endereço www.
+- Várias correções e melhorias na interface.
