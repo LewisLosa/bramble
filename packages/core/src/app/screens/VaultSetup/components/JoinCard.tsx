@@ -35,6 +35,8 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 	const [localError, setLocalError] = useState<string | null>(null);
 	// The join stopped because this device's sync keys are gone: the vaults still in a group.
 	const [keysLost, setKeysLost] = useState<string[] | null>(null);
+	// And they have left them since, so the device can join now.
+	const [keysLeft, setKeysLeft] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
 	const [scanning, setScanning] = useState(false);
 	// Scan-first on mobile, paste-only on the extension (no camera).
@@ -58,6 +60,7 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 		e.preventDefault();
 		setLocalError(null);
 		setKeysLost(null);
+		setKeysLeft(false);
 		if (!code.trim()) {
 			setLocalError(t`Enter the pairing code from your other device.`);
 			return;
@@ -171,10 +174,12 @@ export function JoinCard({ onJoin, busy, error, again, onCancel }: JoinCardProps
 			)}
 			{keysLost && (
 				<div className="space-y-2">
-					<p role="alert" className="text-sm text-destructive">
-						<Trans>This device can't join yet: its sync keys are gone.</Trans>
-					</p>
-					<SyncKeysLost vaultIds={keysLost} />
+					{!keysLeft && (
+						<p role="alert" className="text-sm text-destructive">
+							<Trans>This device can't join yet: its sync keys are gone.</Trans>
+						</p>
+					)}
+					<SyncKeysLost vaultIds={keysLost} onDone={() => setKeysLeft(true)} />
 				</div>
 			)}
 			{onCancel ? (

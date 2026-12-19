@@ -61,6 +61,7 @@ describe("joining on a device whose sync keys are gone", () => {
 		await waitFor(() => expect(h.removeMeta).toHaveBeenCalledWith("sync.group:old"));
 		expect(h.stopSyncSpike).toHaveBeenCalled();
 		expect(await screen.findByText(/Join again now/)).toBeTruthy();
+		expect(screen.queryByText(/can't join yet/)).toBeNull();
 	});
 
 	it("still shows any other join error as it is", async () => {
