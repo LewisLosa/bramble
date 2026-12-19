@@ -64,7 +64,7 @@ msgstr "{entryName} não tem o campo \"{field}\"."
 
 #: clients/cli/src/entries.ts
 msgid "{entryName} has no notes."
-msgstr "{entryName} não tem Notas."
+msgstr "{entryName} não tem notas."
 
 #: clients/cli/src/entries.ts
 msgid "{entryName} has no password."
@@ -72,11 +72,11 @@ msgstr "{entryName} não tem Senha."
 
 #: clients/cli/src/entries.ts
 msgid "{entryName} has no username."
-msgstr "{entryName} não tem Nome de usuário."
+msgstr "{entryName} não tem nome de usuário."
 
 #: clients/cli/src/entries.ts
 msgid "{entryName} has no website."
-msgstr "{entryName} não tem Website."
+msgstr "{entryName} não possui website."
 
 #: clients/cli/src/commands/entries.ts
 msgid "{field} (hidden)"
@@ -664,7 +664,7 @@ msgstr "Novo campo personalizado"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "New master password:"
-msgstr "Nova Senha Mestra:"
+msgstr "Nova senha mestra:"
 
 #: clients/cli/src/commands/entries.ts
 msgid "New password (leave empty to generate one):"
@@ -789,7 +789,7 @@ msgstr "Clipe"
 
 #: clients/cli/src/adapters/crypto.ts
 msgid "Passkeys aren't available in the command-line app."
-msgstr "As Chaves de Acesso não estão disponíveis no aplicativo de linha de comando."
+msgstr "As chaves de acesso não estão disponíveis no aplicativo de linha de comando."
 
 #: clients/cli/src/entries.ts
 msgid "Passphrase"
@@ -882,7 +882,7 @@ msgstr "Papai Noel"
 
 #: clients/cli/src/commands/export.ts
 msgid "Saved a backup of {vaultName} to {file}. It opens with the master password of {vaultName}, in any Bramble app or with `bramble vault create --backup-file`."
-msgstr "Um backup de {vaultName} foi salvo em {file}. Ele é aberto com a Senha Mestra de {vaultName}, em qualquer app Bramble ou com `bramble vault create --backup-file`."
+msgstr "Um backup de {vaultName} foi salvo em {file}. Ele abre com a senha mestra de {vaultName}, em qualquer aplicativo Bramble ou com `bramble vault create --backup-file`."
 
 #: clients/cli/src/commands/import.ts
 msgid "Say which app the file is from: `bramble import <file> --from <app>` ({names})."
@@ -981,7 +981,7 @@ msgstr "Esse arquivo de backup está danificado e não pode ser lido."
 
 #: clients/cli/src/session/session.ts
 msgid "That backup has no master password to open it with."
-msgstr "Esse backup não tem uma Senha Mestra para abri-lo."
+msgstr "Esse backup não possui uma senha mestra para abri-lo."
 
 #: clients/cli/src/commands/import.ts
 msgid "That doesn't look like a Bramble export (.bramble) file."
@@ -1105,7 +1105,7 @@ msgstr "Estes são os cofres do aplicativo para desktop: remova um no aplicativo
 
 #: clients/cli/src/commands/import.ts
 msgid "This backup has no master password, so it can't be opened."
-msgstr "Este backup não tem Senha Mestra, portanto não pode ser aberto."
+msgstr "Este backup não tem senha mestra, portanto não pode ser aberto."
 
 #. Marks the device you're on in the device list
 #: clients/cli/src/commands/sync.ts
@@ -1160,7 +1160,7 @@ msgstr "Isso remove {vaultName} deste dispositivo. Outros dispositivos no seu gr
 
 #: clients/cli/src/session/session.ts
 msgid "This vault has no master password set."
-msgstr "Este cofre não tem uma Senha Mestra definida."
+msgstr "Este cofre não tem senha mestra definida."
 
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Thumbs up"
@@ -1282,4 +1282,4 @@ msgstr "sim"
 
 #: clients/cli/src/commands/vaults.ts
 msgid "Your emergency code. It opens this vault if you forget the master password, and it is shown only now: write it down and keep it somewhere safe."
-msgstr "Seu código de emergência. Ele abre este cofre se você esquecer a Senha Mestra e é exibido apenas agora: anote-o e guarde-o em um local seguro."
+msgstr "Seu código de emergência. Ele abre este cofre se você esquecer a senha mestra e é mostrado apenas agora: anote-o e guarde-o em um local seguro."

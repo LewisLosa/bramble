@@ -38,8 +38,9 @@ const GUIDANCE =
 	`Keep the tone concise and trustworthy. Write buttons, labels and short captions the way ` +
 	`native UI does — normally the infinitive ("Neues Login erstellen", "Crear una cuenta", ` +
 	`"Créer un compte", "Creare un account") — not as an instruction addressed to the user. ` +
-	`Where a string IS a full sentence, use a FORMAL register ("Sie", "usted", "vous", "Lei"); ` +
-	`never use informal address. Preserve placeholders verbatim and in place ({appName}, %s, ` +
+	`Where a string IS a full sentence, use a FORMAL register ("Sie", "usted", "vous", "Lei"), ` +
+	`its imperative too ("Wählen Sie", "Elija", "Choisissez", "Scelga"); never use informal ` +
+	`address, not even in a short tip. Preserve placeholders verbatim and in place ({appName}, %s, ` +
 	`%d, %@, %lld, %1$s and similar). Never translate brand or standard terms (Bramble, ` +
 	`Face ID, Touch ID, Optic ID, AES-256-GCM, KeePass, TOTP). In Spanish, "vault" is "caja fuerte", never "bóveda".`;
 

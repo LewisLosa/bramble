@@ -66,6 +66,7 @@ const TERMS = [
 	"Attachments",
 	"Website",
 	"Mailbox",
+	"Account number",
 ];
 
 /** The shared words in core's translation for `code`, as an instruction for the model. */
@@ -73,7 +74,10 @@ export function termsFor(code) {
 	const known = translationsIn(PO_CATALOG(code));
 	const pairs = TERMS.filter((t) => known.has(t)).map((t) => `"${t}" is "${known.get(t)}"`);
 	return pairs.length
-		? `Use the words the app already uses in this language, as in: ${pairs.join("; ")}.`
+		? `Use the words the app already uses in this language, as in: ${pairs.join("; ")}. ` +
+				"They are written there as labels: inside a sentence, capitalize them as the " +
+				"language's grammar does (German capitalizes every noun; the others write them in " +
+				"lower case unless they begin the sentence)."
 		: "";
 }
 

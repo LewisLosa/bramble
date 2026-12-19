@@ -789,7 +789,7 @@ msgstr "Trombone"
 
 #: clients/cli/src/adapters/crypto.ts
 msgid "Passkeys aren't available in the command-line app."
-msgstr "Les Clés de passe ne sont pas disponibles dans l'application en ligne de commande."
+msgstr "Les clés de passe ne sont pas disponibles dans l'application en ligne de commande."
 
 #: clients/cli/src/entries.ts
 msgid "Passphrase"

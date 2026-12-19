@@ -882,7 +882,7 @@ msgstr "Babbo Natale"
 
 #: clients/cli/src/commands/export.ts
 msgid "Saved a backup of {vaultName} to {file}. It opens with the master password of {vaultName}, in any Bramble app or with `bramble vault create --backup-file`."
-msgstr "Salvato un backup di {vaultName} in {file}. Si apre con la Password principale di {vaultName}, in qualsiasi app Bramble o con `bramble vault create --backup-file`."
+msgstr "Salvato un backup di {vaultName} in {file}. Si apre con la password principale di {vaultName}, in qualsiasi app Bramble o con `bramble vault create --backup-file`."
 
 #: clients/cli/src/commands/import.ts
 msgid "Say which app the file is from: `bramble import <file> --from <app>` ({names})."

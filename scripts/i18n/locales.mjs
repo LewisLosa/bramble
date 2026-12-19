@@ -30,8 +30,10 @@ export const CLI_GUIDANCE =
 	"exactly as written, braces included, and place it where the target language wants it. Never " +
 	"translate what is in backticks, command names (bramble, pair, vault create), flags " +
 	"(--json, --vault), setting names (idle-lock), environment variables, file extensions or " +
-	"upper-case value names (FILE, NAME). Write help texts the way a native command-line tool's " +
-	"help reads in this language, and address the user formally in the imperative. An error may " +
+	"upper-case value names (FILE, NAME). A command's one-line description in its help is a label, " +
+	"like a button: write it as native help does, the infinitive or a noun phrase (\"Einen Tresor " +
+	"erstellen\", \"Créer un coffre-fort\"), never addressed to the user. Prompts, errors and " +
+	"messages that speak to the user use the formal imperative. An error may " +
 	"start in lower case, following the program's name as Unix tools write them: keep the target " +
 	"language's own capitalization all the same (German capitalizes every noun).";
 export const PO_CATALOGS = [
