@@ -362,13 +362,14 @@ mod tests_windows {
         let tag = format!("{TEST_PREFIX}{}", std::process::id());
         let accounts = [format!("{tag}-1"), format!("{tag}-2"), format!("{tag}-3")];
         for account in &accounts {
-            let entry = entry_for(Tier::Os, account).expect("the store builds an entry");
+            let entry = vault_store::credentials::entry(Tier::Os, account)
+                .expect("the store builds an entry");
             entry
                 .set_password("bramble-test-secret")
                 .expect("the store takes a write");
         }
 
-        let entry = entry_for(Tier::Os, &accounts[0]).unwrap();
+        let entry = vault_store::credentials::entry(Tier::Os, &accounts[0]).unwrap();
         assert_eq!(
             entry.get_password().expect("the store reads back"),
             "bramble-test-secret"
