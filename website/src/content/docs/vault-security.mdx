@@ -47,7 +47,7 @@ keywords:
   - Have I Been Pwned
   - breach check
   - site icons
-updatedDate: 2026-11-13
+updatedDate: 2026-12-19
 ---
 
 Bramble encrypts your vault on your device, and only your devices hold the key to open it. There's no Bramble account, and no Bramble server stores your vault.
@@ -75,14 +75,14 @@ While your vault is unlocked, its key is held in memory. Locking clears it from 
 
 ## What the servers can see
 
-Sync is end-to-end encrypted. Your devices connect to each other directly where they can, and check each other's identity before they exchange anything.<Since commit="d42e2d73"> Between devices on the latest version, syncing and adding a device are also safe from someone who records them today to open them years later with a quantum computer.</Since> Two kinds of server help them connect:
+Sync is end-to-end encrypted. Your devices connect to each other directly where they can, and check each other's identity before they exchange anything. Between devices on the latest version, syncing and adding a device are also safe from someone who records them today to open them years later with a quantum computer. Two kinds of server help them connect:
 
 | Server | Can see | Can't see |
 | --- | --- | --- |
 | Signaling relay, which introduces your devices | Encrypted messages (and encrypted sync data, for devices that can't connect directly), your IP addresses, and when your devices connect | Your vault in readable form, your passwords, your master password, or any key that decrypts them |
 | TURN relay (Cloudflare by default), used when your devices can't connect directly | Your IP addresses, how much data passes, and roughly how big each attached file is | The same: everything passing through is encrypted |
 
-You can use your own servers. Open <Since commit="62e3aa81">**Settings → Sync → Devices**</Since><Until commit="62e3aa81">**Settings → Sync**</Until>, expand **Advanced**, and set **Nostr relay URL** and **TURN / ICE servers URL**.
+You can use your own servers. Open **Settings → Sync → Devices**, expand **Advanced**, and set **Nostr relay URL** and **TURN / ICE servers URL**.
 
 See [How sync works](/docs/how-sync-works).
 
@@ -95,7 +95,7 @@ Bramble has no analytics, telemetry or ads. It only goes online for features you
 - **Email aliases**, to the alias provider you set up.
 - **Check passwords for breaches** in **Settings → General**. It's off by default. It sends only the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, never the password.
 
-The desktop and mobile apps also check for a new version: the desktop and Android apps on GitHub, the iPhone app on bramble.sh. The request contains nothing from your vault. Turn it off with **Check for updates when Bramble opens** in **Settings → About**. On Android, an install from F-Droid or Obtainium leaves updates to that app and makes no check. The **What's new** card after an update is part of the app, so showing it sends nothing. So are the icons beside your logins and cards. The one exception is **Fetch site icons** in **Settings → General**<Until commit="6700c90f" on="desktop android ios"> in the browser extension</Until>, which is off by default. When it's on, saving a login for a site without a built-in icon asks that site for its icon. The request has no cookies and nothing from your vault.
+The desktop and mobile apps also check for a new version: the desktop and Android apps on GitHub, the iPhone app on bramble.sh. The request contains nothing from your vault. Turn it off with **Check for updates when Bramble opens** in **Settings → About**. On Android, an install from F-Droid or Obtainium leaves updates to that app and makes no check. The **What's new** card after an update is part of the app, so showing it sends nothing. So are the icons beside your logins and cards. The one exception is **Fetch site icons** in **Settings → General**, which is off by default. When it's on, saving a login for a site without a built-in icon asks that site for its icon. The request has no cookies and nothing from your vault.
 
 Read the full [privacy policy](/privacy).
 

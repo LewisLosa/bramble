@@ -28,27 +28,27 @@ keywords:
   - not syncing
   - "Not syncing: the Nostr relay URL under Advanced isn't valid."
   - "Not syncing: sync couldn't start."
-updatedDate: 2026-11-08
+updatedDate: 2026-12-12
 ---
 
-Open <Since commit="62e3aa81">**Settings → Sync → Devices**. You'll see:</Since><Until commit="62e3aa81">**Settings → Sync**. Under **Device sync** you'll see:</Until>
+Open **Settings → Sync → Devices**. You'll see:
 
-- <Since commit="62e3aa81">**Synced** and how long ago, such as **Synced 2 minutes ago**, or **Waiting for a device to join…** if no other device has joined yet. **Sync now** beside it syncs straight away.</Since><Until commit="62e3aa81">**Synced · 3 devices**, or **Waiting for a device to join…** if no other device has joined yet, and **Last synced**, with how long ago.</Until>
+- **Synced** and how long ago, such as **Synced 2 minutes ago**, or **Waiting for a device to join…** if no other device has joined yet. **Sync now** beside it syncs straight away.
 - Every device in the group. The one you're holding is tagged **This device**. One tagged **Not confirmed** hasn't been checked yet: see [Why is a device waiting to sync?](/docs/device-waiting-to-sync).
 
 ## Rename a device
 
-Choose <Since commit="62e3aa81">**⋯** next to a device, then **Rename**,</Since><Until commit="62e3aa81">the pencil next to a device</Until> and type a new **Device name**. The new name shows on all your devices.
+Choose **⋯** next to a device, then **Rename**, and type a new **Device name**. The new name shows on all your devices.
 
 ## Remove a device
 
-Choose <Since commit="62e3aa81">**⋯** next to the device and **Remove**, then **Remove** again to confirm</Since><Until commit="62e3aa81">the trash icon next to the device, then **Remove**</Until>. The device stops syncing with the rest of the group.
+Choose **⋯** next to the device and **Remove**, then **Remove** again to confirm. The device stops syncing with the rest of the group.
 
 Removing a device doesn't erase the copy already on it. That copy stays encrypted, and opens only with your master password or a quick unlock set up on that device. To keep it from opening anything you save from now on, [change your vault's key](/docs/rotate-vault-key).
 
 ## Stop syncing this device
 
-Choose <Since commit="62e3aa81">**Stop syncing this device**, then **Stop syncing**</Since><Until commit="62e3aa81">**Disconnect**, then **Confirm disconnect**</Until>. Your entries stay on this device, and your other devices aren't affected.
+Choose **Stop syncing this device**, then **Stop syncing**. Your entries stay on this device, and your other devices aren't affected.
 
 To sync again later, [join the group again](/docs/add-a-device) with a new code from another device.
 
@@ -59,4 +59,4 @@ Under **Advanced**, you can point Bramble at your own servers:
 - **Nostr relay URL**: the relay that introduces your devices to each other. Use your own or any public Nostr relay.
 - **TURN / ICE servers URL**: an address that returns your own ICE servers as JSON.
 
-Most people never need to change these. <Since commit="f95b1a44">If sync can't start, the status line says **Not syncing** and why. If the reason is the **Nostr relay URL**, correct it, then choose **Sync now**.</Since> A device that joins later picks up the same settings. To run your own, see [Self-host the Nostr relay](/docs/self-host-nostr-relay).
+Most people never need to change these. If sync can't start, the status line says **Not syncing** and why. If the reason is the **Nostr relay URL**, correct it, then choose **Sync now**. A device that joins later picks up the same settings. To run your own, see [Self-host the Nostr relay](/docs/self-host-nostr-relay).

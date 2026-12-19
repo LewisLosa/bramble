@@ -36,7 +36,7 @@ keywords:
   - Items with attachments
   - metadata
   - photo location
-updatedDate: 2026-11-12
+updatedDate: 2026-12-12
 ---
 
 Any entry can hold files. Bramble encrypts each file on your device, the same way it encrypts your passwords.
@@ -46,7 +46,7 @@ Any entry can hold files. Bramble encrypts each file on your device, the same wa
 1. Save the entry, then open it.
 2. Under **Attachments**, choose **Attach a file** and pick the file.
 
-Each file can be up to 90 MB. Bramble shows **Encrypting…** while it works. <Since commit="f94502d5">It also [removes the location and other details](/docs/scrub-attachment-metadata) from photos and documents as you attach them. </Since>You can also attach from the list: choose **⋮** beside the entry, then **Attach a file**.
+Each file can be up to 90 MB. Bramble shows **Encrypting…** while it works. It also [removes the location and other details](/docs/scrub-attachment-metadata) from photos and documents as you attach them. You can also attach from the list: choose **⋮** beside the entry, then **Attach a file**.
 
 In the browser extension's toolbar popup, choose **Popout to window to attach files** first. The popup closes when the file picker opens, so Bramble continues in a window.
 
@@ -56,7 +56,7 @@ Choose the open button next to the file.
 
 - **Browser extension:** the file downloads to your computer.
 - **Phone:** the share sheet opens, so you can view it or save it to another app. On Android, choose **Save** next to the file to save a copy where you pick.
-- **Desktop app:** <Since commit="6aca48ab" on="desktop">documents and pictures open in their usual app. Any other file is shown in its folder, and you open it from there.</Since><Until commit="6aca48ab" on="desktop">the file opens in its usual app.</Until>
+- **Desktop app:** documents and pictures open in their usual app. Any other file is shown in its folder, and you open it from there.
 
 On a phone and in the desktop app, Bramble deletes its unencrypted copy when your vault locks.
 
@@ -75,5 +75,5 @@ Files sync to every device in your vault's sync group. They move between your de
 [Backups](/docs/back-up-your-vault) always include every file.
 
 <Callout type="note" title="Firefox">
-Firefox extensions can't connect straight to other devices, so Firefox sends and receives files only through the Bramble desktop app on the same computer. To add files in Firefox, [link it to the desktop app](/docs/link-desktop-app) first.<Since commit="62e3aa81"> Until then, an item's **Attachments** offers **Link the desktop app to attach files**, which takes you there.</Since> Without the link, Firefox can still open files it already has.
+Firefox extensions can't connect straight to other devices, so Firefox sends and receives files only through the Bramble desktop app on the same computer. To add files in Firefox, [link it to the desktop app](/docs/link-desktop-app) first. Until then, an item's **Attachments** offers **Link the desktop app to attach files**, which takes you there. Without the link, Firefox can still open files it already has.
 </Callout>

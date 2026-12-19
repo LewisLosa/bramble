@@ -57,20 +57,20 @@ keywords:
   - New login
   - Bramble icon
   - icon in the field
-updatedDate: 2026-11-19
+updatedDate: 2026-12-19
 ---
 
 The Bramble browser extension fills logins, 2FA codes and payment cards on web pages. Nothing goes into a page until you pick an entry.
 
 ## Fill a login
 
-1. <Since commit="34c8c15f" on="chromium firefox">Click the Bramble icon in the username or password field on a sign-in page. Bramble lists the logins saved for this site. The number on the icon is how many there are.</Since><Until commit="34c8c15f" on="chromium firefox">Click the username or password field on a sign-in page. Bramble lists the logins saved for this site.</Until> <Since commit="9b3e133b" on="chromium firefox">With only one, the icon has no number.</Since>
-2. Click a login, or press ↓ and Enter.<Since commit="34c8c15f" on="chromium firefox"> **Alt+↓** in the field opens the list from the keyboard.</Since> Bramble fills the username and password.
+1. Click the Bramble icon in the username or password field on a sign-in page. Bramble lists the logins saved for this site. The number on the icon is how many there are. With only one, the icon has no number.
+2. Click a login, or press ↓ and Enter. **Alt+↓** in the field opens the list from the keyboard. Bramble fills the username and password.
 
-- <Since commit="905c512c" on="chromium firefox">Click or tab into the username field and type to narrow the list to matching usernames.</Since><Until commit="905c512c" on="chromium firefox">Type in the username field to narrow the list to matching usernames.</Until><Since commit="34c8c15f" on="chromium firefox"> To have the list open as soon as you click into a field, or only with the keyboard shortcut, see [Choose when the autofill list opens](/docs/choose-when-autofill-opens).</Since>
+- Click or tab into the username field and type to narrow the list to matching usernames. To have the list open as soon as you click into a field, or only with the keyboard shortcut, see [Choose when the autofill list opens](/docs/choose-when-autofill-opens).
 - Bramble lists a login when one of its **Websites** matches the site. A login for `accounts.example.com` also shows on `www.example.com`. Phones match more narrowly.
-- If your vault is locked, <Since commit="34c8c15f" on="chromium firefox">the Bramble icon opens the unlock window. Unlock, then pick a login.</Since><Until commit="34c8c15f" on="chromium firefox">the list shows **Vault locked**. Click it, unlock in the window that opens, then pick a login.</Until>
-- To save another login for this site, click **New login** under the list on the username field.<Until commit="28f233a0" on="chromium firefox"> In Bramble's own window, from the toolbar button or the pop-out, logins for the page you're on have a **Fill** button. It fills that page, even with **Autofill on web pages** off.</Until>
+- If your vault is locked, the Bramble icon opens the unlock window. Unlock, then pick a login.
+- To save another login for this site, click **New login** under the list on the username field.
 
 ## Fill with a keyboard shortcut
 
@@ -97,7 +97,7 @@ Click a card field at checkout. Bramble lists all your cards, on any site.
 
 ## Custom fields
 
-When you fill a login or card, its **Custom fields** go into page fields with a matching name, such as "Postal code". Bramble never puts a custom field into a password or email field.<Since commit="be52dbbd"> A login's **Login ID** goes in the username box instead of its username, and recovery codes are never filled. See [Custom fields](/docs/custom-fields).</Since>
+When you fill a login or card, its **Custom fields** go into page fields with a matching name, such as "Postal code". Bramble never puts a custom field into a password or email field. A login's **Login ID** goes in the username box instead of its username, and recovery codes are never filled. See [Custom fields](/docs/custom-fields).
 
 ## Create a password on a sign-up form
 
@@ -115,7 +115,7 @@ After you sign in with a username and password Bramble doesn't have, a **Save Ne
 - **Not now** closes the card.
 - To stop asking on this site, choose **⋯** and then **Never for this site**. To undo it, remove the site under **Settings → General → Sites you've muted**. Only that address stops asking. Other sites on the same domain still ask.
 
-If you sign in with a new password for a saved login, the card asks **Update saved login?**. Choose **Update**, or **Save as new** to keep both. If more than one saved login could be the one you changed, the card asks **Update an existing login?**. Pick the login, then choose **Update**. <Since commit="3862c2ca" on="chromium firefox">If you sign in to an account you haven't saved, on a site where other logins are saved, the card offers to save it. To update one of the site's logins instead, choose **⋯** and then **Update an existing login**.</Since> <Since commit="2c60172f" on="chromium firefox">The card offers **Update** only for a login saved for the address you signed in on. To update one saved for another address on the site, choose **⋯** and then **Update an existing login**.</Since>
+If you sign in with a new password for a saved login, the card asks **Update saved login?**. Choose **Update**, or **Save as new** to keep both. If more than one saved login could be the one you changed, the card asks **Update an existing login?**. Pick the login, then choose **Update**. If you sign in to an account you haven't saved, on a site where other logins are saved, the card offers to save it. To update one of the site's logins instead, choose **⋯** and then **Update an existing login**. The card offers **Update** only for a login saved for the address you signed in on. To update one saved for another address on the site, choose **⋯** and then **Update an existing login**.
 
 If your vault is locked, the buttons read **Unlock & Save** and **Unlock & Update**.
 
@@ -125,7 +125,7 @@ To turn the card off, open **Settings → General** and turn off **Offer to save
 
 Your browser has its own password manager, which offers to save passwords too. To leave that to Bramble:
 
-1. On your vault list, choose **Make default** on the <Since commit="c624740f" on="chromium firefox">**Make Bramble your default password manager**</Since><Until commit="c624740f" on="chromium firefox">**Make Bramble your default password manager?**</Until> card. Or open **Settings → General** and turn on **Default password manager**.
+1. On your vault list, choose **Make default** on the **Make Bramble your default password manager** card. Or open **Settings → General** and turn on **Default password manager**.
 2. Allow the permission your browser asks for.
 
 Bramble turns off the browser's offer to save passwords. In Chrome and other Chromium browsers, it also turns off the browser's card autofill. Addresses stay as they are.
@@ -140,7 +140,7 @@ Passwords your browser already saved stay in the browser. To move them to Brambl
 
 ## Settings that change autofill
 
-- **Settings → General → Autofill on web pages** turns the list on pages on or off. When it's off, use the [keyboard shortcut](#fill-with-a-keyboard-shortcut),<Until commit="28f233a0" on="chromium firefox"> the **Fill** button in Bramble's window,</Until> or copy from your vault.
+- **Settings → General → Autofill on web pages** turns the list on pages on or off. When it's off, use the [keyboard shortcut](#fill-with-a-keyboard-shortcut), or copy from your vault.
 - In a login's editor, under **Advanced**:
   - **Auto-submit after fill** submits the form right after Bramble fills it. Bramble skips this when the page shows a CAPTCHA.
   - **Subdomain match** sets which addresses the login is offered on. See [Why isn't a field filled?](/docs/browser-field-not-filled#the-login-doesnt-show-up)

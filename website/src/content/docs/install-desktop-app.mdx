@@ -56,7 +56,7 @@ keywords:
   - background item
   - menu bar
   - system tray
-updatedDate: 2026-11-08
+updatedDate: 2026-12-12
 ---
 
 The desktop app runs on macOS, Windows and Linux.
@@ -104,7 +104,6 @@ chmod +x Bramble_*.AppImage
 
 ### Fedora, openSUSE and other RPM-based distributions
 
-<Since commit="811557c5" on="desktop">
 Add Bramble's repository and install it. On Fedora:
 
 ```bash
@@ -127,17 +126,6 @@ The first time, dnf asks to import Bramble's signing keys and zypper asks whethe
 dnf shows them without the spaces. If they match, answer `y` in dnf, or `a` (trust always) in zypper. If they don't, stop and [contact us](mailto:support@bramble.sh).
 
 It's available for 64-bit x86 (Intel and AMD) and ARM computers. If you installed a downloaded `.rpm` before, add the repository the same way and your system keeps that install up to date.
-</Since>
-<Until commit="811557c5" on="desktop">
-Download the `.rpm` for your computer from the [releases page](https://github.com/bramble-sh/bramble/releases?q=desktop&expanded=true). Import Bramble's signing key once, then install it:
-
-```bash
-sudo rpm --import https://apt.bramble.sh/keys.asc
-sudo dnf install ./Bramble-*.rpm
-```
-
-On openSUSE, install it with `sudo zypper install ./Bramble-*.rpm` instead.
-</Until>
 
 ### Nix and NixOS
 
@@ -163,9 +151,9 @@ How Bramble updates depends on how you installed it:
 | AppImage or the Windows installer | Bramble updates itself. |
 | APT | Your system updates it with everything else, for example with `sudo apt upgrade`. |
 | Nix | It updates when you upgrade your Nix profile or system. |
-| <Since commit="811557c5" on="desktop">dnf or zypper</Since><Until commit="811557c5" on="desktop">`.rpm`</Until> | <Since commit="811557c5" on="desktop">Your system updates it with everything else, for example with `sudo dnf upgrade` or `sudo zypper update`.</Since><Until commit="811557c5" on="desktop">It doesn't update itself. Install the new `.rpm` from the releases page.</Until> |
+| dnf or zypper | Your system updates it with everything else, for example with `sudo dnf upgrade` or `sudo zypper update`. |
 
-When Bramble updates itself, it checks for a new version <Since commit="a7da3fdc" on="desktop">at most once a day while it's running</Since><Until commit="a7da3fdc" on="desktop">a few seconds after it opens</Until>. If there is one, it asks first: choose **Update now** to download it and restart. Your vault isn't touched. However it updates, Bramble then shows what's new in that version under your vault list. Choose **Read more** for the full notes.
+When Bramble updates itself, it checks for a new version at most once a day while it's running. If there is one, it asks first: choose **Update now** to download it and restart. Your vault isn't touched. However it updates, Bramble then shows what's new in that version under your vault list. Choose **Read more** for the full notes.
 
 To check yourself, open **Settings → About** and choose **Check** under **Check for updates**. On a Mac, you can also choose **Bramble → Check for Updates…** in the menu bar.
 

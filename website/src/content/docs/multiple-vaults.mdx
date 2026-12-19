@@ -36,7 +36,7 @@ keywords:
   - Move to vault
   - This device only
   - Created on
-updatedDate: 2026-11-07
+updatedDate: 2026-12-15
 ---
 
 One device can hold several vaults, for example one for work and one for personal use. Each vault has its own master password, emergency code, entries, synced devices and backups. You can [move or copy entries](/docs/move-entries-between-vaults) between them.
@@ -48,9 +48,7 @@ One device can hold several vaults, for example one for work and one for persona
 3. On **Add a vault**, give it a **Vault name** if you like, then set its master password.
 4. Choose **Create vault** and save the new vault's emergency code.
 
-
 With a vault open, you can also choose its name at the top of Bramble, then **Add a vault**.
-
 
 The other tabs work here too:
 
@@ -59,14 +57,9 @@ The other tabs work here too:
 
 ## Switch vaults
 
-
-Choose the open vault's name at the top of Bramble, then the vault you want. Bramble locks the vault you're in and shows the other one's unlock screen.<Since commit="6e459159" on="ios"> On iPhone, AutoFill starts on the vault you last opened. Choose its name at the top of AutoFill's screens to switch.</Since><Since commit="6e459159" on="android"> On Android, autofill starts on the vault you last opened. Choose its name at the top of Bramble's autofill screens to switch.</Since>
-
-
-
+Choose the open vault's name at the top of Bramble, then the vault you want. Bramble locks the vault you're in and shows the other one's unlock screen. On iPhone, AutoFill starts on the vault you last opened. Choose its name at the top of AutoFill's screens to switch. On Android, autofill starts on the vault you last opened. Choose its name at the top of Bramble's autofill screens to switch.
 
 Each vault in the list says how it syncs: **This device only**, or how many devices it syncs with and when it last did.
-
 
 ## Rename a vault
 
@@ -74,7 +67,7 @@ Open **Settings → General** and change **Vault name**. The new name shows on e
 
 A vault without a name shows as **Vault 1**, **Vault 2** and so on, by its place in the list.
 
-Under **Vault name**, pick a **Color**. <Since commit="f95b1a44">Links and switches take it, and so does the vault's ring when you choose a vault, so you can tell your vaults apart. The color</Since><Until commit="f95b1a44">The Bramble mark at the top takes it, so you can tell at a glance which vault is open, and it</Until> shows on every device in the vault's sync group. Once a device has two vaults, each gets a color of its own until you pick one.<Since commit="f95b1a44"> For no color at all, pick **Black and white**: links and switches are then black, or white in dark mode.</Since>
+Under **Vault name**, pick a **Color**. Links and switches take it, and so does the vault's ring when you choose a vault, so you can tell your vaults apart. The color shows on every device in the vault's sync group. Once a device has two vaults, each gets a color of its own until you pick one. For no color at all, pick **Black and white**: links and switches are then black, or white in dark mode.
 
 ## Delete a vault
 
@@ -93,6 +86,6 @@ Deleting can't be undone on this device. If no other device has the vault, [back
 
 Each vault syncs on its own, with its own devices. Adding a device to one vault doesn't add it to the others.
 
-- To add a device to a vault, open that vault, then go to <Since commit="62e3aa81">**Settings → Sync → Devices**</Since><Until commit="62e3aa81">**Settings → Sync**</Until>. See [Add a device](/docs/add-a-device).
+- To add a device to a vault, open that vault, then go to **Settings → Sync → Devices**. See [Add a device](/docs/add-a-device).
 - A vault syncs only while it's unlocked. A vault you haven't opened for a while catches up the next time you unlock it.
 - Face ID, Touch ID, fingerprint and security keys are set up for each vault separately, in **Settings → Security**.

@@ -56,7 +56,7 @@ keywords:
   - Your card needs attention
   - "Your card couldn't be charged"
   - "Auto-renew stopped: your card was declined"
-updatedDate: 2026-12-11
+updatedDate: 2026-12-18
 ---
 
 Your devices sync directly with each other, so a change travels only while two of them are unlocked and online together. The mailbox removes that wait: each device leaves its changes in the mailbox, and the others collect them whenever they're next unlocked.
@@ -71,38 +71,38 @@ The mailbox works for a vault that already syncs between devices. On a device th
 
 ## Use Bramble's mailbox
 
-1. Get an account number at [bramble.sh/account](https://bramble.sh/account): choose **Create an account**, then buy the months you want under **Activate**.<Since commit="62e3aa81"> In Bramble, **Get one** opens that page.</Since> Save the number somewhere safe. It's the only way into the account, and it can't be recovered.
-2. In Bramble, open **Settings**, then <Since commit="62e3aa81">**Sync** and **Mailbox**.</Since><Until commit="62e3aa81">**Sync**.</Until>
-3. <Since commit="62e3aa81">Enter</Since><Until commit="62e3aa81">Under **Mailbox**, enter</Until> the number in **Account number** and choose **Sign in**.
+1. Get an account number at [bramble.sh/account](https://bramble.sh/account): choose **Create an account**, then buy the months you want under **Activate**. In Bramble, **Get one** opens that page. Save the number somewhere safe. It's the only way into the account, and it can't be recovered.
+2. In Bramble, open **Settings**, then **Sync** and **Mailbox**.
+3. Enter the number in **Account number** and choose **Sign in**.
 
-Your other devices pick up the mailbox and the number on their own the next time they sync with that one. A device that shows the sign-in anyway can choose <Since commit="62e3aa81">**Turn it on here**</Since><Until commit="62e3aa81">**My other devices already use it**</Until>.
+Your other devices pick up the mailbox and the number on their own the next time they sync with that one. A device that shows the sign-in anyway can choose **Turn it on here**.
 
-An account number is 25 digits. There's no email, name or password: the number is the account. The mailbox is $2 a month, sold 6 to 36 months at a time, and each account can hold 1 GB at once across all your devices.<Since commit="1d60871e"> One number can pay for the mailbox in several vaults: sign in with it in each vault, and they share the 1 GB.</Since> The prices are in US dollars, and tax is added at checkout where it applies.
+An account number is 25 digits. There's no email, name or password: the number is the account. The mailbox is $2 a month, sold 6 to 36 months at a time, and each account can hold 1 GB at once across all your devices. One number can pay for the mailbox in several vaults: sign in with it in each vault, and they share the 1 GB. The prices are in US dollars, and tax is added at checkout where it applies.
 
 The iPhone and iPad app doesn't sell months. Buy them at [bramble.sh/account](https://bramble.sh/account) in a browser, then sign in with the number in the app.
 
 ## See how it's doing
 
-<Since commit="62e3aa81">**Settings → Sync → Mailbox**</Since><Until commit="62e3aa81">The Mailbox card in **Settings → Sync**</Until> shows what the last round did, how long the mailbox is active and how much of your storage is in use. Rounds run when you unlock, shortly after a change, every few minutes while Bramble is unlocked, and when you choose **Sync now**.
+**Settings → Sync → Mailbox** shows what the last round did, how long the mailbox is active and how much of your storage is in use. Rounds run when you unlock, shortly after a change, every few minutes while Bramble is unlocked, and when you choose **Sync now**.
 
-| <Since commit="62e3aa81">It says</Since><Until commit="62e3aa81">The card says</Until> | What it means |
+| It says | What it means |
 | --- | --- |
-| <Since commit="62e3aa81">Synced, and how long ago</Since><Until commit="62e3aa81">Synced through the mailbox</Until> | The last round worked. |
+| Synced, and how long ago | The last round worked. |
 | Waiting for another device to add this one | This device hasn't been let into the mailbox yet. Unlock one of your other devices. |
 | Can't reach the mailbox; trying again soon | No connection to the mailbox. It tries again on its own. |
 | The mailbox only delivers right now | The mailbox has ended. Your devices still collect what's waiting, but can't leave new changes. |
 | The mailbox is full | The account holds 1 GB already. It frees up as your other devices collect what's waiting. |
 | The mailbox doesn't recognize this account number | Check the number under **Change account number**. |
 
-In <Since commit="62e3aa81">**Settings → Sync → Devices**</Since><Until commit="62e3aa81">**Settings → Sync**</Until>, each device in the list also says when it last checked the mailbox.
+In **Settings → Sync → Devices**, each device in the list also says when it last checked the mailbox.
 
 ## When the mailbox ends
 
-From 14 days before the end, the vault list shows <Since commit="3934d6a8">**Mailbox active until** and the date. Choose **Extend**</Since><Until commit="3934d6a8">**Mailbox time ends** with the date. Choose **Buy more time**</Until>, or close it: it comes back once 3 days before the end. Once the mailbox has ended it stays until you activate it again or stop using it.<Since commit="62e3aa81"> In those 14 days, **Settings → Sync → Mailbox** also shows the date in amber and says what happens after it.</Since>
+From 14 days before the end, the vault list shows **Mailbox active until** and the date. Choose **Extend**, or close it: it comes back once 3 days before the end. Once the mailbox has ended it stays until you activate it again or stop using it. In those 14 days, **Settings → Sync → Mailbox** also shows the date in amber and says what happens after it.
 
 After that, nothing waiting in the mailbox is deleted early, and your devices keep collecting it. They just can't leave new changes there, so they go back to syncing only when they're online together.
 
-To buy more months, choose <Since commit="3934d6a8">**Extend** on the Mailbox card or the vault list. Once the mailbox has ended, the button says **Activate**</Since><Until commit="3934d6a8">**Add time** on the Mailbox card or **Buy more time** on the vault list</Until>. On iPhone and iPad, buy it at [bramble.sh/account](https://bramble.sh/account).
+To buy more months, choose **Extend** on the Mailbox card or the vault list. Once the mailbox has ended, the button says **Activate**. On iPhone and iPad, buy it at [bramble.sh/account](https://bramble.sh/account).
 
 ## Renew automatically
 
@@ -123,7 +123,7 @@ From 14 days before the mailbox ends, the vault list says how auto-renew is doin
 | The vault list says | What it means |
 | --- | --- |
 | Renews on (date) for (amount) plus tax | Auto-renew is on. **Manage auto-renew** opens the account page. |
-| Your card couldn't be charged. <Since commit="da9fae06">Trying again before the mailbox ends.</Since><Until commit="da9fae06">Bramble tries again before your time ends.</Until> | The charge failed. Bramble tries up to twice more, 3 days apart. To use another card, choose **Manage auto-renew**. |
+| Your card couldn't be charged. Trying again before the mailbox ends. | The charge failed. Bramble tries up to twice more, 3 days apart. To use another card, choose **Manage auto-renew**. |
 | Your card needs attention | Your bank wants to confirm the payment, or the card no longer works. Choose **Save a card** and save it again: the renewal is charged once it's saved. |
 | Auto-renew stopped: your card was declined | Bramble stopped trying and deleted the card at Stripe. Buy months as usual. To renew automatically again, tick **Renew automatically** when you pay by card. |
 
@@ -146,8 +146,8 @@ To delete the account, choose **Delete account** on the same page. The months le
 
 You can run the mailbox server yourself: it's open source, and the instructions are in its [README on GitHub](https://github.com/bramble-sh/bramble/tree/main/services/mailbox). Then:
 
-1. Open <Since commit="62e3aa81">**Settings → Sync → Mailbox** and choose **Self-hosted**.</Since><Until commit="62e3aa81">**Settings → Sync**, and under **Mailbox** choose **Advanced**.</Until>
-2. <Since commit="62e3aa81">Enter your server's address in **Server address**. If you set a token, enter it in **Access token, if your server uses one**.</Since><Until commit="62e3aa81">Enter your server's address in **Mailbox server**, and your token in **Access token (only for your own server)** if you set one.</Until>
+1. Open **Settings → Sync → Mailbox** and choose **Self-hosted**.
+2. Enter your server's address in **Server address**. If you set a token, enter it in **Access token, if your server uses one**.
 3. Choose **Use this server**.
 
 Give your phones and tablets an https:// address, with a certificate from a public authority such as Let's Encrypt. Android won't connect over plain http:// or trust a certificate authority you install yourself, and iPhone and iPad won't use plain http:// with a server name. A device that can't use the address says **This device needs an https:// address for the mailbox** or **This device doesn't trust the mailbox's certificate** on its Mailbox card.

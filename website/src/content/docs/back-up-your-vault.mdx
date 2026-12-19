@@ -52,7 +52,7 @@ keywords:
   - Use this account
   - wrong Google account
   - Couldn't tell which account signed in
-updatedDate: 2026-11-21
+updatedDate: 2026-12-15
 ---
 
 Sync keeps your devices in step, but it isn't a backup: delete an entry and it's gone from every device. A backup is a copy you can go back to.
@@ -83,14 +83,14 @@ The file includes your attachments.
 Bramble can upload backups to storage you choose. Only encrypted data is uploaded, so your provider can't read anything in your vault.
 
 1. Open **Settings → Backups**. Under **Cloud backups**, pick a provider.
-2. Enter its details, and choose how many backups to keep.<Since commit="4531950d"> To tell two destinations apart, give one a **Name (optional)**. You can change it later with **Edit**.</Since>
+2. Enter its details, and choose how many backups to keep. To tell two destinations apart, give one a **Name (optional)**. You can change it later with **Edit**.
 3. Set **Frequency** to **Daily**, **Weekly** or **Monthly**.
 
-Choose **Back up now** to make one straight away.<Since commit="2c3b881d"> Each device counts only the backups it uploaded itself, and removes only those. Backups already in the folder stay until it has made that many of its own.</Since>
+Choose **Back up now** to make one straight away. Each device counts only the backups it uploaded itself, and removes only those. Backups already in the folder stay until it has made that many of its own.
 
 | Provider | Setup |
 | --- | --- |
-| Dropbox, Google Drive | Sign in with one click. Browser extension and desktop app.<Since commit="f03921a7" on="chromium firefox desktop"> Bramble then shows which account you signed in to. Choose **Use this account** if it's yours, or **Cancel**.</Since> Google Drive backups go in a **Bramble** folder in My Drive. |
+| Dropbox, Google Drive | Sign in with one click. Browser extension and desktop app. Bramble then shows which account you signed in to. Choose **Use this account** if it's yours, or **Cancel**. Google Drive backups go in a **Bramble** folder in My Drive. |
 | Backblaze B2, Cloudflare R2, Storj, Wasabi, other S3 | An access key for a bucket |
 | Nextcloud, pCloud, Fastmail, other WebDAV | Your WebDAV address and an app password |
 
@@ -116,7 +116,7 @@ Restoring adds the backup as a new vault. Nothing on your device is replaced. To
 
 1. Get the .bramble file: one you saved, or one downloaded from your cloud storage.
 2. On a new device, choose **Restore from backup** when you set up Bramble. If you already have a vault, lock it, choose **Create another vault**, then the **Restore from backup** tab.
-3. Choose the file, enter the backup's master password, and choose **Restore vault**.<Since commit="30232033"> If the backup is missing attachments its vault lists, Bramble says how many. An older backup may have them.</Since>
+3. Choose the file, enter the backup's master password, and choose **Restore vault**. If the backup is missing attachments its vault lists, Bramble says how many. An older backup may have them.
 
 <Callout type="note" title="Backups need a master password">
 A backup made while your vault had no master password can't be restored. If you unlock with a security key only, [turn your master password back on](/docs/unlock-methods#unlock-with-a-key-only).

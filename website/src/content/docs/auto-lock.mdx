@@ -37,7 +37,7 @@ keywords:
   - hide app preview
   - multitasking screen
   - asks for password every time
-updatedDate: 2026-11-12
+updatedDate: 2026-12-12
 ---
 
 Auto-lock clears your vault's key from memory after a while, so someone who picks up your device can't open your vault. You set it separately on each device.
@@ -77,7 +77,7 @@ Time Bramble spends in the background counts as inactivity. With **5 minutes**, 
 </div>
 <div slot="desktop">
 
-Typing, clicking or scrolling in Bramble or its quick-access panel restarts the timer<Until commit="105f951c" on="desktop">, and so does filling a page through a linked browser</Until>.
+Typing, clicking or scrolling in Bramble or its quick-access panel restarts the timer.
 
 Time your computer spends asleep counts as inactivity.
 
@@ -101,7 +101,7 @@ Locking your phone counts as leaving Bramble. With **Immediate**, your vault loc
 </div>
 <div slot="desktop">
 
-<Since commit="a01d51e8" on="desktop">**Lock when the screen locks** is in **Settings → General** and is on by default. It locks your vault when your computer locks, sleeps or switches to another user, whatever the timeout. To stay unlocked through these, choose **Until Bramble quits** and turn this off.</Since><Until commit="a01d51e8" on="desktop">Your vault locks after your timeout, and the time your computer is locked or asleep counts toward it.</Until>
+**Lock when the screen locks** is in **Settings → General** and is on by default. It locks your vault when your computer locks, sleeps or switches to another user, whatever the timeout. To stay unlocked through these, choose **Until Bramble quits** and turn this off.
 
 </div>
 </PlatformTabs>
@@ -121,7 +121,7 @@ Bramble keeps your vault's key only in memory. Whenever Bramble starts again, it
 
 - Switching to another app keeps your vault unlocked, unless you chose **Immediate**.
 - Swiping Bramble away from your recent apps locks it. So does your phone closing Bramble in the background.
-- <Since commit="860ff2c0" on="android ios">Choosing a file, scanning a QR code, opening an attachment, or copying or sharing a pairing code doesn't count as leaving Bramble, even with **Immediate**.</Since><Until commit="860ff2c0" on="android ios">Choosing a file, scanning a QR code or opening an attachment doesn't count as leaving Bramble, even with **Immediate**.</Until>
+- Choosing a file, scanning a QR code, opening an attachment, or copying or sharing a pairing code doesn't count as leaving Bramble, even with **Immediate**.
 
 </div>
 <div slot="desktop">

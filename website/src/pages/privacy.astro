@@ -124,7 +124,7 @@ const description = resolveGates(
 	gateStatus,
 );
 // The policy changes when a release switches text that waits for it, so the date moves then.
-const POSTED = new Date("2026-12-18T00:00:00Z");
+const POSTED = new Date("2026-12-19T00:00:00Z");
 const switched = changedOn(source, gateStatus, "privacy.astro");
 const effective = switched && switched > POSTED ? switched : POSTED;
 ---
@@ -611,10 +611,9 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 	<h2>Site icons (optional)</h2>
 	<p>
 		Bramble has built-in icons for about 600 common sites. They ship inside the app, so showing
-		them sends nothing. For other sites, <Until commit="6700c90f" on="desktop android ios">the browser extension</Until><Since commit="6700c90f" on="desktop android ios">Bramble</Since> can fetch the site's own icon. This
+		them sends nothing. For other sites, Bramble can fetch the site's own icon. This
 		is off by default; you turn it on in Settings → General with "Fetch site icons".
 	</p>
-	<Rollout commit="6700c90f" on="desktop android ios">Fetching site icons also works</Rollout>
 	<p>
 		When it is on, saving a login for a site without a built-in icon makes Bramble ask that site
 		for its icon. "Fetch for existing logins" does the same for the logins you already have.
@@ -724,13 +723,11 @@ const effective = switched && switched > POSTED ? switched : POSTED;
 			Access to websites: to detect login fields and offer autofill. If you turn on "Fetch site
 			icons", also to fetch a site's icon.
 		</li>
-		<Since commit="f6505f3e" on="chromium firefox">
-			<li>
-				Web requests: only when "Fetch site icons" is on, to see where a site redirects Bramble's
-				request for its icon, so Bramble can check the new address before asking it. Bramble
-				listens only while that request is open, and ignores every other request.
-			</li>
-		</Since>
+		<li>
+			Web requests: only when "Fetch site icons" is on, to see where a site redirects Bramble's
+			request for its icon, so Bramble can check the new address before asking it. Bramble
+			listens only while that request is open, and ignores every other request.
+		</li>
 		<li>Storage: to keep your encrypted vault and preferences on your device.</li>
 		<li>Clipboard: to copy a password and clear it after a timeout.</li>
 		<li>

@@ -4,7 +4,6 @@ description: The unlock screen found other unlock methods in the vault's file th
 section: unlock
 kind: question
 order: 3
-since: "7d08ea7a"
 keywords:
   - This vault's file is older than expected
   - older than expected
@@ -23,7 +22,7 @@ keywords:
   - vault damaged
   - vault corrupted
   - change missing
-updatedDate: 2026-12-10
+updatedDate: 2026-12-12
 ---
 
 ## This vault's file is older than expected
@@ -39,6 +38,6 @@ If this happens while your vault is open, Bramble stops saving and a card above 
 
 ## This vault's file was damaged, so its previous copy was opened
 
-Bramble keeps the previous copy of each vault's file. When the file can't be read, Bramble opens that copy and says **This vault's file was damaged, so its previous copy was opened. Your last change may be missing.** <Since commit="4cb97c2b">If you unlock with your face or fingerprint, Bramble asks for your password first, then opens the copy.</Since>
+Bramble keeps the previous copy of each vault's file. When the file can't be read, Bramble opens that copy and says **This vault's file was damaged, so its previous copy was opened. Your last change may be missing.** If you unlock with your face or fingerprint, Bramble asks for your password first, then opens the copy.
 
 Check your last change and make it again if it's gone.

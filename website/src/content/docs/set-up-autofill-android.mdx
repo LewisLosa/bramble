@@ -52,7 +52,7 @@ keywords:
   - 2FA code
   - one-time code
   - TOTP
-updatedDate: 2026-11-22
+updatedDate: 2026-12-15
 ---
 
 Bramble fills logins and 2FA codes in apps and browsers on Android 8 and later.
@@ -84,7 +84,7 @@ With **Immediate**, Bramble asks you to unlock every time. With **Until app clos
 - In a browser, Bramble on Android offers logins saved for the same site, its parent domain or its subdomains. A login for `example.com` shows on `shop.example.com`, but a login for `accounts.example.com` doesn't. This is narrower than the browser extension.
 - In an app, Bramble offers a login only once you've linked it to the app (see below), or when the app's website confirms the app belongs to it.
 - Bramble offers only logins that have a password. Archived logins are never offered.
-- <Since commit="6e459159" on="android">Autofill starts on the vault you last opened, in Bramble or in autofill. With more than one vault, its name shows at the top of Bramble's autofill screens: choose it to switch to another.</Since><Until commit="6e459159" on="android">Autofill uses the vault you last opened in Bramble.</Until>
+- Autofill starts on the vault you last opened, in Bramble or in autofill. With more than one vault, its name shows at the top of Bramble's autofill screens: choose it to switch to another.
 
 ### Fill and save
 
@@ -113,14 +113,14 @@ In Android's settings, switch the autofill service to another option and back to
 
 ## Save new logins
 
-With **Offer to save logins** on in **Settings → General**, Android offers to save a new sign-in to Bramble. Accept, and Bramble opens with a new login filled in. Unlock and save it.<Since commit="bf3ff2fc" on="android"> Save several and Bramble opens them one at a time, never over a login you're still filling in.</Since><Since commit="76575752" on="android"> If Bramble locks before you save, the new login is back when you unlock. One you don't save within a day is dropped.</Since>
+With **Offer to save logins** on in **Settings → General**, Android offers to save a new sign-in to Bramble. Accept, and Bramble opens with a new login filled in. Unlock and save it. Save several and Bramble opens them one at a time, never over a login you're still filling in. If Bramble locks before you save, the new login is back when you unlock. One you don't save within a day is dropped.
 
 ## Browsers that match the site
 
 A browser tells Bramble which site you're on. Bramble trusts that only from browsers on a built-in list, and checks each browser's signature so another app can't pretend to be one:
 
 - Chrome
-- Firefox, and Firefox from F-Droid<Since commit="e33843be" on="android">, iodéOS Firefox, Iceraven and WebLibre</Since>
+- Firefox, and Firefox from F-Droid, iodéOS Firefox, Iceraven and WebLibre
 - Microsoft Edge, including Beta, Dev and Canary
 - Brave
 - DuckDuckGo
@@ -128,8 +128,8 @@ A browser tells Bramble which site you're on. Bramble trusts that only from brow
 - Samsung Internet and Samsung Internet Beta
 - Vivaldi
 - Waterfox
-- Vanadium<Since commit="e33843be" on="android">, CalyxOS Chromium and Cromite</Since>
-- IronFox<Since commit="e33843be" on="android"> and IronFox Nightly</Since>
+- Vanadium, CalyxOS Chromium and Cromite
+- IronFox and IronFox Nightly
 
 In any other browser, including most beta and nightly versions, Bramble still opens, but it can't tell which site you're on. Tap **Unlock to autofill** or **Show all logins** and search for the login. You can't add browsers to the list yourself. To ask for one, email support@bramble.sh.
 

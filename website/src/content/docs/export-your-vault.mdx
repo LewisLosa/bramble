@@ -45,7 +45,7 @@ keywords:
   - Those passwords don't match.
   - Couldn't write the file.
   - is damaged, so it can't be exported
-updatedDate: 2026-11-21
+updatedDate: 2026-12-15
 ---
 
 Every export Bramble makes is encrypted. A backup opens with your master password, and every other file with a password you pick for it. Bramble doesn't export plain-text CSV or JSON.
@@ -88,14 +88,14 @@ This is the copy to keep for yourself. See [Save a backup file](/docs/back-up-yo
 Use this to move to another password manager, or to read your vault without Bramble.
 
 1. Open **Settings → Backups**. Next to **Export as KeePass**, choose **Export**.
-2. <Since commit="9c324cf2">Enter your **Master password**. Then type a **Password for the file** and **Confirm password**, and choose **Export**.</Since><Until commit="9c324cf2">Type a **Password for the file** and **Confirm password**, then choose **Export**.</Until>
-3. Save the file.<Since commit="d0bee048"> Then choose **Done**.</Since>
+2. Enter your **Master password**. Then type a **Password for the file** and **Confirm password**, and choose **Export**.
+3. Save the file. Then choose **Done**.
 
-The file's password is separate from your master password. Bramble doesn't keep a copy, so without it nobody can open the file.<Since commit="d0bee048"> It needs at least 8 characters, and a weak one needs **Use this password anyway**. Delete the file once you're done with it: anyone who gets a copy can keep guessing its password.</Since><Since commit="9c324cf2"> Bramble asks for your master password so a device left unlocked isn't enough to export your vault. If it says **Incorrect master password**, type the one you unlock with. If you unlock with only a key, there's no field: you tap one of your keys instead.</Since><Since commit="2a11fa0e" on="chromium firefox"> Lost your keys? Choose **Use your emergency code instead**.</Since>
+The file's password is separate from your master password. Bramble doesn't keep a copy, so without it nobody can open the file. It needs at least 8 characters, and a weak one needs **Use this password anyway**. Delete the file once you're done with it: anyone who gets a copy can keep guessing its password. Bramble asks for your master password so a device left unlocked isn't enough to export your vault. If it says **Incorrect master password**, type the one you unlock with. If you unlock with only a key, there's no field: you tap one of your keys instead. Lost your keys? Choose **Use your emergency code instead**.
 
 KeePass has only one kind of entry, so a few things change on the way:
 
-- Cards, notes and SSH keys become entries, with their details in extra fields.<Since commit="96c73ba3"> A field holding a character KeePass can't store as text, like a stray control character, comes in hidden. Reveal it to see it.</Since>
+- Cards, notes and SSH keys become entries, with their details in extra fields. A field holding a character KeePass can't store as text, like a stray control character, comes in hidden. Reveal it to see it.
 - A login with several websites keeps the first under URL, and the rest as extra URLs that KeePassXC and Keepass2Android read.
 - Archived entries are included, marked with an Archived field.
 - Passkeys go in the way KeePassXC stores them, so KeePassXC can sign in with them. A login with several passkeys gets an extra entry for each one after the first.
@@ -107,21 +107,21 @@ Open the KeePass file in KeePassXC and export a CSV from there. A CSV holds your
 
 ## Export selection
 
-Use this to move some entries to another vault.<Since commit="1b8a23ac"> For a vault on the same device, [Move to vault](/docs/move-entries-between-vaults) is quicker.</Since>
+Use this to move some entries to another vault. For a vault on the same device, [Move to vault](/docs/move-entries-between-vaults) is quicker.
 
 1. In your vault list, choose the **Select items** button next to the item count. On a phone, you can also press and hold an entry.
 2. Tick the entries you want, or choose **Select all**.
 3. Open **Actions** and choose **Export selection**.
-4. <Since commit="2a11fa0e">Enter your **Master password**. Then pick</Since><Until commit="2a11fa0e">Pick</Until> a password for the file and choose **Export**.<Since commit="d0bee048"> It needs at least 8 characters. Then choose **Done**.</Since>
+4. Enter your **Master password**. Then pick a password for the file and choose **Export**. It needs at least 8 characters. Then choose **Done**.
 
-To bring the entries into another vault, open **Settings → Backups** in that vault and choose **Import** next to **Import a backup**.<Since commit="d0bee048"> Delete the file once they're in.</Since>
+To bring the entries into another vault, open **Settings → Backups** in that vault and choose **Import** next to **Import a backup**. Delete the file once they're in.
 
 ## Send to another app (iPhone)
 
 On iOS 26 or later, Bramble can hand your logins, codes and passkeys straight to another password app on your iPhone. Nothing is written to a file. Attachments aren't sent.
 
 1. Open **Settings → Backups**. Next to **Send to another app**, choose **Send**.
-2. <Since commit="2a11fa0e" on="ios">Enter your **Master password** and choose **Send**. Then pick</Since><Until commit="2a11fa0e" on="ios">Pick</Until> the app and confirm.
+2. Enter your **Master password** and choose **Send**. Then pick the app and confirm.
 
 ## If an export fails
 

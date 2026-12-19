@@ -70,7 +70,7 @@ keywords:
   - Failed to fetch
   - NetworkError when attempting to fetch resource
   - request failed
-updatedDate: 2026-11-21
+updatedDate: 2026-12-12
 ---
 
 A failed backup shows **Failed** on its card under **Settings → Backups → Cloud backups**, followed by the reason. Most reasons quote your provider, with its status code in brackets.
@@ -78,7 +78,7 @@ A failed backup shows **Failed** on its card under **Settings → Backups → Cl
 ## Check these first
 
 - Your device is online, and no VPN or firewall blocks your provider.
-- The address and credentials are right. Choose **Edit** on the card to change them. Leave the credential fields blank to keep the saved ones<Since commit="e2c8f9fd">, unless you change the address: a new address needs them entered again</Since>.
+- The address and credentials are right. Choose **Edit** on the card to change them. Leave the credential fields blank to keep the saved ones, unless you change the address: a new address needs them entered again.
 - Once you've fixed something, choose **Back up now** to try again straight away.
 
 ## Retries after a failure
@@ -134,7 +134,7 @@ Dropbox and Google Drive work in the browser extension and the desktop app.
 | Interrupted: Bramble was closed before this backup was confirmed. | Nothing failed. Bramble tries again the next time it runs, or choose **Back up now**. |
 | Its credentials were entered in another vault, so this one cannot open them. | Choose **Edit** and enter the credentials again. |
 | no stored credentials for this backup target (desktop app) | Choose **Edit** and enter the credentials again. |
-| refusing to authenticate a request to … (desktop app)<Since commit="e2c8f9fd">, Its address changed since its credentials were saved.</Since> | You changed the address but kept the saved credentials. Choose **Edit** and enter them again.<Since commit="e2c8f9fd"> If you didn't change it, put the right address back first.</Since> |
+| refusing to authenticate a request to … (desktop app), Its address changed since its credentials were saved. | You changed the address but kept the saved credentials. Choose **Edit** and enter them again. If you didn't change it, put the right address back first. |
 | Not backed up: … attachment isn't on this device yet. | An attachment hasn't synced to this device yet. Bramble never uploads a backup with part of your vault missing, and backs up once it arrives. |
 | Not backed up: this vault's attachments can't be listed while it's locked. | Unlock the vault once. |
 
