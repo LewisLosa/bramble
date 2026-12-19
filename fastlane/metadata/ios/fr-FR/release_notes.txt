@@ -1,12 +1,10 @@
 Nouveautés de cette version :
 
-- Les identifiants affichent l’icône de leur site et les cartes affichent celle de leur réseau, et vous pouvez attribuer sa propre icône à n’importe quel élément.
-- Acceptez le risque pour un identifiant faible, réutilisé ou compromis que vous ne pouvez pas modifier ; il n’est plus considéré comme à risque.
-- L’ajout d’une clé de sécurité ne verrouille plus le coffre-fort lorsque le verrouillage automatique est réglé sur Immédiat.
-- Le déverrouillage avec l’une de plusieurs clés de sécurité n’échoue plus en raison d’une non-correspondance.
-- La boîte aux lettres fonctionne dans chaque coffre-fort qui en possède une.
-- Les coffres-forts volumineux se déverrouillent et s’enregistrent plus rapidement.
-- La saisie coréenne et les autres méthodes de saisie fonctionnent dans le champ de recherche du coffre-fort.
+- Les champs personnalisés peuvent être un lien, des codes de récupération ou un identifiant, et vous pouvez les réordonner par glisser-déposer.
+- Les grands coffres-forts s'ouvrent et s'enregistrent plus rapidement.
+- « Récupérer les icônes de site », dans les Paramètres, récupère l'icône d'un site lorsque Bramble n'en a aucune. Elle est désactivée par défaut.
+- Le téléversement d'une image comme icône d'un élément fonctionne.
+- Un téléphone restauré depuis une sauvegarde peut configurer à nouveau la synchronisation.
 - Divers correctifs et améliorations de l’interface.
 
 Aucun compte n’est nécessaire, et tout ce qui quitte votre appareil est chiffré de bout en bout.

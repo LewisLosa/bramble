@@ -1,12 +1,10 @@
 Novità in questa versione:
 
-- Gli accessi mostrano l’icona del sito e le carte quella del proprio circuito; è possibile assegnare un’icona personalizzata a qualsiasi elemento.
-- Accettare il rischio per un accesso debole, riutilizzato o violato che non è possibile modificare: non viene più conteggiato come a rischio.
-- L’aggiunta di una chiave di sicurezza non blocca più la cassaforte quando il blocco automatico è impostato su Immediato.
-- Lo sblocco con una qualsiasi delle diverse chiavi di sicurezza non fallisce più a causa di una mancata corrispondenza.
-- La casella funziona in ogni cassaforte che ne è dotata.
-- Le casseforti di grandi dimensioni si sbloccano e vengono salvate più rapidamente.
-- Il metodo di input coreano e altri metodi di input funzionano nel campo di ricerca della cassaforte.
+- I campi personalizzati possono essere un link, codici di recupero o un ID di accesso e possono essere trascinati in qualsiasi ordine.
+- Le casseforti di grandi dimensioni si aprono e si salvano più velocemente.
+- L'opzione «Recuperare le icone dei siti» nelle Impostazioni recupera l'icona di un sito quando Bramble non ne ha una. È disattivata per impostazione predefinita.
+- Il caricamento di un'immagine come icona di un elemento funziona.
+- Un telefono ripristinato da un backup può configurare di nuovo la sincronizzazione.
 - Varie correzioni e miglioramenti all’interfaccia.
 
 Non è necessario alcun account: tutto ciò che lascia il dispositivo è crittografato end-to-end.

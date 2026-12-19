@@ -1,12 +1,10 @@
 Neu in dieser Version:
 
-- Logins zeigen das Symbol ihrer Website und Karten das Symbol ihres Netzwerks, und Sie können jedem Element ein eigenes Symbol geben.
-- Sie können das Risiko bei einem schwachen, wiederverwendeten oder kompromittierten Login akzeptieren, den Sie nicht ändern können; er zählt dann nicht mehr als gefährdet.
-- Das Hinzufügen eines Sicherheitsschlüssels sperrt den Tresor nicht mehr, wenn die automatische Sperre auf „Sofort“ eingestellt ist.
-- Das Entsperren mit einem von mehreren Sicherheitsschlüsseln schlägt nicht mehr aufgrund einer Nichtübereinstimmung fehl.
-- Das Postfach funktioniert in jedem Tresor, der eines hat.
-- Große Tresore lassen sich schneller entsperren und speichern.
-- Koreanische und andere Eingabemethoden funktionieren im Tresor-Suchfeld.
+- Benutzerdefinierte Felder können ein Link, Wiederherstellungscodes oder eine Anmelde-ID sein, und Sie können sie in eine beliebige Reihenfolge ziehen.
+- Große Tresore lassen sich schneller öffnen und speichern.
+- „Website-Icons abrufen“ in den Einstellungen ruft das Icon einer Website ab, wenn Bramble keines hat. Standardmäßig ist es deaktiviert.
+- Das Hochladen eines Bildes für das Icon eines Elements funktioniert jetzt.
+- Ein aus einem Backup wiederhergestelltes Telefon kann die Synchronisierung erneut einrichten.
 - Verschiedene Fehlerbehebungen und Verbesserungen der Benutzeroberfläche.
 
 Kein Konto erforderlich, und alles, was Ihr Gerät verlässt, ist Ende-zu-Ende-verschlüsselt.

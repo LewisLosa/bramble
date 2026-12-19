@@ -1,12 +1,10 @@
 Novidades desta versão:
 
-- Logins mostram o ícone do site e cartões, o da bandeira; também é possível atribuir um ícone próprio a qualquer item.
-- Aceite o risco de um login fraco, reutilizado ou vazado que não pode ser alterado, e ele deixa de contar como item em risco.
-- Adicionar uma chave de segurança não bloqueia mais o cofre quando o bloqueio automático está definido como Imediato.
-- Desbloquear com uma das várias chaves de segurança não apresenta mais erro de incompatibilidade.
-- A caixa de correio funciona em todos os cofres que têm uma.
-- Cofres grandes desbloqueiam e salvam mais rápido.
-- O coreano e outros métodos de entrada funcionam no campo de busca do cofre.
+- Campos personalizados podem ser um link, códigos de recuperação ou um ID de login, e é possível arrastá-los para qualquer ordem.
+- Cofres grandes abrem e são salvos mais rápido.
+- "Buscar ícones dos sites", em Configurações, obtém o ícone de um site quando o Bramble não tem nenhum. Vem desativado por padrão.
+- O envio de uma imagem como ícone de um item funciona.
+- Um telefone restaurado de um backup pode configurar a sincronização novamente.
 - Várias correções e melhorias na interface.
 
 Não é necessário criar conta, e tudo o que sai do seu dispositivo é criptografado de ponta a ponta.
