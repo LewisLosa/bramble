@@ -425,3 +425,244 @@ describe("quarantine", () => {
 		expect([...files.keys()].some((k) => k.includes("quarantine"))).toBe(false);
 	});
 });
+
+// A read of a 2,000-entry vault carries 3 MB across the bridge, seconds on Android, and every other
+// native call waits behind it. One open vault has many readers, so the file crosses once.
+describe("the vault's file, read once", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+	const before = new Uint8Array([1, 1, 1, 1]);
+	const after = new Uint8Array([2, 2, 2, 2, 2, 2]);
+
+	async function stored() {
+		prefs.set(
+			REG_KEY,
+			JSON.stringify({ vaults: [{ id: "a", label: "", createdAt: 1 }] } satisfies VaultRegistry),
+		);
+		files.set(nf("a"), bytesToBase64(before));
+		const storage = await loadStorage();
+		const { Filesystem } = await import("@capacitor/filesystem");
+		const reads = vi.spyOn(Filesystem, "readFile");
+		const readsOf = (path: string) => reads.mock.calls.filter(([o]) => o.path === path).length;
+		return { storage, Filesystem, reads, readsOf };
+	}
+
+	it("reads the disk once for many readers", async () => {
+		const { storage, readsOf } = await stored();
+		const seen = await Promise.all([1, 2, 3].map(() => storage.readVaultBlob("a")));
+		seen.push(await storage.readVaultBlob("a"));
+		for (const bytes of seen) expect(bytes).toEqual(before);
+		expect(readsOf(nf("a"))).toBe(1);
+	});
+
+	it("hands each reader its own bytes", async () => {
+		const { storage } = await stored();
+		const first = await storage.readVaultBlob("a");
+		first.fill(9);
+		expect(await storage.readVaultBlob("a")).toEqual(before);
+	});
+
+	it("after a write, reads what it wrote, and snapshots the old bytes without reading them back", async () => {
+		const { storage, readsOf } = await stored();
+		await storage.readVaultBlob("a");
+		await storage.writeVaultBlob(after, "a");
+		expect(await storage.readVaultBlob("a")).toEqual(after);
+		expect(files.get(nf("a"))).toBe(bytesToBase64(after));
+		expect(files.get(`${nf("a")}.bak`)).toBe(bytesToBase64(before));
+		expect(readsOf(nf("a"))).toBe(1);
+	});
+
+	it("still snapshots the old bytes when nothing was read yet", async () => {
+		const { storage, readsOf } = await stored();
+		await storage.writeVaultBlob(after, "a");
+		expect(files.get(`${nf("a")}.bak`)).toBe(bytesToBase64(before));
+		expect(readsOf(nf("a"))).toBe(1);
+		expect(await storage.readVaultBlob("a")).toEqual(after);
+		expect(readsOf(nf("a"))).toBe(1);
+	});
+
+	it("snapshots from a read still in flight when a write starts", async () => {
+		const { storage, reads, readsOf } = await stored();
+		let release = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		reads.mockImplementationOnce(async ({ path }) => {
+			const data = files.get(path);
+			await gate;
+			return { data: data as string };
+		});
+		const inFlight = storage.readVaultBlob("a");
+		const write = storage.writeVaultBlob(after, "a");
+		setTimeout(release, 0);
+		await write;
+		expect(await inFlight).toEqual(before);
+		expect(files.get(`${nf("a")}.bak`)).toBe(bytesToBase64(before));
+		expect(await storage.readVaultBlob("a")).toEqual(after);
+		expect(readsOf(nf("a"))).toBe(1);
+	});
+
+	it("keeps nothing a read started during a write brings back", async () => {
+		const { storage, Filesystem, reads } = await stored();
+		let release = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		let overlapping: Promise<Uint8Array> | undefined;
+		let readDuringWrite = false;
+		const realWrite = Filesystem.writeFile;
+		vi.spyOn(Filesystem, "writeFile").mockImplementationOnce(async (o) => {
+			reads.mockImplementationOnce(async ({ path }) => {
+				readDuringWrite = true;
+				const data = files.get(path);
+				await gate;
+				return { data: data as string };
+			});
+			overlapping = storage.readVaultBlob("a");
+			await Promise.resolve();
+			return realWrite(o);
+		});
+		await storage.writeVaultBlob(after, "a");
+		release();
+		expect(readDuringWrite).toBe(true);
+		expect(await overlapping).toEqual(before);
+		expect(await storage.readVaultBlob("a")).toEqual(after);
+	});
+
+	it("keeps nothing from writes that overlap, and reads the disk after them", async () => {
+		const { storage, readsOf } = await stored();
+		await storage.readVaultBlob("a");
+		const third = new Uint8Array([3, 3, 3]);
+		// They share the temp file, so one can fail; the app's write lock keeps them apart anyway.
+		await Promise.allSettled([
+			storage.writeVaultBlob(after, "a"),
+			storage.writeVaultBlob(third, "a"),
+		]);
+		const onDisk = files.get(nf("a"));
+		const reads = readsOf(nf("a"));
+		expect(bytesToBase64(await storage.readVaultBlob("a"))).toBe(onDisk);
+		expect(readsOf(nf("a"))).toBe(reads + 1);
+	});
+
+	it("keeps nothing when one write's swap carries the other write's bytes", async () => {
+		const { storage, Filesystem, readsOf } = await stored();
+		await storage.readVaultBlob("a");
+		const third = new Uint8Array([3, 3, 3]);
+		const { nativeFileCrypto } = await import("../native-crypto");
+		const realWrite = Filesystem.writeFile;
+		const realReplace = nativeFileCrypto.replaceFile;
+		const signal = () => {
+			let done = () => {};
+			const happened = new Promise<void>((r) => {
+				done = r;
+			});
+			return { done, happened };
+		};
+		const secondTemp = signal();
+		const firstSwapped = signal();
+		const firstMayEnd = signal();
+		let temps = 0;
+		vi.spyOn(Filesystem, "writeFile").mockImplementation(async (o) => {
+			const result = await realWrite(o);
+			if (o.path === `${nf("a")}.tmp` && ++temps === 2) secondTemp.done();
+			return result;
+		});
+		let swaps = 0;
+		vi.spyOn(nativeFileCrypto, "replaceFile").mockImplementation(async (o) => {
+			if (++swaps === 1) {
+				await secondTemp.happened;
+				await realReplace(o);
+				firstSwapped.done();
+				await firstMayEnd.happened;
+				return;
+			}
+			await firstSwapped.happened;
+			await realReplace(o);
+		});
+		const first = storage.writeVaultBlob(after, "a");
+		const second = storage.writeVaultBlob(third, "a");
+		await expect(second).rejects.toThrow();
+		firstMayEnd.done();
+		await first;
+		expect(files.get(nf("a"))).toBe(bytesToBase64(third));
+		const reads = readsOf(nf("a"));
+		expect(await storage.readVaultBlob("a")).toEqual(third);
+		expect(readsOf(nf("a"))).toBe(reads + 1);
+	});
+
+	it("shows the new bytes to a read made once they are on disk, before the write returns", async () => {
+		const { storage } = await stored();
+		await storage.readVaultBlob("a");
+		const { nativeFileCrypto } = await import("../native-crypto");
+		const realReplace = nativeFileCrypto.replaceFile;
+		let duringWrite: Promise<Uint8Array> | undefined;
+		vi.spyOn(nativeFileCrypto, "replaceFile").mockImplementationOnce(async (o) => {
+			await realReplace(o);
+			duringWrite = storage.readVaultBlob("a");
+			await duringWrite;
+		});
+		await storage.writeVaultBlob(after, "a");
+		expect(await duringWrite).toEqual(after);
+	});
+
+	it("shows a read made once the file is deleted that it is gone", async () => {
+		const { storage, Filesystem } = await stored();
+		await storage.readVaultBlob("a");
+		const realDelete = Filesystem.deleteFile;
+		let duringDelete: Promise<unknown> | undefined;
+		vi.spyOn(Filesystem, "deleteFile").mockImplementationOnce(async (o) => {
+			await realDelete(o);
+			duringDelete = storage.readVaultBlob("a").catch((e: unknown) => e);
+			await duringDelete;
+		});
+		await storage.deleteVaultBlob("a");
+		expect(await duringDelete).toBeInstanceOf(Error);
+	});
+
+	it("keeps nothing a read made during a delete brought back", async () => {
+		const { storage, Filesystem } = await stored();
+		const realDelete = Filesystem.deleteFile;
+		vi.spyOn(Filesystem, "deleteFile").mockImplementationOnce(async (o) => {
+			expect(await storage.readVaultBlob("a")).toEqual(before);
+			await realDelete(o);
+		});
+		await storage.deleteVaultBlob("a");
+		await expect(storage.readVaultBlob("a")).rejects.toThrow();
+	});
+
+	it("tries the disk again after a read that failed", async () => {
+		const { storage, reads } = await stored();
+		reads.mockRejectedValueOnce(new Error("bridge went away"));
+		await expect(storage.readVaultBlob("a")).rejects.toThrow("bridge went away");
+		expect(await storage.readVaultBlob("a")).toEqual(before);
+	});
+
+	it("reads the disk again after a write that failed", async () => {
+		const { storage } = await stored();
+		await storage.readVaultBlob("a");
+		tear.replace = true;
+		try {
+			await expect(storage.writeVaultBlob(after, "a")).rejects.toThrow();
+		} finally {
+			tear.replace = false;
+		}
+		files.set(nf("a"), bytesToBase64(new Uint8Array([5])));
+		expect(await storage.readVaultBlob("a")).toEqual(new Uint8Array([5]));
+	});
+
+	it("reads the snapshot once it is put back", async () => {
+		const { storage } = await stored();
+		await storage.writeVaultBlob(after, "a");
+		expect(await storage.readVaultBlob("a")).toEqual(after);
+		await storage.restoreVaultFromBackup("a");
+		expect(await storage.readVaultBlob("a")).toEqual(before);
+	});
+
+	it("has nothing to read once the vault is deleted", async () => {
+		const { storage } = await stored();
+		await storage.readVaultBlob("a");
+		await storage.deleteVaultBlob("a");
+		await expect(storage.readVaultBlob("a")).rejects.toThrow();
+	});
+});

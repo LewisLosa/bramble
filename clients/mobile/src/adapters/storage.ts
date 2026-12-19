@@ -80,6 +80,48 @@ async function replaceVaultFile(id: string, data: string): Promise<void> {
 	await nativeFileCrypto.replaceFile({ from: await plain(from), to: await plain(to) });
 }
 
+// Each vault's file as the plugin last read or wrote it (base64). A 2,000-entry vault is 3 MB across
+// the bridge, seconds on Android with every other native call queued behind it, and one open vault
+// has many readers. Only this module writes these files (the autofill services only read them). A
+// write moves the generation on as it starts and as it ends, so a read that overlapped it keeps
+// nothing, and nor do overlapping writes.
+const vaultFiles = new Map<string, Promise<string>>();
+const generations = new Map<string, number>();
+function nextGeneration(id: string): number {
+	const generation = (generations.get(id) ?? 0) + 1;
+	generations.set(id, generation);
+	vaultFiles.delete(id);
+	return generation;
+}
+
+async function readVaultFileFromDisk(id: string): Promise<string> {
+	return (await Filesystem.readFile({ path: blobFileFor(id), directory: DIR })).data as string;
+}
+
+/** One read in flight or done per vault: readers that start together share it. */
+function readVaultFile(id: string): Promise<string> {
+	const known = vaultFiles.get(id);
+	if (known) return known;
+	const read = readVaultFileFromDisk(id);
+	vaultFiles.set(id, read);
+	read.catch(() => {
+		if (vaultFiles.get(id) === read) vaultFiles.delete(id);
+	});
+	return read;
+}
+
+/** Replace a vault's file, keeping `data` as its copy only when no other write overlapped. */
+async function writeVaultFile(id: string, data: string, write: () => Promise<void>): Promise<void> {
+	const generation = nextGeneration(id);
+	let written = false;
+	try {
+		await write();
+		written = true;
+	} finally {
+		if (nextGeneration(id) === generation + 1 && written) vaultFiles.set(id, Promise.resolve(data));
+	}
+}
+
 async function readRegistry(): Promise<VaultRegistry> {
 	const r = await Preferences.get({ key: `meta:${VAULT_REGISTRY_KEY}` });
 	return parseRegistry(r.value ? JSON.parse(r.value) : null);
@@ -201,11 +243,9 @@ export const mobileStorage: StorageAdapter = {
 	},
 	async readVaultBlob(vaultId) {
 		await ensureMigrated();
-		const reg = await readRegistry();
-		const targetId = vaultId ?? reg.vaults[0]?.id;
+		const targetId = vaultId ?? (await readRegistry()).vaults[0]?.id;
 		if (targetId == null) throw new Error("no vault stored");
-		const r = await Filesystem.readFile({ path: blobFileFor(targetId), directory: DIR });
-		return base64ToBytes(r.data as string);
+		return base64ToBytes(await readVaultFile(targetId));
 	},
 	async writeVaultBlob(blob, vaultId) {
 		await ensureMigrated();
@@ -225,16 +265,18 @@ export const mobileStorage: StorageAdapter = {
 		// lost its vault id, and registering one strands a vault the UI can't open or delete.
 		if (targetId == null) throw new Error("writeVaultBlob: no vault id, and no vault registered");
 		const path = blobFileFor(targetId);
-		// Snapshot the previous good bytes, for restoreVaultFromBackup.
-		if (await fileExists(path)) {
-			const cur = await Filesystem.readFile({ path, directory: DIR });
-			await Filesystem.writeFile({
-				path: backupFileFor(targetId),
-				directory: DIR,
-				data: cur.data as string,
-			});
-		}
-		await replaceVaultFile(targetId, bytesToBase64(blob));
+		// Taken before the write starts: once it has, only the disk says what was there.
+		const previous = vaultFiles.get(targetId);
+		const data = bytesToBase64(blob);
+		await writeVaultFile(targetId, data, async () => {
+			// Snapshot the previous good bytes, for restoreVaultFromBackup.
+			if (await fileExists(path)) {
+				const fromDisk = () => readVaultFileFromDisk(targetId);
+				const cur = await (previous ? previous.catch(fromDisk) : fromDisk());
+				await Filesystem.writeFile({ path: backupFileFor(targetId), directory: DIR, data: cur });
+			}
+			await replaceVaultFile(targetId, data);
+		});
 		for (const cb of vaultWritten) cb(targetId);
 	},
 	/** The recovery snapshot's bytes, without touching the live file. See StorageAdapter. */
@@ -255,8 +297,8 @@ export const mobileStorage: StorageAdapter = {
 		if (targetId == null) return false;
 		const bakPath = backupFileFor(targetId);
 		if (!(await fileExists(bakPath))) return false;
-		const bak = await Filesystem.readFile({ path: bakPath, directory: DIR });
-		await replaceVaultFile(targetId, bak.data as string);
+		const bak = (await Filesystem.readFile({ path: bakPath, directory: DIR })).data as string;
+		await writeVaultFile(targetId, bak, () => replaceVaultFile(targetId, bak));
 		return true;
 	},
 	async readQuarantine(vaultId) {
@@ -285,7 +327,12 @@ export const mobileStorage: StorageAdapter = {
 		await ensureMigrated();
 		const path = blobFileFor(vaultId);
 		const bak = backupFileFor(vaultId);
-		if (await fileExists(path)) await Filesystem.deleteFile({ path, directory: DIR });
+		nextGeneration(vaultId);
+		try {
+			if (await fileExists(path)) await Filesystem.deleteFile({ path, directory: DIR });
+		} finally {
+			nextGeneration(vaultId);
+		}
 		if (await fileExists(bak)) await Filesystem.deleteFile({ path: bak, directory: DIR });
 		for (const other of [
 			blobTempFor(vaultId),
