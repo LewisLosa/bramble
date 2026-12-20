@@ -5,10 +5,8 @@ import { usePlatform } from "../../context/PlatformContext";
 import { useToast } from "./ui/toast";
 
 /**
- * Bridge: turns the extension's corner-prompt "committed after unlock" broadcast into a shared
- * toast. Renders nothing itself; the toast is drawn by ToastProvider's viewport. Mounted in
- * AppLayout so an "Unlock & save" that lands right after unlocking is confirmed on the screen
- * the user is already looking at (the corner card is gone by then). Twin of PasskeySavedToast.
+ * The card is gone after "Unlock & save". Report the result in the view that unlocked,
+ * even if the app layout hasn't mounted yet.
  */
 export function CornerSavedToast() {
 	const { shell } = usePlatform();
@@ -18,6 +16,15 @@ export function CornerSavedToast() {
 	useEffect(() => {
 		if (!shell.onCornerSaved) return;
 		return shell.onCornerSaved((info) => {
+			if (info.kind === "not-updated" || info.kind === "not-saved") {
+				show({
+					message: info.kind === "not-saved" ? t`Login not saved` : t`Login not updated`,
+					variant: "error",
+					// Must be read, like other refusals: the card it replaces is gone.
+					durationMs: 8000,
+				});
+				return;
+			}
 			show({
 				message:
 					info.kind === "update"

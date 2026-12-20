@@ -1168,7 +1168,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				? (platformAutofill.withVault?.(vaultId) ?? platformAutofill)
 				: autofill;
 			try {
-				await publishToPlatform(target, entries, lease);
+				await publishToPlatform(target, entries, lease, vaultStateRef.current.stamps);
 			} catch (e) {
 				console.warn("[vault] autofill index not updated for this load:", e);
 			}

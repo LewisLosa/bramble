@@ -4069,6 +4069,14 @@ msgstr "Connexion"
 msgid "Login ID"
 msgstr "Identifiant"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "Identifiant non enregistré"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "Identifiant non mis à jour"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

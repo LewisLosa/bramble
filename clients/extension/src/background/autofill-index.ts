@@ -21,13 +21,14 @@ import {
 	type IdentitySlot,
 	isIdentitySlot,
 } from "@core/identity/slots";
-import { decodeEntriesPayload } from "@core/sync";
+import { decodeEntriesPayload, type Hlc } from "@core/sync";
 import { type AutofillDensity, isAutofillDensity } from "@core/util/autofill-density";
 import { type AutofillTrigger, isAutofillTrigger } from "@core/util/autofill-trigger";
 import { parseTotp, totpAt } from "@core/util/totp";
 import { autofillCustomFields, identityIndexEntry, loginHosts } from "@core/vault/autofill-index";
 import { fillUsername } from "@core/vault/custom-fields";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
+import { credentialStamp } from "@core/vault/parts";
 import { IDENTITY_AUTOFILL_SEEN, reconcileDefaultPasswordManager } from "../browser-saving";
 import { CryptoDecryptIndexResultSchema } from "../crypto/messages";
 import {
@@ -389,11 +390,16 @@ export async function addLoginEntry(entry: LoginIndexEntry): Promise<void> {
 }
 
 /** Overwrite a login's cached username/password after a corner-prompt update. */
-export function updateLoginCredentials(id: string, username: string, password: string): void {
+export function updateLoginCredentials(
+	id: string,
+	username: string,
+	password: string,
+	revision: Hlc,
+): void {
 	const index = currentIndex();
 	const entry = index?.get(id);
 	if (entry && entry.type === "login") {
-		index?.set(id, { ...entry, username, password });
+		index?.set(id, { ...entry, username, password, revision, credentialAt: revision });
 	}
 }
 
@@ -733,6 +739,8 @@ async function hydrateIndexForOwner(
 				newIndex.set(enc.id, {
 					type: "login",
 					id: enc.id,
+					revision: enc.hlc,
+					credentialAt: credentialStamp(data, enc),
 					hostnames,
 					ports,
 					name: data.name,

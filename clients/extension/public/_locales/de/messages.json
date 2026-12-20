@@ -67,6 +67,14 @@
 		"message": "Aktualisieren",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "Anmeldung nicht aktualisiert",
+		"description": "Notice on the corner card: updating the saved login was refused or failed."
+	},
+	"loginNotSaved": {
+		"message": "Anmeldung nicht gespeichert",
+		"description": "Notice on the corner card: saving a new login was refused or failed."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "Entsperren und aktualisieren",
 		"description": "Primary button when the vault is locked: unlock, then update."

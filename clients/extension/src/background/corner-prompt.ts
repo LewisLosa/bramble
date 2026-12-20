@@ -9,10 +9,18 @@ import type {
 } from "@core/adapters/autofill";
 import { queueIconFetch, savedWantsIcon } from "@core/entry-icons/fetch-queue";
 import type { Entry, EntryData } from "@core/hooks/useVault";
-import { heldVersions, nextCausal, nextVersion } from "@core/sync";
-import { loginIdOf } from "@core/vault/custom-fields";
+import {
+	compareHlc,
+	entryConflicts,
+	type Hlc,
+	heldVersions,
+	nextCausal,
+	nextVersion,
+} from "@core/sync";
+import { loginHosts } from "@core/vault/autofill-index";
+import { fillUsername, loginIdOf } from "@core/vault/custom-fields";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
-import { stampedPlaintext } from "@core/vault/parts";
+import { sameCredential, stampedPlaintext } from "@core/vault/parts";
 import { withPasswordChangelog } from "@core/vault/password-changelog";
 import type { EncryptedEntry } from "@core/vault-format";
 import { type DedupeOutcome, effectivePort, hostnameMatches, registrableDomain } from "../dedupe";
@@ -32,7 +40,15 @@ import { sendToOffscreen } from "./offscreen-client";
 import { openUnlockView } from "./popout";
 import { appendNeverSaveSite, getNeverSaveSites, getOfferToSavePref, isMutedSite } from "./prefs";
 import { type MessageEnvelope, on } from "./router";
-import { refreshActiveVaultId, requireActiveVaultId, vaultLocked } from "./session";
+import {
+	autofillSessionIsStable,
+	autofillSessionOwner,
+	autofillSessionOwnerIsCurrent,
+	autofillSessionSnapshot,
+	refreshActiveVaultId,
+	requireActiveVaultId,
+	vaultLocked,
+} from "./session";
 import { nextStamp } from "./sync-clock";
 import { broadcastVaultChanged, changeVaultEntries } from "./vault-io";
 
@@ -50,6 +66,8 @@ interface PendingCapture {
 	username: string;
 	password: string;
 	capturedAt: number;
+	// Only nonsecret identity and version. Never refresh an offered revision on a page-load query.
+	offered?: { vaultId: string; targets: { id: string; revision: Hlc; credentialAt?: Hlc }[] };
 	// Set by a signup capture: a brand-new login, so never fold it into an existing entry even if
 	// one is saved for the site (dedupe matches on hostname alone). A `generated` one is the
 	// exception: its password already identifies the login it was saved to.
@@ -71,6 +89,17 @@ const CAPTURE_TTL_MS = 5 * 60 * 1000;
 
 function captureStashKey(tabId: number, etld1: string): string {
 	return `${CAPTURE_KEY_PREFIX}${tabId}.${etld1}`;
+}
+
+// Keep stash read/modify/write together so no query or response races a first offer back in.
+let stashTail: Promise<void> = Promise.resolve();
+function withStash<T>(op: () => Promise<T>): Promise<T> {
+	const run = stashTail.then(op, op);
+	stashTail = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
 }
 
 async function readPendingCapture(tabId: number, etld1: string): Promise<PendingCapture | null> {
@@ -105,12 +134,21 @@ function stashScope(
 	}
 }
 
-async function writePendingCapture(capture: PendingCapture): Promise<void> {
-	await api.storage.session.set({ [captureStashKey(capture.tabId, capture.etld1)]: capture });
+async function writePendingCapture(capture: PendingCapture, generation: number): Promise<boolean> {
+	if (!autofillSessionIsStable(generation)) return false;
+	const key = captureStashKey(capture.tabId, capture.etld1);
+	await api.storage.session.set({ [key]: capture });
+	// Lock clears handoffs outside this queue, including during a pending set.
+	if (autofillSessionIsStable(generation)) return true;
+	await api.storage.session.remove(key);
+	return false;
 }
 
-async function clearPendingCapture(tabId: number, etld1: string): Promise<void> {
-	await api.storage.session.remove(captureStashKey(tabId, etld1));
+function clearPendingCapture(tabId: number, etld1: string, promptId?: string): Promise<void> {
+	return withStash(async () => {
+		if (promptId && (await readPendingCapture(tabId, etld1))?.promptId !== promptId) return;
+		await api.storage.session.remove(captureStashKey(tabId, etld1));
+	});
 }
 
 /** Dedupe outcome for a capture. A signup forces a fresh save unless its suggestion is already saved. */
@@ -127,6 +165,22 @@ function captureOutcome(capture: PendingCapture): DedupeOutcome {
 		}
 	}
 	return capture.newLogin ? { kind: "save" } : outcome;
+}
+
+/** A reload's first unlocked offer binds the prompt; a later query never widens it. */
+function bindOffer(capture: PendingCapture, outcome: DedupeOutcome): PendingCapture {
+	if (capture.offered || vaultLocked()) return capture;
+	const candidates =
+		outcome.kind === "update"
+			? outcome.candidates
+			: outcome.kind === "save"
+				? outcome.others
+				: undefined;
+	const targets =
+		candidates?.flatMap(({ id, revision, credentialAt }) =>
+			revision ? [{ id, revision, credentialAt }] : [],
+		) ?? [];
+	return { ...capture, offered: { vaultId: requireActiveVaultId(), targets } };
 }
 
 function buildCornerPayload(
@@ -208,6 +262,8 @@ async function commitCornerSave(
 	await addLoginEntry({
 		type: "login",
 		id,
+		revision: hlc,
+		credentialAt: hlc,
 		hostnames: [capture.hostname],
 		name: capture.hostname,
 		username,
@@ -219,11 +275,20 @@ async function commitCornerSave(
 	await broadcastVaultChanged();
 }
 
-/** Overwrite an existing login's password (and username, when the capture has one) with a captured credential. */
-async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string): Promise<void> {
+class StaleUpdate extends Error {
+	constructor() {
+		super("The login changed or is no longer available");
+	}
+}
+class NotSaved extends Error {}
+/** Refuse to restamp a login, or promote a stale capture, after a save from another window. */
+async function commitCornerUpdate(
+	capture: PendingCapture,
+	chosenEntryId: string,
+): Promise<boolean> {
 	const indexEntry = getIndexEntry(chosenEntryId);
 	if (indexEntry?.type !== "login") {
-		throw new Error(`update target not in index: ${chosenEntryId}`);
+		throw new StaleUpdate();
 	}
 	// A password-change form has no username field, so the capture's username is empty; keep the
 	// entry's existing username in that case rather than blanking it (only the password rotates).
@@ -233,14 +298,24 @@ async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string
 	if (!hostnameMatches(indexEntry, capture.hostname, capture.port)) {
 		throw new Error("update target is not offered on this origin");
 	}
-	const vaultId = requireActiveVaultId();
-	await changeVaultEntries(vaultId, async (entries, payload) => {
-		const next: EncryptedEntry[] = [];
-		for (const enc of entries) {
-			if (enc.id !== chosenEntryId) {
-				next.push(enc);
-				continue;
-			}
+	const owner = autofillSessionOwner();
+	const indexed = indexEntry.revision;
+	if (!owner || !indexed) throw new StaleUpdate();
+	const { vaultId } = owner;
+	const offer = capture.offered?.targets.find((c) => c.id === chosenEntryId);
+	if (!offer || capture.offered?.vaultId !== vaultId) throw new StaleUpdate();
+	const expected = offer.revision;
+	const checkSession = () => {
+		if (!autofillSessionOwnerIsCurrent(owner)) throw new StaleUpdate();
+	};
+	let revision: Hlc | undefined;
+	await changeVaultEntries(
+		vaultId,
+		async (entries, payload) => {
+			checkSession();
+			const index = entries.findIndex((e) => e.id === chosenEntryId);
+			const enc = entries[index];
+			if (!enc || entryConflicts(payload).has(chosenEntryId)) throw new StaleUpdate();
 			const dec = await sendToOffscreen({
 				type: "CRYPTO_DECRYPT",
 				vaultId,
@@ -255,6 +330,30 @@ async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string
 				throw new Error(`decrypt entry failed: ${dec.error ?? "no data"}`);
 			}
 			const prev = normalizeEntryData(JSON.parse(dec.data));
+			checkSession();
+			if (
+				prev.type !== "login" ||
+				prev.archivedAt !== undefined ||
+				fillUsername(prev) !== indexEntry.username
+			)
+				throw new StaleUpdate();
+			const { hostnames, ports } = loginHosts(prev.urls);
+			if (
+				!hostnameMatches(
+					{ ...indexEntry, hostnames, ports, subdomainMatch: prev.subdomainMatch },
+					capture.hostname,
+					capture.port,
+				)
+			)
+				throw new StaleUpdate();
+			if (prev.password === capture.password && prev.username === username) return null;
+			if (
+				((compareHlc(enc.hlc, expected) !== 0 || compareHlc(indexed, expected) !== 0) &&
+					!sameCredential(prev, enc, { hlc: expected }, offer.credentialAt)) ||
+				prev.password !== indexEntry.password ||
+				prev.name !== indexEntry.name
+			)
+				throw new StaleUpdate();
 			const hlc = await nextStamp();
 			const held = heldVersions(payload, enc.id);
 			const v = nextVersion({ hlc, bases: [enc], held });
@@ -287,12 +386,43 @@ async function commitCornerUpdate(capture: PendingCapture, chosenEntryId: string
 				throw new Error(`reencrypt entry failed: ${reenc.error ?? "no data"}`);
 			}
 			const fresh = reenc.data as Omit<EncryptedEntry, "id" | "hlc">;
-			next.push({ id: enc.id, ...fresh, hlc: v.hlc, ...v.causal });
-		}
-		return next;
-	});
-	updateLoginCredentials(chosenEntryId, username, capture.password);
+			revision = v.hlc;
+			entries[index] = { id: enc.id, ...fresh, hlc: v.hlc, ...v.causal };
+			return entries;
+		},
+		checkSession,
+	);
+	if (!revision) return false;
+	// Committed on disk: a lock now only skips the index update, it doesn't undo the save.
+	if (autofillSessionOwnerIsCurrent(owner))
+		updateLoginCredentials(chosenEntryId, username, capture.password, revision);
 	await broadcastVaultChanged();
+	return true;
+}
+
+/** Respect a locked capture's first offer; a vanished update target never becomes a new login. */
+async function commitAfterUnlock(
+	capture: PendingCapture,
+	chosenEntryId?: string,
+): Promise<"save" | "update" | null> {
+	const outcome = captureOutcome(capture);
+	if (outcome.kind === "exact") return null;
+	if (chosenEntryId && outcome.kind !== "update") throw new StaleUpdate();
+	if (outcome.kind === "update" && (chosenEntryId || outcome.candidates.length === 1)) {
+		const targetId = chosenEntryId ?? outcome.candidates[0]!.id;
+		const parked = await withStash(() => readPendingCapture(capture.tabId, capture.etld1));
+		if (parked && parked.promptId !== capture.promptId) throw new StaleUpdate();
+		const offer = parked?.offered
+			? { ...capture, offered: parked.offered }
+			: bindOffer(capture, outcome);
+		return (await commitCornerUpdate(offer, targetId)) ? "update" : null;
+	}
+	// Several logins and none picked: guessing one overwrites another account's password.
+	await commitCornerSave(capture, undefined).catch((cause: unknown) => {
+		// A failed new login reads differently from a failed update.
+		throw new NotSaved("new login not saved", { cause });
+	});
+	return "save";
 }
 
 /** Dedupe a capture and, if it warrants a prompt, stash it and show the corner card. The card is
@@ -303,11 +433,13 @@ async function dispatchCornerPromptForCapture(
 	capture: PendingCapture,
 	topIsSameSite = true,
 ): Promise<CornerPromptPayload | null> {
+	const generation = autofillSessionSnapshot();
 	const offerToSave = await getOfferToSavePref();
 	if (!offerToSave) return null;
 	if (isMutedSite(capture.hostname, await getNeverSaveSites())) return null;
 
 	await hydrateAutofillIndexFromDisk();
+	if (!autofillSessionIsStable(generation)) return null;
 	const locked = vaultLocked();
 	const outcome = captureOutcome(capture);
 	const payload = buildCornerPayload(capture, outcome, locked);
@@ -315,7 +447,8 @@ async function dispatchCornerPromptForCapture(
 		await clearPendingCapture(capture.tabId, capture.etld1);
 		return null;
 	}
-	await writePendingCapture(capture);
+	const offered = bindOffer(capture, outcome);
+	if (!(await withStash(() => writePendingCapture(offered, generation)))) return null;
 	if (!topIsSameSite) return null;
 	// SPA path: if the page navigated away, the next load's CORNER_PROMPT_QUERY picks up the stash.
 	// Target the top frame (where the corner card renders) so the captured password never
@@ -377,22 +510,29 @@ async function cornerPromptQuery(
 	// Page-load poll: surface a capture stashed by a previous page in this tab that navigated away.
 	const scope = stashScope(sender);
 	if (!scope) return { ok: true, data: null };
+	const generation = autofillSessionSnapshot();
 	const offerToSave = await getOfferToSavePref();
 	if (!offerToSave) return { ok: true, data: null };
 	const { tabId, etld1 } = scope;
-	const capture = await readPendingCapture(tabId, etld1);
-	if (!capture) return { ok: true, data: null };
-	// Re-run dedupe against the current index (hydrate first, else every
-	// recurring entry would mis-label as a fresh save).
+	// Recheck inside the serialized operation: a lock, response or replacement may have raced the read.
+	const parked = await withStash(() => readPendingCapture(tabId, etld1));
+	if (!parked || !autofillSessionIsStable(generation)) return { ok: true, data: null };
 	await hydrateAutofillIndexFromDisk();
-	const locked = vaultLocked();
-	const outcome = captureOutcome(capture);
-	const payload = buildCornerPayload(capture, outcome, locked);
-	if (!payload) {
-		await clearPendingCapture(tabId, etld1);
-		return { ok: true, data: null };
-	}
-	return { ok: true, data: payload };
+	return withStash(async () => {
+		const capture = await readPendingCapture(tabId, etld1);
+		if (capture?.promptId !== parked.promptId || !autofillSessionIsStable(generation))
+			return { ok: true, data: null };
+		const outcome = captureOutcome(capture);
+		const payload = buildCornerPayload(capture, outcome, vaultLocked());
+		if (!payload) {
+			await api.storage.session.remove(captureStashKey(tabId, etld1));
+			return { ok: true, data: null };
+		}
+		const offered = bindOffer(capture, outcome);
+		if (offered !== capture && !(await writePendingCapture(offered, generation)))
+			return { ok: true, data: null };
+		return { ok: true, data: payload };
+	});
 }
 
 async function cornerPromptResponse(
@@ -404,23 +544,24 @@ async function cornerPromptResponse(
 		// Tab, hostname and stash key from the verified sender (the card is drawn in the top frame
 		// only); promptId guards against a stale prompt committing across an unlock cycle.
 		const scope = stashScope(sender);
-		if (!scope) return { ok: true, data: null };
+		if (!scope) return { ok: false, error: "no prompt for sender" };
 		const { tabId, etld1, hostname } = scope;
-		const capture = await readPendingCapture(tabId, etld1);
+		const capture = await withStash(() => readPendingCapture(tabId, etld1));
 		if (!capture || capture.promptId !== response.promptId) {
-			// Stale or missing prompt: honor dismiss/never but commit nothing.
+			// Never acknowledge a write we couldn't associate with its capture.
+			if (response.action !== "dismiss" && response.action !== "never") throw new StaleUpdate();
 			if (response.action === "never") await appendNeverSaveSite(hostname);
 			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
 		}
 
 		if (response.action === "dismiss") {
-			await clearPendingCapture(tabId, etld1);
+			await clearPendingCapture(tabId, etld1, capture.promptId);
 			return { ok: true, data: null };
 		}
 		if (response.action === "never") {
 			await appendNeverSaveSite(hostname);
-			await clearPendingCapture(tabId, etld1);
+			await clearPendingCapture(tabId, etld1, capture.promptId);
 			return { ok: true, data: null };
 		}
 		if (response.action === "save-unlock-first") {
@@ -431,21 +572,10 @@ async function cornerPromptResponse(
 			// Fast path: if already unlocked, commit directly instead of routing through the popup.
 			if (!vaultLocked()) {
 				await hydrateAutofillIndexFromDisk();
-				const outcome = captureOutcome(unlockCapture);
 				try {
-					if (outcome.kind === "exact") {
-						// no-op
-					} else if (
-						outcome.kind === "update" &&
-						(response.chosenEntryId || outcome.candidates.length === 1)
-					) {
-						const targetId = response.chosenEntryId ?? outcome.candidates[0]!.id;
-						await commitCornerUpdate(unlockCapture, targetId);
-					} else {
-						await commitCornerSave(unlockCapture, undefined);
-					}
+					await commitAfterUnlock(unlockCapture, response.chosenEntryId);
 				} finally {
-					await clearPendingCapture(tabId, etld1);
+					await clearPendingCapture(tabId, etld1, capture.promptId);
 				}
 				return { ok: true, data: null };
 			}
@@ -475,7 +605,7 @@ async function cornerPromptResponse(
 				}
 			} finally {
 				// Always clear, else a lingering stash re-surfaces the card on every reload.
-				await clearPendingCapture(tabId, etld1);
+				await clearPendingCapture(tabId, etld1, capture.promptId);
 			}
 			return { ok: true, data: null };
 		}
@@ -485,7 +615,7 @@ async function cornerPromptResponse(
 			try {
 				await commitCornerSave(capture, response.editedUsername || undefined);
 			} finally {
-				await clearPendingCapture(tabId, etld1);
+				await clearPendingCapture(tabId, etld1, capture.promptId);
 			}
 			return { ok: true, data: null };
 		}
@@ -500,12 +630,13 @@ async function cornerPromptResponse(
 					response.chosenEntryId,
 				);
 			} finally {
-				await clearPendingCapture(tabId, etld1);
+				await clearPendingCapture(tabId, etld1, capture.promptId);
 			}
 			return { ok: true, data: null };
 		}
 		return { ok: false, error: `unknown action: ${response.action}` };
 	} catch (err) {
+		if (err instanceof StaleUpdate) return { ok: false, error: err.message };
 		console.error("[bramble:bg] CORNER_PROMPT_RESPONSE failed", err);
 		return { ok: false, error: String(err) };
 	}
@@ -532,25 +663,24 @@ async function cornerFlushHandoff(): Promise<MessageEnvelope> {
 		}
 		// Committing now: clear first so a racing duplicate flush cannot double-write.
 		await api.storage.session.remove(CORNER_HANDOFF_KEY);
-		const outcome = captureOutcome(handoff.capture);
-		let saved: "save" | "update" | null = null;
+		let saved: "save" | "update" | null;
 		try {
-			if (outcome.kind === "exact") {
-				// no-op
-			} else if (
-				outcome.kind === "update" &&
-				(handoff.chosenEntryId || outcome.candidates.length === 1)
-			) {
-				// Several logins and none picked: guessing one overwrites another account's password.
-				const targetId = handoff.chosenEntryId ?? outcome.candidates[0]!.id;
-				await commitCornerUpdate(handoff.capture, targetId);
-				saved = "update";
-			} else {
-				await commitCornerSave(handoff.capture, undefined);
-				saved = "save";
-			}
+			saved = await commitAfterUnlock(handoff.capture, handoff.chosenEntryId);
+		} catch (err) {
+			const created = err instanceof NotSaved;
+			if (!(err instanceof StaleUpdate))
+				console.error("[bramble:bg] CORNER_FLUSH_HANDOFF commit failed", err);
+			// Notify the unlocking view without the capture, the target or any worker error.
+			void api.runtime
+				.sendMessage({ type: created ? "CORNER_NOT_SAVED" : "CORNER_NOT_UPDATED" })
+				.catch(() => {});
+			return { ok: false, error: created ? "login not saved" : "login not updated" };
 		} finally {
-			await clearPendingCapture(handoff.capture.tabId, handoff.capture.etld1);
+			await clearPendingCapture(
+				handoff.capture.tabId,
+				handoff.capture.etld1,
+				handoff.capture.promptId,
+			);
 		}
 		// The corner card is long gone by the time this lands, so tell the UI that just unlocked
 		// to confirm it. Best-effort: no receiver is fine.

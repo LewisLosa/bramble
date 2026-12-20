@@ -11,14 +11,25 @@ import type {
 	PasskeyRegistration,
 } from "@core/adapters/crypto";
 import type { Entry, EntryData, LoginEntryData } from "@core/hooks/useVault";
-import { decodeEntriesPayload, heldVersions, nextCausal, nextVersion } from "@core/sync";
+import {
+	compareHlc,
+	decodeEntriesPayload,
+	type Hlc,
+	heldVersions,
+	nextCausal,
+	nextVersion,
+} from "@core/sync";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
 import { stampedPlaintext } from "@core/vault/parts";
 import { type PasskeyPlacement, withPasskey } from "@core/vault/passkey";
 import type { EncryptedEntry } from "@core/vault-format";
-import { addLoginEntry } from "./autofill-index";
+import { addLoginEntry, getIndexEntry } from "./autofill-index";
 import { sendToOffscreen } from "./offscreen-client";
-import { requireActiveVaultId } from "./session";
+import {
+	autofillSessionOwner,
+	autofillSessionOwnerIsCurrent,
+	requireActiveVaultId,
+} from "./session";
 import { nextStamp } from "./sync-clock";
 import {
 	broadcastVaultChanged,
@@ -145,12 +156,16 @@ export async function savePlacement(plan: PasskeyPlacement): Promise<void> {
 		await addLoginEntry({
 			type: "login",
 			id,
+			revision: hlc,
+			credentialAt: hlc,
 			hostnames: plan.data.urls.map(hostname).filter(Boolean),
 			name: plan.data.name,
 			username: plan.data.username,
 			password: plan.data.password,
 		});
 	} else {
+		const owner = autofillSessionOwner();
+		let attached: { previous: Hlc; revision: Hlc } | undefined;
 		await changeVaultEntries(vaultId, async (entries, payload) => {
 			const next: EncryptedEntry[] = [];
 			for (const e of entries) {
@@ -183,9 +198,20 @@ export async function savePlacement(plan: PasskeyPlacement): Promise<void> {
 					stampedPlaintext(e.id, data, { data: prev, version: e }, v.hlc),
 				);
 				next.push({ id: e.id, ...reenc, hlc: v.hlc, ...v.causal });
+				attached = { previous: e.hlc, revision: v.hlc };
 			}
 			return next;
 		});
+		// An attach moves only the exact cached predecessor's revision forward, never its credentials.
+		if (attached && owner && autofillSessionOwnerIsCurrent(owner)) {
+			const cached = getIndexEntry(plan.entryId);
+			if (
+				cached?.type === "login" &&
+				cached.revision &&
+				compareHlc(cached.revision, attached.previous) === 0
+			)
+				await addLoginEntry({ ...cached, revision: attached.revision });
+		}
 	}
 	await broadcastVaultChanged();
 }

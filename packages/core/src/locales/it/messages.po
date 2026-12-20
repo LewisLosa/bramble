@@ -4069,6 +4069,14 @@ msgstr "Accesso"
 msgid "Login ID"
 msgstr "ID di accesso"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "Accesso non salvato"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "Accesso non aggiornato"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

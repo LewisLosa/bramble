@@ -4065,6 +4065,14 @@ msgstr "লগইন"
 msgid "Login ID"
 msgstr "লগইন আইডি"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "লগইন সংরক্ষিত হয়নি"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "লগইন আপডেট করা হয়নি"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

@@ -7,7 +7,13 @@ import { savePasskeyBody } from "./html/save-passkey-body";
 import { updateLoginBody } from "./html/update-login-body";
 import { t } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
-import { isExtensionAlive, markExtensionDead, onTeardown, safeSendMessage } from "./lifecycle";
+import {
+	isExtensionAlive,
+	markExtensionDead,
+	onTeardown,
+	safeRequest,
+	safeSendMessage,
+} from "./lifecycle";
 import { styleShadow } from "./shadow-style";
 import { html, nest } from "./template";
 import { applyTextScale, watchTextScale } from "./text-scale";
@@ -91,7 +97,7 @@ interface UsernameField {
 let usernameField: UsernameField | null = null;
 let flushCount = 0;
 let pendingFlush: { n: number; done: () => void } | null = null;
-// A save waiting on the frame's text; the card takes no other click until it lands.
+// Take no other click while waiting for the Username frame or the background's reply.
 let saving = false;
 
 // A page that swaps out <body> after signup takes the card with it, so put it back until answered.
@@ -227,12 +233,50 @@ function buildUpdateLoginBody(p: Extract<CornerPromptPayload, { kind: "update-lo
 	});
 }
 
-function sendCornerResponse(action: string, extra?: Record<string, unknown>): void {
+function sendCornerResponse(action: "dismiss" | "never"): void {
 	if (!currentPrompt) return;
 	safeSendMessage({
 		type: "CORNER_PROMPT_RESPONSE",
-		payload: { promptId: currentPrompt.promptId, action, ...extra },
+		payload: { promptId: currentPrompt.promptId, action },
 	});
+}
+
+/** Only a positive acknowledgment dismisses the card; the notice never shows errors or values. */
+async function submitLogin(
+	action: "save" | "save-new" | "update" | "save-unlock-first",
+	chosenEntryId?: string,
+): Promise<void> {
+	const prompt = currentPrompt;
+	const card = cornerShadow?.querySelector<HTMLElement>(".tp-card");
+	if (!prompt || !card) return;
+	saving = true;
+	if (prompt.kind === "save-login") {
+		await flushUsernameField();
+		if (!cornerShadow?.contains(card)) return;
+	}
+	const result = await safeRequest<{ ok: boolean }>({
+		type: "CORNER_PROMPT_RESPONSE",
+		payload: {
+			promptId: prompt.promptId,
+			action,
+			...(chosenEntryId ? { chosenEntryId } : {}),
+			...replyUsername(),
+		},
+	});
+	if (!cornerShadow?.contains(card)) return;
+	if (result?.ok === true) {
+		removeCornerPrompt();
+		return;
+	}
+	currentPrompt = null;
+	usernameField = null;
+	stopCornerWatch();
+	cornerVouch?.stop();
+	cornerVouch = null;
+	const notice =
+		prompt.kind === "save-login" && !chosenEntryId ? "loginNotSaved" : "loginNotUpdated";
+	card.innerHTML = html`<div class="tp-head"><div role="alert">${t(notice)}</div><button class="tp-close" data-tp-action="dismiss" aria-label="${t("notNow")}">×</button></div>`;
+	card.querySelector("button")?.addEventListener("click", removeCornerPrompt);
 }
 
 // Passkey cards reply on their own channel: the create()/get() call is blocking on
@@ -314,20 +358,6 @@ function flushUsernameField(): Promise<void> {
 		// Carries only a counter, so "*" is fine.
 		win.postMessage({ type: "CORNER_FIELD_FLUSH", n }, "*");
 	});
-}
-
-/** Reply to a save with the Username box's text as it stands at the click. */
-async function saveWithUsername(
-	action: "save" | "save-unlock-first",
-	extra: Record<string, unknown> = {},
-): Promise<void> {
-	const prompt = currentPrompt;
-	saving = true;
-	await flushUsernameField();
-	// The card went, or another took its place, while the frame answered.
-	if (!prompt || currentPrompt !== prompt) return;
-	sendCornerResponse(action, { ...extra, ...replyUsername() });
-	removeCornerPrompt();
 }
 
 /** The Username box's text, or the username an update card shows, which may have been typed on
@@ -416,33 +446,15 @@ function handleCornerCardClick(e: Event): void {
 		if (currentPrompt.kind === "save-login") void updateExisting(currentPrompt);
 		return;
 	}
-	if (action === "save") {
-		void saveWithUsername("save");
+	if (action === "save" || action === "save-new") {
+		// Save as new skips dedupe, even when the site has just one login.
+		void submitLogin(action);
 		return;
 	}
-	if (action === "save-new") {
-		// Its own action: a plain "save" re-runs dedupe, which folds a single match back into an update.
-		sendCornerResponse("save-new", replyUsername());
-		removeCornerPrompt();
-		return;
-	}
-	if (action === "update") {
+	if (action === "update" || action === "save-unlock-first") {
 		const chosenEntryId = chosenUpdateTarget(cornerShadow);
-		if (!chosenEntryId) return;
-		sendCornerResponse("update", { chosenEntryId, ...replyUsername() });
-		removeCornerPrompt();
-		return;
-	}
-	if (action === "save-unlock-first") {
-		// Pass chosenEntryId if picked: the locked-flow commit re-runs dedupe but
-		// honors an explicit choice when present. The username field is editable on the
-		// save card, so carry an edit through the unlock too (parity with "save").
-		const radio = cornerShadow.querySelector<HTMLInputElement>(
-			'input[name="tp-update-target"]:checked',
-		);
-		if (!radio && cornerShadow.querySelector('input[type="radio"][name="tp-update-target"]'))
-			return;
-		void saveWithUsername("save-unlock-first", radio ? { chosenEntryId: radio.value } : {});
+		if (currentPrompt.kind === "update-login" && !chosenEntryId) return;
+		void submitLogin(action, chosenEntryId);
 		return;
 	}
 	if (action === "passkey-pick") {

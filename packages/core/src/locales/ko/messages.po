@@ -3848,6 +3848,14 @@ msgstr "로그인"
 msgid "Login ID"
 msgstr "로그인 ID"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "로그인이 저장되지 않음"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "로그인이 업데이트되지 않음"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

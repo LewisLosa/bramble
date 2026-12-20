@@ -4069,6 +4069,14 @@ msgstr "Inicio de sesión"
 msgid "Login ID"
 msgstr "ID de inicio de sesión"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "Inicio de sesión no guardado"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "Inicio de sesión no actualizado"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

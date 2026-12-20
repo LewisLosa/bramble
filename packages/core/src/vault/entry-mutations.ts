@@ -537,7 +537,7 @@ export function createEntryMutations(deps: EntryMutationsDeps): EntryMutations {
 			});
 			// It's on disk now, whatever the index does.
 			crypto.notifyExternalChange?.();
-			await publishToPlatform(autofill, state.entries, indexLease);
+			await publishToPlatform(autofill, state.entries, indexLease, state.stamps);
 			// Last, so the read this asks for comes after the caller has committed.
 			if (!unmoved && next.diskSeen !== undefined) onDiskMerged?.();
 			return next.diskSeen === undefined ? state : { ...state, diskSeen: written };

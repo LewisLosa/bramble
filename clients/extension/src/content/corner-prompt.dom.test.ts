@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
 	legible: true,
 	vouched: true,
 	justVouched: false,
+	reply: { ok: true } as { ok: boolean; error?: string } | undefined,
 	sent: [] as unknown[],
 }));
 
@@ -26,6 +27,10 @@ vi.mock("./lifecycle", () => ({
 	isExtensionAlive: () => true,
 	markExtensionDead: vi.fn(),
 	onTeardown: vi.fn(),
+	safeRequest: async (m: unknown) => {
+		h.sent.push(m);
+		return h.reply;
+	},
 	safeSendMessage: (m: unknown) => h.sent.push(m),
 }));
 vi.mock("./content-api", () => ({
@@ -71,6 +76,7 @@ beforeEach(() => {
 	h.legible = true;
 	h.vouched = true;
 	h.justVouched = false;
+	h.reply = { ok: true };
 	h.sent = [];
 });
 
@@ -124,6 +130,37 @@ describe("save and update consent", () => {
 			.querySelector(`[data-tp-action="${action}"]`)
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
 
+	it("replaces a rejected update with a dismissible notice, never the worker error or credential", async () => {
+		h.reply = { ok: false, error: "worker detail" };
+		const root = mount(update);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(root.querySelector('[role="alert"]')?.textContent).toBe("loginNotUpdated");
+		expect(root.querySelector("input,[data-tp-text],[data-tp-action=update]")).toBeNull();
+		press(root, "dismiss", 1);
+		expect(document.getElementById("bramble-corner-prompt")).toBeNull();
+		expect(h.sent).toHaveLength(1);
+	});
+	it.each(["update", "save-unlock-first"])("reports a lost %s reply", async (action) => {
+		h.reply = undefined;
+		const root = mount({ ...update, locked: action === "save-unlock-first" });
+		vi.advanceTimersByTime(600);
+		press(root, action, 1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(h.sent).toEqual([{ ...updated, payload: { ...updated.payload, action } }]);
+		expect(root.querySelector('[role="alert"]')?.textContent).toBe("loginNotUpdated");
+	});
+	it("a late rejected update can't replace the next prompt", async () => {
+		h.reply = { ok: false };
+		const root = mount(update);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		const next = mount({ ...update, promptId: "next" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(next.querySelector('[data-tp-action="update"]')).not.toBeNull();
+		expect(next.querySelector('[role="alert"]')).toBeNull();
+	});
 	it("ignores Update in the first moments after the card appears", () => {
 		const root = mount(update);
 		press(root, "update", 1);
@@ -379,6 +416,19 @@ describe("save card username", () => {
 		expect(frame.hidden).toBe(false);
 		expect(box.hidden).toBe(true);
 	});
+
+	it.each(["save", "save-unlock-first"])(
+		"reports a refused %s without retaining the username frame or credential",
+		async (action) => {
+			h.reply = { ok: false, error: "worker detail" };
+			const { root, id, click } = card({ ...save, locked: action === "save-unlock-first" });
+			click(action);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(root.querySelector('[role="alert"]')?.textContent).toBe("loginNotSaved");
+			expect(root.querySelector("input,iframe,[data-tp-text]")).toBeNull();
+			expect(handleCornerField({ id, op: "open" })).toEqual({ ok: false });
+		},
+	);
 
 	it("saves what the frame holds at the click", async () => {
 		const { id, pings, click } = card();

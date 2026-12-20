@@ -301,9 +301,24 @@ export const extensionShell: ShellAdapter = {
 		return () => api.runtime.onMessage.removeListener(handler);
 	},
 	onCornerSaved(callback) {
-		const handler = (msg: { type?: string; payload?: unknown } | undefined) => {
-			if (msg?.type === "CORNER_SAVED" && msg.payload) {
-				callback(msg.payload as Parameters<typeof callback>[0]);
+		const handler = (
+			msg: { type?: string; payload?: { kind?: unknown; hostname?: unknown } } | undefined,
+			sender: chrome.runtime.MessageSender,
+		) => {
+			if (
+				msg?.type !== "CORNER_SAVED" &&
+				msg?.type !== "CORNER_NOT_UPDATED" &&
+				msg?.type !== "CORNER_NOT_SAVED"
+			)
+				return;
+			if (!isExtensionSender(sender)) return;
+			if (msg.type !== "CORNER_SAVED") {
+				callback({ kind: msg.type === "CORNER_NOT_SAVED" ? "not-saved" : "not-updated" });
+				return;
+			}
+			const { kind, hostname } = msg.payload ?? {};
+			if ((kind === "save" || kind === "update") && typeof hostname === "string") {
+				callback({ kind, hostname });
 			}
 		};
 		api.runtime.onMessage.addListener(handler);

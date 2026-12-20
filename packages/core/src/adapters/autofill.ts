@@ -1,6 +1,7 @@
 import type { SiteIconVars } from "../entry-icons/builtin";
 import type { IdentityAddress, IdentityPerson, PasskeyCredential } from "../hooks/useVault";
 import type { IdentityFillValues } from "../identity/fill-values";
+import type { Hlc } from "../sync/hlc";
 import type { AutofillDensity } from "../util/autofill-density";
 import type { AutofillTrigger } from "../util/autofill-trigger";
 import type { GeneratorSettings } from "../util/password-gen";
@@ -38,6 +39,10 @@ export interface MatchSummary {
 export interface LoginIndexEntry {
 	type: "login";
 	id: string;
+	/** Revision offered to an update prompt. Never a substitute for checking disk. */
+	revision?: Hlc;
+	/** When `revision`'s username, password or TOTP last changed: a later restamp keeps it. */
+	credentialAt?: Hlc;
 	/** Hostnames this login is registered against, derived from `LoginEntryData.urls` (empty/unparseable URLs dropped). */
 	hostnames: string[];
 	/** Aligned with `hostnames`: the port its URL names, "" for none. Absent when no URL names

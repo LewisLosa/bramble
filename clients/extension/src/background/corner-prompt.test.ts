@@ -310,6 +310,21 @@ describe("CORNER_PROMPT_RESPONSE (non-committing actions)", () => {
 		expect(bg.state.broadcasts).toHaveLength(0);
 	});
 
+	it.each(["save", "update", "save-unlock-first"])(
+		"refuses a stale %s without consuming its replacement",
+		async (action) => {
+			const bg = await unlocked();
+			const promptId = await stashSave(bg);
+			const { resp } = await bg.send(
+				{ type: "CORNER_PROMPT_RESPONSE", payload: { promptId: "stale", action } },
+				pageSender("newsite.com", 5),
+			);
+			expect(resp.ok).toBe(false);
+			expect(bg.state.session["capture.pending.5.newsite.com"]).toMatchObject({ promptId });
+			expect(bg.state.broadcasts).toHaveLength(0);
+		},
+	);
+
 	it("a stale promptId commits nothing but still clears the stash", async () => {
 		const bg = await unlocked();
 		await stashSave(bg);

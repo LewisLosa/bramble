@@ -11,6 +11,7 @@ import type {
 	IdentityEntryData,
 	LoginEntry,
 } from "../hooks/useVault";
+import type { Hlc } from "../sync/hlc";
 import { withScheme } from "../util/url";
 import { fieldKind, fillUsername } from "./custom-fields";
 import { isReservedRpId } from "./reserved-rp";
@@ -96,11 +97,12 @@ export function autofillCustomFields(fields: readonly CustomField[] | undefined)
 	return out.length > 0 ? out : undefined;
 }
 
-function loginIndexEntry(entry: LoginEntry): IndexEntry {
+function loginIndexEntry(entry: LoginEntry, revision?: Hlc): IndexEntry {
 	const { hostnames, ports } = loginHosts(entry.urls);
 	return {
 		type: "login",
 		id: entry.id,
+		revision,
 		hostnames,
 		ports,
 		name: entry.name,
@@ -158,11 +160,11 @@ export function identityIndexEntry(entry: IdentityEntryData & { id: string }): I
  * background and the Android autofill service each build their own index from the vault
  * file, so they carry the same rule separately; see their notes.
  */
-export function toAutofillIndex(entries: Entry[]): IndexEntry[] {
+export function toAutofillIndex(entries: Entry[], stamps?: ReadonlyMap<string, Hlc>): IndexEntry[] {
 	const out: IndexEntry[] = [];
 	for (const entry of entries) {
 		if (entry.archivedAt !== undefined) continue;
-		if (entry.type === "login") out.push(loginIndexEntry(entry));
+		if (entry.type === "login") out.push(loginIndexEntry(entry, stamps?.get(entry.id)));
 		else if (entry.type === "card") out.push(cardIndexEntry(entry));
 		else if (entry.type === "identity") out.push(identityIndexEntry(entry));
 		else if (entry.type === "unlock-key")

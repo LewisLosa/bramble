@@ -50,6 +50,8 @@ afterEach(() => {
 const LOGIN = {
 	type: "login",
 	id: "login1",
+	revision: { wall: 1, counter: 0, node: "seed" },
+	credentialAt: { wall: 1, counter: 0, node: "seed" },
 	hostnames: ["example.com"],
 	name: "Example",
 	username: "alice",
@@ -201,6 +203,336 @@ describe("commit: a new login is sealed inside the write lock", () => {
 });
 
 describe("commit: update an existing login (password rotation)", () => {
+	it.each(["lock", "replacement"])(
+		"an in-flight first unlocked offer cannot restore a stash over a %s",
+		async (kind) => {
+			const bg = await loadBackground({
+				sessionSeed: { [TEST_VEK_KEY]: "SEED", "vault.activeId": undefined },
+				offscreen: commitOffscreen,
+			});
+			const sender = pageSender("example.com", 5);
+			const stash = "capture.pending.5.example.com";
+			const capture = (password: string) =>
+				bg.send(
+					{ type: "CORNER_PROMPT_CAPTURE", payload: { username: LOGIN.username, password } },
+					sender,
+				);
+			const first = await capture("ROTATED");
+			await bg.chrome.storage.session.set({ "vault.activeId": TEST_ACTIVE_VAULT });
+			await setAutofillIndex(bg, [LOGIN]);
+			let entered!: () => void;
+			let release!: () => void;
+			const pending = new Promise<void>((resolve) => {
+				entered = resolve;
+			});
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const session = bg.chrome.storage.session;
+			const set = session.set.getMockImplementation();
+			session.set.mockImplementationOnce(async (values: Record<string, unknown>) => {
+				entered();
+				await gate;
+				await set(values);
+			});
+			const query = bg.send({ type: "CORNER_PROMPT_QUERY" }, sender);
+			await pending;
+			if (kind === "lock") {
+				await bg.send({ type: "CRYPTO_LOCK" });
+				release();
+				expect((await query).resp.data === null).toBe(true);
+				expect(stash in bg.state.session).toBe(false);
+			} else {
+				const replacement = capture("OTHER");
+				release();
+				await query;
+				const next = (await replacement).resp.data;
+				await bg.send(
+					{
+						type: "CORNER_PROMPT_RESPONSE",
+						payload: {
+							promptId: first.resp.data.promptId,
+							chosenEntryId: LOGIN.id,
+							action: "update",
+						},
+					},
+					sender,
+				);
+				const active = (await bg.send({ type: "CORNER_PROMPT_QUERY" }, sender)).resp.data;
+				expect(active?.promptId === next.promptId).toBe(true);
+			}
+			expect(vaultChanged(bg)).toBe(false);
+		},
+	);
+	it("can resolve a genuinely locked card on unlock before there has been any unlocked offer", async () => {
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED", "vault.activeId": undefined },
+			offscreen: commitOffscreen,
+		});
+		const sender = pageSender("example.com", 5);
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: LOGIN.username, password: "ROTATED" } },
+			sender,
+		);
+		await bg.chrome.storage.session.set({ "vault.activeId": TEST_ACTIVE_VAULT });
+		await setAutofillIndex(bg, [LOGIN]);
+		const { resp } = await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: cap.resp.data.promptId, action: "save-unlock-first" },
+			},
+			sender,
+		);
+		expect(resp.ok).toBe(true);
+		expect(vaultChanged(bg)).toBe(true);
+	});
+	it("only the first unlocked offer on a reloaded page can authorize an update", async () => {
+		const moved = { wall: 2, counter: 0, node: "view" };
+		let changed = false;
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED", "vault.activeId": undefined },
+			offscreen: (msg) => {
+				const res = commitOffscreen(msg);
+				if (changed && msg.type === "CRYPTO_DECRYPT_OUTER") {
+					const payload = JSON.parse(res.data as string);
+					payload.entries[0].hlc = moved;
+					return { ok: true, data: JSON.stringify(payload) };
+				}
+				if (changed && msg.type === "CRYPTO_DECRYPT")
+					return {
+						ok: true,
+						data: JSON.stringify({ ...JSON.parse(res.data as string), password: "different" }),
+					};
+				return res;
+			},
+		});
+		const sender = pageSender("example.com", 5);
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: LOGIN.username, password: "ROTATED" } },
+			sender,
+		);
+		expect(cap.resp.data.locked).toBe(true);
+		await bg.chrome.storage.session.set({ "vault.activeId": TEST_ACTIVE_VAULT });
+		await setAutofillIndex(bg, [LOGIN]);
+		const offer = await bg.send({ type: "CORNER_PROMPT_QUERY" }, sender);
+		expect(offer.resp.data.kind).toBe("update-login");
+		expect(offer.resp.data.locked).toBe(false);
+		changed = true;
+		await setAutofillIndex(bg, [{ ...LOGIN, password: "different", revision: moved }]);
+		await bg.send({ type: "CORNER_PROMPT_QUERY" }, sender);
+		const write = vi.spyOn(extensionStorage, "writeVaultBlob");
+		const { resp } = await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: offer.resp.data.promptId, chosenEntryId: LOGIN.id, action: "update" },
+			},
+			sender,
+		);
+		expect(resp.ok).toBe(false);
+		expect(write).not.toHaveBeenCalled();
+		expect(vaultChanged(bg)).toBe(false);
+		write.mockRestore();
+	});
+	it("won't apply a locked capture directly as an update without an unlocked offer", async () => {
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED", "vault.activeId": undefined },
+			offscreen: commitOffscreen,
+		});
+		const sender = pageSender("example.com", 5);
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: LOGIN.username, password: "ROTATED" } },
+			sender,
+		);
+		await bg.chrome.storage.session.set({ "vault.activeId": TEST_ACTIVE_VAULT });
+		await setAutofillIndex(bg, [LOGIN]);
+		const { resp } = await bg.send(
+			{
+				type: "CORNER_PROMPT_RESPONSE",
+				payload: { promptId: cap.resp.data.promptId, chosenEntryId: LOGIN.id, action: "update" },
+			},
+			sender,
+		);
+		expect(resp.ok).toBe(false);
+		expect(vaultChanged(bg)).toBe(false);
+	});
+	it("a password prompt from before a passkey attach still updates, as passkeys are outside the credential", async () => {
+		let payload: string | undefined;
+		let sealed: string | undefined;
+		let writes = 0;
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			offscreen: (msg) => {
+				if (msg.type === "CRYPTO_DECRYPT_OUTER" && payload) return { ok: true, data: payload };
+				if (msg.type === "CRYPTO_DECRYPT" && sealed) return { ok: true, data: sealed };
+				if (msg.type === "CRYPTO_ENCRYPT") sealed = msg.payload.plaintextJson;
+				if (msg.type === "CRYPTO_ENCRYPT_OUTER") {
+					payload = msg.payload.plaintext;
+					writes++;
+				}
+				return commitOffscreen(msg);
+			},
+		});
+		await setAutofillIndex(bg, [LOGIN]);
+		const sender = pageSender("example.com", 5);
+		const capture = async () => {
+			const { resp } = await bg.send(
+				{
+					type: "CORNER_PROMPT_CAPTURE",
+					payload: { username: LOGIN.username, password: "ROTATED" },
+				},
+				sender,
+			);
+			expect(resp.data.kind).toBe("update-login");
+			return resp.data.promptId as string;
+		};
+		const update = async (promptId: string) =>
+			(
+				await bg.send(
+					{
+						type: "CORNER_PROMPT_RESPONSE",
+						payload: { promptId, chosenEntryId: LOGIN.id, action: "update" },
+					},
+					sender,
+				)
+			).resp.ok;
+		const older = await capture();
+		// loadBackground resets modules; use that background's live session and index.
+		const { savePlacement } = await import("./passkey-store");
+		await savePlacement({
+			kind: "attach",
+			entryId: LOGIN.id,
+			passkey: { credentialId: "cred-1", rpId: "example.com" } as never,
+		});
+		expect(await update(older)).toBe(true);
+		expect(writes).toBe(2);
+		const result = JSON.parse(sealed!);
+		expect(result.password === "ROTATED" && result.passkeys.length === 1).toBe(true);
+	});
+	it.each([
+		"same",
+		"different",
+		"same stamp different account",
+		"same stamp different password",
+		"different site",
+		"renamed",
+		"archived",
+		"missing",
+		"conflict",
+	])(
+		"an outstanding update can't restamp or overwrite a login after another save: %s",
+		async (kind) => {
+			const moved = { wall: 2, counter: 0, node: "view" };
+			const changed = kind === "same" ? "ROTATED" : "elsewhere";
+			const write = vi.spyOn(extensionStorage, "writeVaultBlob");
+			let accepted = false;
+			const bg = await loadBackground({
+				sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+				offscreen: (msg) => {
+					if (accepted && msg.type === "CRYPTO_DECRYPT_OUTER") {
+						const payload = JSON.parse(commitOffscreen(msg).data as string);
+						const existing = payload.entries[0];
+						if (kind === "missing") payload.entries = [];
+						else if (kind === "conflict") payload.conflicts = [{ ...existing, hlc: moved }];
+						else if (
+							!kind.startsWith("same stamp") &&
+							kind !== "different site" &&
+							kind !== "archived" &&
+							kind !== "renamed"
+						)
+							existing.hlc = moved;
+						return { ok: true, data: JSON.stringify(payload) };
+					}
+					if (accepted && msg.type === "CRYPTO_DECRYPT") {
+						const existing = JSON.parse(commitOffscreen(msg).data as string);
+						if (kind === "different site") existing.urls = ["https://other.test"];
+						else if (kind === "archived") existing.archivedAt = 1;
+						else if (kind === "renamed") existing.name = "Renamed";
+						else if (kind === "same stamp different account") existing.username = "other";
+						else existing.password = changed;
+						return { ok: true, data: JSON.stringify(existing) };
+					}
+					return commitOffscreen(msg);
+				},
+			});
+			await setAutofillIndex(bg, [LOGIN]);
+			const sender = pageSender("example.com", 5);
+			const cap = await bg.send(
+				{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "ROTATED" } },
+				sender,
+			);
+			accepted = true;
+			if (["same", "different"].includes(kind))
+				await setAutofillIndex(bg, [{ ...LOGIN, password: changed, revision: moved }]);
+			const { resp } = await bg.send(
+				{
+					type: "CORNER_PROMPT_RESPONSE",
+					payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "login1" },
+				},
+				sender,
+			);
+			expect(write).not.toHaveBeenCalled();
+			expect(vaultChanged(bg)).toBe(false);
+			expect(resp.ok).toBe(kind === "same");
+			write.mockRestore();
+		},
+	);
+	it.each(["icon", "tags", "riskAccepted", "totp"])(
+		"an outstanding update survives a restamp that leaves the credential alone: %s",
+		async (kind) => {
+			const moved = { wall: 2, counter: 0, node: "view" };
+			const offered = { ...LOGIN, credentialAt: LOGIN.revision };
+			const restamp = {
+				icon: { icon: { kind: "builtin", id: "x" } },
+				tags: { tags: ["work"] },
+				riskAccepted: { riskAccepted: [{ kind: "weak", fingerprint: "f", at: 1 }] },
+				totp: { totp: "JBSWY3DPEHPK3PXP" },
+			}[kind];
+			let restamped = false;
+			const bg = await loadBackground({
+				sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+				offscreen: (msg) => {
+					const res = commitOffscreen(msg);
+					if (restamped && msg.type === "CRYPTO_DECRYPT_OUTER") {
+						const payload = JSON.parse(res.data as string);
+						payload.entries[0] = {
+							...payload.entries[0],
+							hlc: moved,
+							vv: { view: moved, seed: LOGIN.revision },
+						};
+						return { ok: true, data: JSON.stringify(payload) };
+					}
+					if (restamped && msg.type === "CRYPTO_DECRYPT")
+						return {
+							ok: true,
+							data: JSON.stringify({
+								...JSON.parse(res.data as string),
+								...restamp,
+								partStampsAt: moved,
+								partStamps: { credential: kind === "totp" ? moved : LOGIN.revision },
+							}),
+						};
+					return res;
+				},
+			});
+			await setAutofillIndex(bg, [offered]);
+			const sender = pageSender("example.com", 5);
+			const cap = await bg.send(
+				{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "ROTATED" } },
+				sender,
+			);
+			restamped = true;
+			await setAutofillIndex(bg, [{ ...offered, revision: moved }]);
+			const { resp } = await bg.send(
+				{
+					type: "CORNER_PROMPT_RESPONSE",
+					payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "login1" },
+				},
+				sender,
+			);
+			expect(resp.ok).toBe(kind !== "totp");
+			expect(vaultChanged(bg)).toBe(kind !== "totp");
+		},
+	);
 	it("rotates the password in the index after a single-candidate update", async () => {
 		const bg = await unlocked();
 		const cap = await bg.send(
@@ -558,6 +890,39 @@ describe("commit: a signup capture is always a new login", () => {
 });
 
 describe("commit: CORNER_FLUSH_HANDOFF after unlock", () => {
+	it.each(["different", "same"])(
+		"reports a refusal only if the captured password differs from disk (%s)",
+		async (kind) => {
+			const bg = await unlocked();
+			// No username: dedupe routes through update even when disk has the password already.
+			const password = kind === "same" ? LOGIN.password : "ROTATED";
+			await bg.send(
+				{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "", password } },
+				pageSender("example.com", 5),
+			);
+			const stash = "capture.pending.5.example.com";
+			bg.state.session["cornerPrompt.handoff"] = {
+				intent: "save",
+				capture: bg.state.session[stash],
+			};
+			await setAutofillIndex(bg, [
+				{ ...LOGIN, revision: { ...LOGIN.revision, wall: 2 }, password: "changed" },
+			]);
+			bg.chrome.i18n = { getMessage: (key: string) => `translated:${key}` };
+			// The shell snapshots the browser API at import, after loadBackground installs it.
+			const { extensionShell } = await import("../shell");
+			const notices: unknown[] = [];
+			extensionShell.onCornerSaved?.((info) => notices.push(info));
+			const { resp } = await bg.send({ type: "CORNER_FLUSH_HANDOFF" });
+			expect(resp.ok).toBe(kind === "same");
+			expect(bg.state.broadcasts).toEqual(kind === "same" ? [] : [{ type: "CORNER_NOT_UPDATED" }]);
+			for (const event of bg.state.broadcasts) await bg.send(event, extensionSender);
+			expect(notices).toEqual(kind === "same" ? [] : [{ kind: "not-updated" }]);
+			expect(bg.state.session[stash]).toBeUndefined();
+			expect(bg.state.session["cornerPrompt.handoff"]).toBeUndefined();
+		},
+	);
+
 	it("commits a parked save handoff and reports success", async () => {
 		const bg = await loadBackground({
 			sessionSeed: {
@@ -588,6 +953,36 @@ describe("commit: CORNER_FLUSH_HANDOFF after unlock", () => {
 			extensionSender,
 		);
 		expect(find.resp.data.logins.map((l: any) => l.secondary)).toContain("bob");
+	});
+
+	it("reports a failed new login as not saved, not as not updated", async () => {
+		const bg = await loadBackground({
+			sessionSeed: {
+				[TEST_VEK_KEY]: "SEED",
+				"cornerPrompt.handoff": {
+					intent: "save",
+					capture: {
+						promptId: "p1",
+						etld1: "newsite.com",
+						hostname: "newsite.com",
+						username: "bob",
+						password: "secret",
+						capturedAt: 0,
+					},
+				},
+			},
+			offscreen: (msg) =>
+				msg.type === "CRYPTO_ENCRYPT" ? { ok: false, error: "boom" } : commitOffscreen(msg),
+		});
+		await setAutofillIndex(bg, [LOGIN]);
+		const { extensionShell } = await import("../shell");
+		const notices: unknown[] = [];
+		extensionShell.onCornerSaved?.((info) => notices.push(info));
+		const { resp } = await bg.send({ type: "CORNER_FLUSH_HANDOFF" });
+		expect(resp).toEqual({ ok: false, error: "login not saved" });
+		expect(bg.state.broadcasts).toEqual([{ type: "CORNER_NOT_SAVED" }]);
+		for (const event of bg.state.broadcasts) await bg.send(event, extensionSender);
+		expect(notices).toEqual([{ kind: "not-saved" }]);
 	});
 
 	// The popup fires the flush the instant its unwrap resolves, but the background mirrors the
@@ -650,7 +1045,7 @@ describe("commit: background writes record history", () => {
 	const other = { wall: 1, counter: 0, node: "other" };
 	const SIBLING = { ...SHOWN, ciphertext: "s", hlc: other, vv: { other } };
 
-	async function withConflict(): Promise<{
+	async function setupHistory(conflicted = false): Promise<{
 		bg: BackgroundHarness;
 		written: string[];
 		sealed: string[];
@@ -663,7 +1058,11 @@ describe("commit: background writes record history", () => {
 				if (msg.type === "CRYPTO_DECRYPT_OUTER") {
 					return {
 						ok: true,
-						data: JSON.stringify({ entries: [SHOWN], tombstones: [], conflicts: [SIBLING] }),
+						data: JSON.stringify({
+							entries: [SHOWN],
+							tombstones: [],
+							conflicts: conflicted ? [SIBLING] : [],
+						}),
 					};
 				}
 				if (msg.type === "CRYPTO_ENCRYPT_OUTER") written.push(msg.payload.plaintext);
@@ -675,8 +1074,8 @@ describe("commit: background writes record history", () => {
 		return { bg, written, sealed };
 	}
 
-	it("a corner-prompt update supersedes the displayed version only", async () => {
-		const { bg, written } = await withConflict();
+	it("a corner-prompt update supersedes the displayed version", async () => {
+		const { bg, written } = await setupHistory();
 		const cap = await bg.send(
 			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "ROTATED" } },
 			pageSender("example.com", 5),
@@ -692,11 +1091,11 @@ describe("commit: background writes record history", () => {
 		const env = payload.entries.find((e: { id: string }) => e.id === "login1");
 		expect(env.hlc.node).toMatch(/#bg$/);
 		expect(env.vv).toEqual({ seed, [env.hlc.node]: env.hlc });
-		expect(payload.conflicts).toEqual([SIBLING]);
+		expect(payload.conflicts ?? []).toEqual([]);
 	});
 
 	it("a new corner-prompt login gets its own vv", async () => {
-		const { bg, written } = await withConflict();
+		const { bg, written } = await setupHistory(true);
 		const cap = await bg.send(
 			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "secret" } },
 			pageSender("newsite.com", 5),
@@ -718,7 +1117,7 @@ describe("commit: background writes record history", () => {
 	// Part stamps (docs/sync-conflicts.md, Phase B): the update changes only the credential, so
 	// only that part takes the new stamp; the rest keep the replaced version's.
 	it("a corner-prompt update stamps the credential part against the version it replaced", async () => {
-		const { bg, written, sealed } = await withConflict();
+		const { bg, written, sealed } = await setupHistory();
 		const cap = await bg.send(
 			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "ROTATED" } },
 			pageSender("example.com", 5),
@@ -742,7 +1141,7 @@ describe("commit: background writes record history", () => {
 	// The same rule as an edit in the app: the password it replaces goes into the history, so a
 	// change the site didn't accept can be undone.
 	it("a corner-prompt update keeps the replaced password in the history", async () => {
-		const { bg, written, sealed } = await withConflict();
+		const { bg, written, sealed } = await setupHistory();
 		const cap = await bg.send(
 			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "ROTATED" } },
 			pageSender("example.com", 5),
@@ -764,7 +1163,7 @@ describe("commit: background writes record history", () => {
 	});
 
 	it("a new corner-prompt login stamps every part at its own stamp", async () => {
-		const { bg, written, sealed } = await withConflict();
+		const { bg, written, sealed } = await setupHistory(true);
 		const cap = await bg.send(
 			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "secret" } },
 			pageSender("newsite.com", 5),
@@ -791,6 +1190,7 @@ describe("commit: two logins on one site, no username in the capture", () => {
 	const ORG = {
 		type: "login",
 		id: "org",
+		revision: LOGIN.revision,
 		hostnames: ["account.proton.me"],
 		name: "Proton",
 		username: "org@proton.me",
@@ -801,7 +1201,25 @@ describe("commit: two logins on one site, no username in the capture", () => {
 	async function twoLogins(seed: Record<string, unknown> = {}): Promise<BackgroundHarness> {
 		const bg = await loadBackground({
 			sessionSeed: { [TEST_VEK_KEY]: "SEED", ...seed },
-			offscreen: commitOffscreen,
+			offscreen: (msg) => {
+				if (msg.type === "CRYPTO_DECRYPT_OUTER") {
+					const payload = JSON.parse(commitOffscreen(msg).data as string);
+					payload.entries = [ORG, FAMILY].map(({ id }) => ({
+						...payload.entries[0],
+						id,
+						ciphertext: id,
+					}));
+					return { ok: true, data: JSON.stringify(payload) };
+				}
+				if (msg.type === "CRYPTO_DECRYPT") {
+					const selected = msg.payload.ciphertext === FAMILY.id ? FAMILY : ORG;
+					return {
+						ok: true,
+						data: JSON.stringify({ ...selected, urls: ["https://account.proton.me"] }),
+					};
+				}
+				return commitOffscreen(msg);
+			},
 		});
 		await setAutofillIndex(bg, [ORG, FAMILY]);
 		return bg;
@@ -862,5 +1280,32 @@ describe("commit: two logins on one site, no username in the capture", () => {
 		await bg.send({ type: "CORNER_FLUSH_HANDOFF" });
 		expect(await password(bg, "org")).toBe("org-pw");
 		expect(await password(bg, "family")).toBe("old-family-pw");
+	});
+});
+
+describe("commit: an update the vault locks behind", () => {
+	it("acknowledges a password already written when the lock lands during the write", async () => {
+		const bg = await unlocked();
+		const sender = pageSender("example.com", 5);
+		const cap = await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "alice", password: "Different" } },
+			sender,
+		);
+		const write = vi
+			.spyOn(extensionStorage, "writeVaultBlob")
+			.mockImplementationOnce(async () => void (await bg.send({ type: "CRYPTO_LOCK" })));
+		try {
+			const { resp } = await bg.send(
+				{
+					type: "CORNER_PROMPT_RESPONSE",
+					payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "login1" },
+				},
+				sender,
+			);
+			expect(write).toHaveBeenCalledOnce();
+			expect(resp.ok).toBe(true);
+		} finally {
+			write.mockRestore();
+		}
 	});
 });

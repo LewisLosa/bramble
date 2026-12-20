@@ -6,7 +6,7 @@
 // and discards whatever the caller supplied, the way password-changelog.ts owns its field.
 
 import type { Entry, EntryData } from "../hooks/useVault";
-import type { Versioned } from "../sync/causal";
+import { isAncestor, type Versioned } from "../sync/causal";
 import { compareHlc, type Hlc } from "../sync/hlc";
 import { normalizeEntryData } from "./entry-normalize";
 
@@ -127,6 +127,27 @@ export function effectivePartStamps(
 		);
 	}
 	return { stale, parts, items };
+}
+
+/** When the username, password or TOTP last changed in this version's history. */
+export function credentialStamp(data: EntryData, version: Versioned): Hlc | undefined {
+	return effectivePartStamps(data, version).parts.credential;
+}
+
+// An icon, tag, sync or acceptance edit restamps the login but leaves its credential stamp alone.
+export function sameCredential(
+	data: EntryData,
+	version: Versioned,
+	offered: Versioned,
+	offeredCredential: Hlc | undefined,
+): boolean {
+	const now = credentialStamp(data, version);
+	return (
+		isAncestor(offered, version) &&
+		offeredCredential !== undefined &&
+		now !== undefined &&
+		compareHlc(offeredCredential, now) === 0
+	);
 }
 
 /**

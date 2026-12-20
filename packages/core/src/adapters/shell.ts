@@ -72,12 +72,11 @@ interface PasskeySavedInfo {
 	created: boolean;
 }
 
-/** A corner-prompt capture the background committed after an unlock, for a confirmation toast. */
-interface CornerSavedInfo {
-	/** "save" created a new login; "update" rotated an existing one's password. */
-	kind: "save" | "update";
-	hostname: string;
-}
+/** The result of a corner-prompt commit after unlock. */
+type CornerSavedInfo =
+	| { kind: "save" | "update"; hostname: string }
+	| { kind: "not-updated" }
+	| { kind: "not-saved" };
 
 /** What the OS's accessibility settings ask of the app. See docs/display-accessibility.md. */
 export interface DisplaySettings {
@@ -279,8 +278,8 @@ export interface ShellAdapter {
 	/** Subscribe to passkey-provider saves so the UI can confirm them (extension only). Returns an unsubscribe. */
 	onPasskeySaved?(callback: (info: PasskeySavedInfo) => void): () => void;
 	/**
-	 * Subscribe to corner-prompt captures committed by the background after an "Unlock & save"
-	 * (extension only). The card is gone by then, so the UI that just unlocked confirms it.
+	 * Subscribe to corner-prompt commit results after an "Unlock & save" (extension only).
+	 * The card is gone by then, so the UI that just unlocked reports the outcome.
 	 * Returns an unsubscribe.
 	 */
 	onCornerSaved?(callback: (info: CornerSavedInfo) => void): () => void;

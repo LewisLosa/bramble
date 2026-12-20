@@ -67,6 +67,14 @@
 		"message": "업데이트",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "로그인이 업데이트되지 않음",
+		"description": "Notice on the corner card: updating the saved login was refused or failed."
+	},
+	"loginNotSaved": {
+		"message": "로그인이 저장되지 않음",
+		"description": "Notice on the corner card: saving a new login was refused or failed."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "잠금 해제 및 업데이트",
 		"description": "Primary button when the vault is locked: unlock, then update."
