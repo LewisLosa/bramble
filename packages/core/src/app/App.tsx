@@ -13,7 +13,7 @@ import { ScreenshotBlockedToast } from "./components/ScreenshotBlockedToast";
 import { SshAgentRequests } from "./components/SshAgentRequests";
 import { ToastProvider } from "./components/ui/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { useBreachSweep } from "./hooks/useBreachSweep";
+import { BreachSweepContext, useBreachSweep } from "./hooks/useBreachSweep";
 import { DisplayProvider } from "./hooks/useDisplay";
 import { useIconFetch } from "./hooks/useIconFetch";
 import { isEntryForm, type PendingLogin, usePendingLoginRoute } from "./hooks/usePendingLoginRoute";
@@ -97,7 +97,7 @@ function InnerApp({
 	// Mobile: persist passkeys the native provider minted, and apply the associations
 	// a confirmed "fill and save" pick handed over.
 	usePendingHandoffs();
-	useBreachSweep();
+	const sweep = useBreachSweep();
 	useIconFetch();
 
 	// iOS: the AutoFill extension makes passwords the way this app's generator does.
@@ -192,7 +192,11 @@ function InnerApp({
 	);
 	useTotpHandoffRoute(pendingTotp, ready && !isLocked, openTotpSetup, onPendingTotpTaken);
 
-	return <RouterProvider router={router} context={{ vault, registry }} />;
+	return (
+		<BreachSweepContext.Provider value={sweep}>
+			<RouterProvider router={router} context={{ vault, registry }} />
+		</BreachSweepContext.Provider>
+	);
 }
 
 /** Root component: wires theme, vault, pop-out, and router providers around the app. */

@@ -24,7 +24,8 @@ export function VaultLayout() {
 	const listId = useId();
 	const [listWidth, setListWidth] = useState(readListWidth);
 
-	if (!twoPane) return leaf === VAULT_INDEX_ROUTE_ID ? <VaultHomeRoute /> : <Outlet />;
+	// Keep the outlet mounted across the split so a password change survives a resize.
+	if (!twoPane && leaf === VAULT_INDEX_ROUTE_ID) return <VaultHomeRoute />;
 
 	const resize = (width: number | null) => {
 		setListWidth(width);
@@ -32,23 +33,29 @@ export function VaultLayout() {
 	};
 
 	return (
-		<div className="flex-1 min-h-0 flex">
-			<aside
-				ref={list}
-				id={listId}
-				style={
-					listWidth === null
-						? undefined
-						: ({ "--list-w": listWidthCss(listWidth) } as CSSProperties)
-				}
-				className="w-[var(--list-w,clamp(300px,45%,400px))] fold:w-[clamp(300px,var(--fold-x),calc(100%-360px))] shrink-0 min-h-0 flex flex-col border-r border-border"
-			>
-				<AppHeader withBack={false} />
-				<VaultHomeRoute currentId={entryId} />
-			</aside>
-			<ListSplitter list={list} listId={listId} onResize={resize} />
-			<section className="flex-1 min-w-0 min-h-0 flex flex-col">
-				<div className="flex-1 min-h-0 w-full max-w-[37rem] mx-auto flex flex-col">
+		<div className={twoPane ? "flex-1 min-h-0 flex" : "contents"}>
+			{twoPane && (
+				<aside
+					ref={list}
+					id={listId}
+					style={
+						listWidth === null
+							? undefined
+							: ({ "--list-w": listWidthCss(listWidth) } as CSSProperties)
+					}
+					className="w-[var(--list-w,clamp(300px,45%,400px))] fold:w-[clamp(300px,var(--fold-x),calc(100%-360px))] shrink-0 min-h-0 flex flex-col border-r border-border"
+				>
+					<AppHeader withBack={false} />
+					<VaultHomeRoute currentId={entryId} />
+				</aside>
+			)}
+			{twoPane && <ListSplitter list={list} listId={listId} onResize={resize} />}
+			<section className={twoPane ? "flex-1 min-w-0 min-h-0 flex flex-col" : "contents"}>
+				<div
+					className={
+						twoPane ? "flex-1 min-h-0 w-full max-w-[37rem] mx-auto flex flex-col" : "contents"
+					}
+				>
 					<Outlet />
 				</div>
 			</section>

@@ -44,6 +44,14 @@ async function destination(
 }
 
 describe("route guards", () => {
+	it("opens the static health route only for an unlocked vault, preserving category and sidebar search", async () => {
+		const path = "/vault/health?category=http&q=desk";
+		const router = await load(path, { isLocked: false, ready: true, entries: [] });
+		expect(router.state.location.pathname).toBe("/vault/health");
+		expect(router.state.location.search).toMatchObject({ category: "http", q: "desk" });
+		expect(await destination(path, { isLocked: true, ready: true, entries: [] })).toBe("/");
+	});
+
 	it("redirects an unlocked vault off the auth screen (the unlock transition)", async () => {
 		expect(await destination("/", { isLocked: false, ready: true, entries: [] })).toBe("/vault");
 	});

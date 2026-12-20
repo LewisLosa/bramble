@@ -1,5 +1,6 @@
 import type { BreachResult, BreachStatus, Entry, LoginEntry } from "../hooks/useVault";
 import { isBreachCheckDue } from "../util/pwned";
+import { hasLivePassword } from "../vault/password-reuse";
 
 /** Checks in flight at once. */
 export const SWEEP_CONCURRENCY = 4;
@@ -9,11 +10,7 @@ export const SWEEP_SAVE_EVERY = 20;
 /** Live logins with a password whose breach result is missing or over a week old. */
 export function dueForBreachCheck(entries: readonly Entry[], now: number): LoginEntry[] {
 	return entries.filter(
-		(e): e is LoginEntry =>
-			e.type === "login" &&
-			e.archivedAt === undefined &&
-			e.password.length > 0 &&
-			isBreachCheckDue(e.breach, now),
+		(e): e is LoginEntry => hasLivePassword(e) && isBreachCheckDue(e.breach, now),
 	);
 }
 

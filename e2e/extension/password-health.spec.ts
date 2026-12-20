@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createVault, openPopup } from "./helpers";
+import { createVault, openPopup, toVaultList } from "./helpers";
 
 // #294: the Overview's Strong counted every login that wasn't breached or reused, test / letr0237
 // included. And a
@@ -58,6 +58,50 @@ test("the status bar counts weak passwords at risk, and a shared one lists its l
 	await expect(popup.getByText("Test Site", { exact: true })).toHaveCount(0);
 });
 
+test("a collapsed reuse group reveals acceptance on hover or keyboard focus and keeps it visible on touch", async ({
+	context,
+	extensionId,
+}) => {
+	const popup = await context.newPage();
+	await createVault(popup, extensionId);
+	await openPopup(popup, extensionId);
+	await addLogin(popup, "Forum", SHARED);
+	await addLogin(popup, "Game", SHARED);
+	await popup.getByRole("button", { name: "Vault Health", pressed: false }).click();
+	await popup.getByRole("button", { name: /Reused passwords/ }).click();
+
+	const group = popup.getByRole("button", { name: /2 logins share a password/ });
+	const accept = popup.getByRole("button", { name: /Accept group risk/ });
+	const review = popup.getByRole("button", { name: "Review", exact: true });
+	// Playwright considers fully transparent controls visible. Check the whole ancestor chain.
+	const visible = () =>
+		accept.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+	await review.hover();
+	await review.focus();
+	await expect(group).toHaveAttribute("aria-expanded", "true");
+	await expect.poll(visible).toBe(true);
+	await group.click();
+	await review.hover();
+	await review.focus();
+	await expect(group).toHaveAttribute("aria-expanded", "false");
+	await expect.poll(visible).toBe(false);
+	await group.hover();
+	await expect.poll(visible).toBe(true);
+	await review.hover();
+	await expect.poll(visible).toBe(false);
+	await group.press("Tab");
+	await expect(accept).toBeFocused();
+	await expect.poll(visible).toBe(true);
+	await review.focus();
+	await expect.poll(visible).toBe(false);
+
+	const cdp = await context.newCDPSession(popup);
+	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	await expect.poll(visible).toBe(true);
+	await accept.click();
+	await expect(popup.getByRole("dialog")).toContainText("Accept reuse for this group?");
+});
+
 test("a breach check the service refuses says so, and Try again gets through", async ({
 	context,
 	extensionId,
@@ -86,6 +130,10 @@ test("a breach check the service refuses says so, and Try again gets through", a
 	refuse = false;
 	await popup.getByRole("button", { name: "Try again" }).click();
 	await expect(popup.getByText("Checked for breaches just now")).toBeVisible();
+	await toVaultList(popup);
+	await popup.getByRole("button", { name: "Vault Health", pressed: false }).click();
+	await expect(popup.getByRole("status").filter({ hasText: "1 of 1 checked" })).toBeVisible();
+	await expect(popup.getByText(/Last breach check .+/)).toBeVisible();
 });
 
 // #314: a password the owner can't change (a PIN a site requires) stays at risk forever, so the

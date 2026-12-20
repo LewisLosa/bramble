@@ -18,6 +18,7 @@ import {
 	ListFilter,
 	Loader2,
 	Lock,
+	LockKeyhole,
 	Plus,
 	Tag,
 	User,
@@ -62,6 +63,7 @@ import { SelectField } from "../components/ui/select-field";
 import { TextField } from "../components/ui/text-field";
 import { cn } from "../components/ui/utils";
 import { useRevealState } from "../hooks/useRevealState";
+import { HttpWarning } from "../screens/VaultHealth/HttpWarning";
 import {
 	DetailField,
 	DetailNotes,
@@ -101,7 +103,7 @@ type TotpScanState =
 	| { kind: "scanning" }
 	| { kind: "failed"; failure: QrScanFailure; vendor?: string };
 
-function LoginFields({ initialBreach }: EntryFieldsProps) {
+function LoginFields({ initialBreach, focusWebsite }: EntryFieldsProps) {
 	const { register, control, watch, setValue, getValues, setFocus } =
 		useFormContext<LoginFormValues>();
 	const { shell } = usePlatform();
@@ -114,6 +116,9 @@ function LoginFields({ initialBreach }: EntryFieldsProps) {
 		remove: removeUrl,
 	} = useFieldArray({ control, name: "urls" });
 	const urlValues = watch("urls");
+	useEffect(() => {
+		if (focusWebsite !== undefined) setFocus(`urls.${focusWebsite}.value`);
+	}, [focusWebsite, setFocus]);
 	// Same origin a new login is seeded with; null off the extension and on non-web tabs.
 	const [currentSite, setCurrentSite] = useState<string | null>(null);
 	useEffect(() => {
@@ -670,7 +675,7 @@ function PasswordWarnings({
 			variant="link"
 			size="none"
 			onClick={() => onSet(allAccepted ? [] : current)}
-			className="ml-auto shrink-0 text-2xs underline"
+			className="ml-auto shrink-0 min-h-6 py-1 -my-1 text-2xs underline"
 		>
 			{allAccepted ? t`Warn me again` : t`Accept risk`}
 		</Button>
@@ -761,7 +766,7 @@ function ReusedBy({
 			variant="link"
 			size="none"
 			onClick={onShow}
-			className={cn("gap-1.5 text-left text-xs", tone)}
+			className={cn("min-h-6 py-1 -my-1 gap-1.5 text-left text-xs", tone)}
 		>
 			<ListFilter className="w-3 h-3 shrink-0" />
 			<span>
@@ -798,12 +803,16 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 								extraAction={href && <OpenWebsiteLink href={href} entryId={entry.id} />}
 								singleLine
 							>
-								<div className="flex items-center gap-2 text-sm">
-									<Globe className="w-4 h-4 text-muted-foreground shrink-0" />
-									<span className="truncate whitespace-nowrap" title={url}>
-										{url}
-									</span>
-								</div>
+								{report?.onReviewWebsite && report.httpIndexes?.has(i) ? (
+									<HttpWarning url={url} onReview={() => report.onReviewWebsite?.(i)} />
+								) : (
+									<div className="flex items-center gap-2 text-sm">
+										<Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+										<span className="truncate whitespace-nowrap" title={url}>
+											{url}
+										</span>
+									</div>
+								)}
 							</DetailField.Item>
 						);
 					})}
@@ -849,7 +858,19 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 					</DetailValue>
 				</DetailField>
 				{report && login.password && (
-					<PasswordWarnings login={login} score={score} report={report} />
+					<>
+						<PasswordWarnings login={login} score={score} report={report} />
+						{report.onChangePassword && (
+							<Button
+								variant="primary"
+								className="rounded-full min-h-10"
+								onClick={report.onChangePassword}
+							>
+								<Trans>Change password</Trans>
+								<LockKeyhole className="size-4" />
+							</Button>
+						)}
+					</>
 				)}
 			</div>
 

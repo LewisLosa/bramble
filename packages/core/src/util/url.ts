@@ -63,3 +63,11 @@ export function linkTarget(value: string): string | null {
 		return null;
 	}
 }
+
+/** A stored website as an HTTPS URL with no embedded credentials: the only kind a launch fills. */
+export function secureUrl(url: string): URL | undefined {
+	const href = launchableUrl(url);
+	if (!href) return;
+	const parsed = new URL(href);
+	if (parsed.protocol === "https:" && !parsed.username && !parsed.password) return parsed;
+}

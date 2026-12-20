@@ -3,9 +3,14 @@
 
 import type { Entry, LoginEntry } from "../hooks/useVault";
 
-/** Archived logins are out of use, and an empty password is not one anyone can reuse. */
-function counts(e: Entry): e is LoginEntry {
-	return e.type === "login" && e.password.length > 0 && e.archivedAt === undefined;
+/** A decrypted record can be readable but incomplete. Never check an invalid password. */
+export function hasLivePassword(e: Entry): e is LoginEntry {
+	return (
+		e.type === "login" &&
+		e.archivedAt === undefined &&
+		typeof e.password === "string" &&
+		e.password.length > 0
+	);
 }
 
 /**
@@ -15,7 +20,7 @@ function counts(e: Entry): e is LoginEntry {
 export function passwordGroups(entries: readonly Entry[]): Map<string, number> {
 	const byPassword = new Map<string, string[]>();
 	for (const e of entries) {
-		if (!counts(e)) continue;
+		if (!hasLivePassword(e)) continue;
 		const ids = byPassword.get(e.password);
 		if (ids) ids.push(e.id);
 		else byPassword.set(e.password, [e.id]);
@@ -33,6 +38,7 @@ export function passwordGroups(entries: readonly Entry[]): Map<string, number> {
 /** How many other live logins use the password of the login `id`. */
 export function sharingPassword(entries: readonly Entry[], id: string): number {
 	const self = entries.find((e) => e.id === id);
-	if (!self || !counts(self)) return 0;
-	return entries.filter((e) => e.id !== id && counts(e) && e.password === self.password).length;
+	if (!self || !hasLivePassword(self)) return 0;
+	return entries.filter((e) => e.id !== id && hasLivePassword(e) && e.password === self.password)
+		.length;
 }

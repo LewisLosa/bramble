@@ -2104,3 +2104,72 @@ describe("createEntryMutations: two windows on one vault", () => {
 		expect(first.notified.count).toBe(2);
 	});
 });
+
+describe("createEntryMutations: a password change saved first", () => {
+	const loginOf = (e: Entry | undefined) => e as (Entry & LoginEntryData) | undefined;
+	const openedOf = (s: VaultEntries, id: string): OpenedVersion => ({
+		hlc: s.stamps.get(id)!,
+		...s.causal.get(id),
+		data: s.entries.find((e) => e.id === id)!,
+	});
+	it("moves the old password into the changelog when saved from the version it opened", async () => {
+		const h = harness(() => 5000);
+		const added = await h.mutations.add(empty(), loginWith("a", { password: "old" }));
+		const id = added.entries[0]!.id;
+		const next = await h.mutations.update(
+			added,
+			id,
+			loginWith("a", { password: "new" }),
+			openedOf(added, id),
+		);
+		expect(next.conflicts).toEqual([]);
+		expect(loginOf(next.entries[0])).toMatchObject({
+			password: "new",
+			passwordChangelog: [{ value: "old", changedAt: 5000 }],
+		});
+	});
+
+	it("keeps both passwords when another writer changed the password meanwhile", async () => {
+		const disk = vaultDisk();
+		const a = harness(() => 1000, "a", disk);
+		const b = harness(() => 1000, "b", disk);
+		const start = await a.mutations.add(empty(), loginWith("a", { password: "old" }));
+		const id = start.entries[0]!.id;
+		await a.mutations.update(
+			start,
+			id,
+			loginWith("a", { password: "theirs" }),
+			openedOf(start, id),
+		);
+		await b.mutations.update(start, id, loginWith("a", { password: "mine" }), openedOf(start, id));
+		const payload = decodeEntriesPayload(
+			new TextDecoder().decode(decodeVaultBlob(disk.bytes).entriesCiphertext),
+		);
+		const versions = [...payload.entries, ...(payload.conflicts ?? [])]
+			.filter((e) => e.id === id)
+			.map((e) => JSON.parse(e.ciphertext.slice(3)) as LoginEntryData);
+		const kept = new Set(
+			versions.flatMap((v) => [v.password, ...(v.passwordChangelog ?? []).map((c) => c.value)]),
+		);
+		expect(kept).toEqual(new Set(["old", "theirs", "mine"]));
+	});
+
+	it("leaves the caller's state untouched when the write fails, and a retry succeeds", async () => {
+		const h = harness(() => 5000);
+		const added = await h.mutations.add(empty(), loginWith("a", { password: "old" }));
+		const id = added.entries[0]!.id;
+		const before = structuredClone(added);
+		const opened = openedOf(added, id);
+		vi.spyOn(h.crypto, "encryptWithVek").mockRejectedValueOnce(new Error("no key"));
+		await expect(
+			h.mutations.update(added, id, loginWith("a", { password: "new" }), opened),
+		).rejects.toThrow("no key");
+		expect(added).toEqual(before);
+		const next = await h.mutations.update(added, id, loginWith("a", { password: "new" }), opened);
+		expect(next.conflicts).toEqual([]);
+		expect(loginOf(next.entries[0])).toMatchObject({
+			password: "new",
+			passwordChangelog: [{ value: "old", changedAt: 5000 }],
+		});
+	});
+});

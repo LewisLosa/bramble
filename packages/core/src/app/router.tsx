@@ -10,6 +10,8 @@ import {
 } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import type { UseVault } from "../hooks/useVault";
+import type { Hlc } from "../sync/hlc";
+import { z } from "../zod";
 import { RouteError } from "./ErrorBoundary";
 import { AppLayout } from "./layouts/AppLayout";
 import { VaultLayout } from "./layouts/VaultLayout";
@@ -165,6 +167,19 @@ const vaultIndexRoute = createRoute({
 	component: VaultOverviewRoute,
 });
 
+const healthRoute = createRoute({
+	getParentRoute: () => vaultRoute,
+	path: "health",
+	staticData: { back: { to: "/vault" } },
+	validateSearch: z.object({
+		category: z
+			.enum(["all", "breached", "reused", "weak", "http", "accepted"])
+			.optional()
+			.catch(undefined),
+	}),
+	component: lazyRouteComponent(() => import("./routes/VaultHealthRoute"), "VaultHealthRoute"),
+});
+
 const createEntryRoute = createRoute({
 	getParentRoute: () => vaultRoute,
 	path: "new/$type",
@@ -237,6 +252,7 @@ const routeTree = rootRoute.addChildren([
 	appLayoutRoute.addChildren([
 		vaultRoute.addChildren([
 			vaultIndexRoute,
+			healthRoute,
 			createEntryRoute,
 			totpSetupRoute,
 			entryDetailRoute,
@@ -270,9 +286,9 @@ export function createAppRouter(initialPath = "/") {
 		context: { vault: undefined, registry: undefined },
 		defaultPendingComponent: RoutePending,
 		defaultErrorComponent: RouteError,
-		// The list only. Unrestricted, the router carries offsets between screens whose
-		// scrollers share a DOM path (record, Settings, Generator).
-		scrollRestoration: ({ location }) => location.pathname === "/vault",
+		// Named scrollers keep the router from carrying offsets between screens with the same DOM path.
+		scrollRestoration: ({ location }) =>
+			location.pathname === "/vault" || location.pathname === "/vault/health",
 	});
 }
 
@@ -295,6 +311,11 @@ function isOneShot(matches: readonly { staticData?: StaticDataRouteOption }[]): 
 declare module "@tanstack/react-router" {
 	interface Register {
 		router: AppRouter;
+	}
+
+	interface HistoryState {
+		fromHealth?: boolean;
+		website?: { index: number; stamp: Hlc };
 	}
 
 	// Fallback target for the header Back button when there's no history to pop

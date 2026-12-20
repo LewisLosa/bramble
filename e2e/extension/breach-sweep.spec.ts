@@ -35,6 +35,10 @@ test("turning on breach checks checks logins nobody opened", async ({ context, e
 
 	await popup.getByRole("button", { name: "Go back" }).click();
 	await expect(popup.getByText("Breached", { exact: true })).toHaveCount(1);
+	await popup.getByRole("button", { name: "Vault Health", pressed: false }).click();
+	await expect(popup.getByText(/2 of 2 checked/).first()).toBeVisible();
+	await popup.getByRole("button", { name: "Go back" }).click();
 	await popup.getByText("Example Login").click();
 	await expect(popup.getByText("Checked for breaches just now")).toBeVisible();
+	expect(prefixes).toHaveLength(2);
 });

@@ -101,9 +101,12 @@ export function toListItem(
 	const { tagKeys, tagText, fieldText, fieldCopies } = sharedParts(entry);
 	// Ranked in this order while searching (vault-search.ts). Tags join the free text as well as
 	// driving the `#tag` filter, so a plain "work" finds the entries tagged work.
-	const searchTiers = [entry.name, `${search} ${tagText}`, `${entry.notes ?? ""} ${fieldText}`].map(
-		(tier) => tier.toLowerCase(),
-	);
+	// A readable record can lack its name; it must not take every route down (useVaultHealth).
+	const searchTiers = [
+		`${entry.name ?? ""}`,
+		`${search} ${tagText}`,
+		`${entry.notes ?? ""} ${fieldText}`,
+	].map((tier) => tier.toLowerCase());
 	return {
 		...view,
 		id: entry.id,

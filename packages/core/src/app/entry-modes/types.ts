@@ -13,13 +13,14 @@ import type {
 export interface EntryFieldsProps {
 	// Login-only: flags a known-breached initial password (derived HIBP state).
 	initialBreach?: BreachStatus;
+	focusWebsite?: number;
 }
 
 /** Login-only: what the detail says under the password. */
 export interface PasswordReport {
 	/** Breach checks are on, so say when the password was last checked. */
 	breachChecks: boolean;
-	/** This screen's own check: running, or the breach service couldn't be reached. */
+	/** Check on this login, from the shared sweep or an explicit retry. */
 	breachCheck?: "checking" | "failed";
 	onRetryBreachCheck?: () => void;
 	/** How many other live logins use this password. */
@@ -28,6 +29,12 @@ export interface PasswordReport {
 	onShowReused?: () => void;
 	/** Accept these warnings for the current password; none takes the acceptance off. */
 	onSetAcceptedRisks?: (kinds: LoginRisk[]) => void;
+	/** Opens the guided password change. */
+	onChangePassword?: () => void;
+	/** Indexes of saved HTTP addresses. */
+	httpIndexes?: ReadonlySet<number>;
+	/** Opens the edit form on that address. */
+	onReviewWebsite?: (index: number) => void;
 }
 
 /** Props for a mode's detail-body component; the host owns chrome, header, footer, clipboard. */

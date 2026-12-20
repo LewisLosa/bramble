@@ -9,10 +9,9 @@ import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { usePrefs } from "../../hooks/usePrefs";
-import { type EntryType, isLogin, type StrengthResult, useVault } from "../../hooks/useVault";
+import { type EntryType, isLogin, useVault } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import { shownName } from "../../sync/admission-store";
-import { passwordGroups } from "../../vault/password-reuse";
 import { allTags } from "../../vault/tags";
 import { useToast } from "../components/ui/toast";
 import { VaultListCard } from "../components/VaultListCard";
@@ -23,20 +22,15 @@ import { useDefaultPasswordManager } from "../hooks/useDefaultPasswordManager";
 import { useDuplicateEntry } from "../hooks/useDuplicateEntry";
 import { useListAttach } from "../hooks/useListAttach";
 import { useMailboxExpiry } from "../hooks/useMailboxExpiry";
-import { usePasswordScores } from "../hooks/usePasswordScores";
 import { useReviewNudge } from "../hooks/useReviewNudge";
 import { useSupportAsk } from "../hooks/useSupportAsk";
 import { useSyncSummary } from "../hooks/useSyncSummary";
 import { useTwoPane } from "../hooks/useTwoPane";
+import { useVaultHealth } from "../hooks/useVaultHealth";
 import { useWaitingDevice } from "../hooks/useWaitingDevice";
 import { useWhatsNew } from "../hooks/useWhatsNew";
 import { EmptyVault } from "../screens/VaultHome/EmptyVault";
-import { toListItem } from "../screens/VaultHome/list-item";
-import {
-	VAULT_LIST_SCROLL_ID,
-	VaultHome,
-	type VaultListItem,
-} from "../screens/VaultHome/VaultHome";
+import { VAULT_LIST_SCROLL_ID, VaultHome } from "../screens/VaultHome/VaultHome";
 import { DEFAULT_SEARCH, type VaultSearch } from "../screens/VaultHome/vault-search";
 
 /**
@@ -83,14 +77,11 @@ export function VaultHomeRoute({ currentId }: { currentId?: string } = {}) {
 	);
 	const {
 		entries,
-		files,
-		conflicts,
 		ready,
 		isLocked,
 		lockedAway,
 		deleteEntry,
 		setEntriesArchived,
-		setEntriesStrength,
 		touchEntry,
 		hasPasswordSlot,
 		olderVaultFile,
@@ -105,8 +96,8 @@ export function VaultHomeRoute({ currentId }: { currentId?: string } = {}) {
 	const { shell } = usePlatform();
 	const { show } = useToast();
 	const { t } = useLingui();
-	// Hide stored breach flags when breach checking is off.
-	const showBreaches = prefs.breachCheckEnabled;
+	const { items, run } = useVaultHealth();
+	const reviewing = useLocation({ select: (l) => l.pathname === "/vault/health" });
 
 	// Logins matching the current tab, floated to the top (extension only; else []).
 	const [matchedIds, setMatchedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -173,33 +164,17 @@ export function VaultHomeRoute({ currentId }: { currentId?: string } = {}) {
 	// shares the same search box.
 	const tags = useMemo(() => allTags(entries), [entries]);
 
-	// Remembered, so the next unlock needn't score them again. Saving them is best effort, like a
-	// breach result: a failed write means scoring them again, nothing more.
-	const rememberScores = useCallback(
-		(results: StrengthResult[]) => void setEntriesStrength(results).catch(() => {}),
-		[setEntriesStrength],
-	);
-	const scores = usePasswordScores(entries, rememberScores);
-
-	// Project each entry into a list row via its mode descriptor (type-agnostic).
-	const items = useMemo<VaultListItem[]>(() => {
-		const withFiles = new Set(files.map((f) => f.entryId));
-		const groups = passwordGroups(entries);
-		return entries.map((entry) =>
-			toListItem(entry, showBreaches, {
-				conflict: conflicts.get(entry.id),
-				hasFiles: withFiles.has(entry.id),
-				reuseGroup: groups.get(entry.id),
-				score: scores.get(entry.id),
-			}),
-		);
-	}, [entries, files, showBreaches, conflicts, scores]);
-
 	// replace: typing shouldn't stack history entries. A sort is also kept for the next open.
 	const onSearchChange = (patch: Partial<VaultSearch>) => {
 		if (patch.sort) void update("vaultSort", patch.sort);
 		// Where it is: in two panes an entry can be open beside the list, and searching mustn't close it.
-		return navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });
+		// state: true keeps a Health visit's Back and disclosure key on the entry beside it.
+		return navigate({
+			to: ".",
+			search: (prev) => ({ ...prev, ...patch }),
+			replace: true,
+			state: true,
+		});
 	};
 
 	const onSelectEntry = useCallback(
@@ -273,7 +248,7 @@ export function VaultHomeRoute({ currentId }: { currentId?: string } = {}) {
 			matchedIds={matchedIds}
 			onCreate={create}
 			emptyVault={twoPane ? undefined : <EmptyVault onCreate={create} />}
-			currentId={currentId}
+			currentId={reviewing ? run?.queue[0]?.id : currentId}
 			onSelectEntry={onSelectEntry}
 			onEditEntry={onEditEntry}
 			onDeleteEntry={deleteEntry}

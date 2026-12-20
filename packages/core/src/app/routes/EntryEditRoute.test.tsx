@@ -11,26 +11,38 @@ interface FormProps {
 	onSave: (data: unknown) => Promise<void>;
 	onBack: () => void;
 	draftValues?: unknown;
+	focusWebsite?: number;
 	registerDraft?: (getter: (() => unknown) | null) => void;
 }
 
 const h = vi.hoisted(() => ({
 	entries: [] as unknown[],
 	openVersion: vi.fn(),
+	dispatch: vi.fn(),
 	updateEntry: vi.fn(async (..._args: unknown[]) => {}),
 	initialDraft: undefined as unknown,
 	draftGetter: null as null | (() => unknown),
 	form: null as null | FormProps,
 	back: vi.fn(),
 	navigate: vi.fn(),
+	website: undefined as unknown,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => h.navigate,
+	useLocation: () => h.website,
 	useParams: () => ({ entryId: "e" }),
 }));
 vi.mock("../../hooks/useVault", () => ({
-	useVault: () => ({ entries: h.entries, updateEntry: h.updateEntry, openVersion: h.openVersion }),
+	useVault: () => ({
+		entries: h.entries,
+		updateEntry: h.updateEntry,
+		openVersion: h.openVersion,
+		conflicts: new Map(),
+	}),
+}));
+vi.mock("../hooks/useVaultHealth", () => ({
+	useVaultHealth: () => ({ dispatch: h.dispatch, paused: new Map([["weak", {}]]) }),
 }));
 vi.mock("../../hooks/usePrefs", () => ({ usePrefs: () => ({ prefs: {} }) }));
 vi.mock("../hooks/usePopOut", () => ({
@@ -74,10 +86,25 @@ const version = (wall: number, password: string) => ({
 afterEach(cleanup);
 beforeEach(() => {
 	vi.clearAllMocks();
+	h.website = undefined;
 	h.initialDraft = undefined;
 	h.draftGetter = null;
 });
 
+it("credits a paused review only after an edited password is verified in the saved revision", async () => {
+	const opened = version(1000, "original");
+	h.entries = [opened.data];
+	h.openVersion.mockReturnValue(opened);
+	render(<EntryEditRoute />);
+	await h.form!.onSave({ ...login("original"), name: "renamed" });
+	await h.form!.onSave(login("not published"));
+	expect(h.dispatch).not.toHaveBeenCalled();
+	h.updateEntry.mockImplementationOnce(async () => {
+		h.openVersion.mockReturnValue(version(2000, "changed"));
+	});
+	await h.form!.onSave(login("changed"));
+	expect(h.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "password-saved", id: "e" });
+});
 it("saving passes the version the form opened, even after another one is displayed", async () => {
 	const opened = version(1000, "p");
 	h.entries = [login("p")];
@@ -221,4 +248,19 @@ it("an edit keeps a subfield a newer build added to an identity's address", asyn
 	});
 	const saved = h.updateEntry.mock.calls.at(-1)?.[1] as Record<string, unknown>;
 	expect(saved.address).toEqual({ city: "Ottawa", district: "Old Toronto" });
+});
+
+it.each([
+	[1, 1, 1],
+	[2, 1, undefined],
+	[1, -1, undefined],
+	[1, 0, undefined],
+	[1, 2, undefined],
+])("focuses only the HTTP address for this entry revision (%s:%s)", (wall, index, focus) => {
+	const entry = { ...login("p"), urls: ["https://example.com", "http://router.test"] };
+	h.entries = [entry];
+	h.openVersion.mockReturnValue({ ...version(1, "p"), data: entry });
+	h.website = { index, stamp: version(wall!, "p").hlc };
+	render(<EntryEditRoute />);
+	expect(h.form!.focusWebsite).toBe(focus);
 });

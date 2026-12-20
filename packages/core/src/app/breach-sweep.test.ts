@@ -65,6 +65,7 @@ describe("dueForBreachCheck", () => {
 			login("fresh", { breach: { leaked: false, checkedAt: NOW - 1000 } }),
 			login("archived", { archivedAt: 1 }),
 			login("blank", { password: "" }),
+			{ id: "partial", type: "login", name: "partial" } as LoginEntry,
 			{ id: "n", type: "note", name: "n" },
 		];
 		expect(dueForBreachCheck(entries, NOW).map((e) => e.id)).toEqual(["never", "stale"]);

@@ -31,6 +31,11 @@ function mount(initialPath: string) {
 		),
 	});
 	const list = createRoute({ getParentRoute: () => root, path: "/vault" });
+	const health = createRoute({
+		getParentRoute: () => root,
+		path: "/vault/health",
+		staticData: { back: { to: "/vault" } },
+	});
 	const detail = createRoute({
 		getParentRoute: () => root,
 		path: "/vault/$entryId",
@@ -42,7 +47,10 @@ function mount(initialPath: string) {
 		staticData: { back: { to: "/vault/$entryId", paramKeys: ["entryId"] } },
 	});
 	const history = createMemoryHistory({ initialEntries: [initialPath] });
-	const router = createRouter({ routeTree: root.addChildren([list, detail, edit]), history });
+	const router = createRouter({
+		routeTree: root.addChildren([list, health, detail, edit]),
+		history,
+	});
 	render(<RouterProvider router={router} />);
 	return router;
 }
@@ -62,6 +70,16 @@ async function goBack(router: ReturnType<typeof mount>, pathname: string) {
 }
 
 describe("useRouteBack", () => {
+	it("backs out of a freshly opened category via Health without discarding sidebar search", async () => {
+		const router = mount("/vault/health?category=weak&q=desk");
+		await at(router, "/vault/health");
+		await goBack(router, "/vault/health");
+		expect(router.state.location.search).toEqual({ q: "desk" });
+		await goBack(router, "/vault");
+		expect(router.state.location.search).toEqual({ q: "desk" });
+		expect(router.history.canGoBack()).toBe(false);
+	});
+
 	// #150: the form pushed its detail after a save, so back from the detail reopened the form.
 	it("leaves an edit opened from the detail back to it, then to the list", async () => {
 		const router = mount("/vault");
