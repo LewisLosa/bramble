@@ -45,6 +45,7 @@ export const WORKFLOWS: Record<string, string> = {
 	"chrome-release.yml": "chromium",
 	"firefox-release.yml": "firefox",
 	"android-release.yml": "android",
+	"cli-release.yml": "cli",
 };
 
 // Every status where subscribers got, or are about to get, the email. Not draft, errored, deleted.
@@ -62,9 +63,10 @@ export const SECTIONS = {
 	desktop: "Desktop (macOS, Linux, Windows)",
 	browser: "Browser extensions",
 	mobile: "Mobile",
+	cli: "Command line",
 } as const;
 export type Section = keyof typeof SECTIONS;
-const ORDER: Section[] = ["desktop", "browser", "mobile"];
+const ORDER: Section[] = ["desktop", "browser", "mobile", "cli"];
 
 export interface Email {
 	subject: string;
@@ -117,6 +119,7 @@ export function sectionOf(tag: string): Section {
 	if (tag.endsWith("-desktop")) return "desktop";
 	if (tag.endsWith("-chromium") || tag.endsWith("-firefox")) return "browser";
 	if (tag.endsWith("-android")) return "mobile";
+	if (tag.endsWith("-cli")) return "cli";
 	throw new Error(`no release-notes section for ${tag}`);
 }
 
@@ -200,8 +203,8 @@ export function fallbackMerge(releases: Release[]): Merged {
 
 const SYSTEM =
 	"You merge release notes for the newsletter of Bramble, an open-source password manager. You " +
-	"get the notes of several releases, each labelled with its section: desktop, browser or " +
-	"mobile. Several releases can share a section (the Chrome and Firefox extensions are both " +
+	"get the notes of several releases, each labelled with its section: desktop, browser, mobile " +
+	"or cli (the command-line app). Several releases can share a section (the Chrome and Firefox extensions are both " +
 	"browser).\n\n" +
 	"Rules:\n" +
 	"- Points that say the same thing in different releases become one point.\n" +
@@ -211,7 +214,7 @@ const SYSTEM =
 	"- Every input point appears in the output. Claim nothing the inputs do not say.\n" +
 	"- Reuse the inputs' wording, choosing the clearest. One sentence each, ending in a full stop. " +
 	"No marketing, no emoji, no em dashes.\n" +
-	'- Answer with JSON only: {"general": [...], "desktop": [...], "browser": [...], "mobile": [...]}, ' +
+	'- Answer with JSON only: {"general": [...], "desktop": [...], "browser": [...], "mobile": [...], "cli": [...]}, ' +
 	"leaving out sections you were not given.";
 
 /** The model's answer, if it is the shape asked for and covers only the sections given. */

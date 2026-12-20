@@ -18,6 +18,7 @@ import {
 	type Release,
 	type RunIntent,
 	render,
+	sectionOf,
 	WEEK_MS,
 } from "./publish-release-notes.ts";
 import { SUPPORT_BANNER } from "./support-banner.ts";
@@ -310,5 +311,15 @@ describe("previewReleases", () => {
 
 	it("refuses a tag that is not published", () => {
 		assert.throws(() => previewReleases(all, ["9.9.9-firefox"]), /no published release/);
+	});
+});
+
+describe("sectionOf", () => {
+	it("puts each release's tag in its section, the command-line app in its own", () => {
+		assert.equal(sectionOf("0.29.0-desktop"), "desktop");
+		assert.equal(sectionOf("1.48.0-firefox"), "browser");
+		assert.equal(sectionOf("0.42.0-android"), "mobile");
+		assert.equal(sectionOf("0.1.0-cli"), "cli");
+		assert.throws(() => sectionOf("1.0.0-ios"));
 	});
 });

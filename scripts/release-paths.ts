@@ -20,6 +20,8 @@ export const PLATFORM_PATHS: Record<string, string[]> = {
 	// shared src/. Order matters to git: the exclude has to follow what it subtracts from.
 	ios: ["clients/mobile", ":(exclude)clients/mobile/android"],
 	android: ["clients/mobile", ":(exclude)clients/mobile/ios"],
+	// The vault files and the credential store it shares with the desktop app are its own code too.
+	cli: ["clients/cli", "packages/vault-store"],
 };
 
 /**
@@ -57,6 +59,18 @@ export const SECURITY_PATHS: { path: string; why: string }[] = [
 	{ path: "clients/desktop/src/sync-crypto.ts", why: "desktop sync encryption" },
 	{ path: "clients/desktop/src/auto-lock.ts", why: "auto-lock" },
 	{ path: "clients/desktop/macos/BrambleAutoFill", why: "the macOS AutoFill extension" },
+	// Command-line app
+	{ path: "clients/cli/src-rust/src/agent", why: "the CLI's agent: who may ask it for secrets" },
+	{ path: "clients/cli/src-rust/src/commands", why: "what the CLI's engine may do on the system" },
+	{ path: "clients/cli/src-rust/src/engine", why: "the CLI's JavaScript engine and its limits" },
+	{ path: "clients/cli/src-rust/src/net", why: "the CLI's network: TLS and the relay" },
+	{ path: "clients/cli/src-rust/glibc-floor.h", why: "C compiled into the CLI" },
+	{ path: "clients/cli/src-rust/Cargo.lock", why: "the CLI's native dependencies" },
+	{ path: "clients/cli/src/session", why: "the CLI's unlock, lock and vault session" },
+	{ path: "clients/cli/src/sync", why: "CLI sync and its keys" },
+	{ path: "clients/cli/src/sync-crypto.ts", why: "CLI sync encryption" },
+	{ path: "clients/cli/src/adapters", why: "the CLI shell" },
+	{ path: "packages/vault-store/src", why: "vault files, the write lock and the credential store" },
 	// iPhone and Android
 	{ path: "clients/mobile/src/adapters", why: "the mobile shell" },
 	{ path: "clients/mobile/src/sync", why: "mobile sync" },

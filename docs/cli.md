@@ -676,17 +676,23 @@ Tip: run this directly with `bramble get GitHub`
   an environment with a required reviewer. Touches `scripts/release.ts`, `release-paths.ts`,
   `publish-release-notes.ts`, `cargo-audit.ts`.
 - Built by `scripts/build-cli.ts`, packaged by `scripts/cli-packages.ts`, checked by
-  `verify-release.ts <version>-cli` (built so far: the binaries, the tarballs, the `.deb` and the
-  `.rpm`, all reproducible, and the check; docs/reproducible-builds.md, "Command-line app").
+  `verify-release.ts <version>-cli`, released by `pnpm run release cli <version>` through
+  `cli-release.yml` (docs/ci-releases.md, phase 5). Built: all of that, every file reproducible
+  (docs/reproducible-builds.md, "Command-line app"); not yet run on GitHub. Two approvals: macOS
+  signing in `cli-release`, then the RPMs and `SHA256SUMS.asc` (`scripts/sign-sums.ts`) in
+  `apt-release`. The publish job holds no signing key. Left: Windows, the apt and dnf
+  repositories, and adding `--live cli` to `verify-releases.yml` once a release exists.
 - macOS: one universal binary (`lipo`) for macOS 11 and later, compiled at its own fixed path,
-  signed with the Developer ID certificate, hardened runtime with no entitlements, notarized with
-  `notarytool` from a zip. The keychain import and `codesign` helpers move out of
-  `scripts/build-macos.ts` into a shared module. Its own `cli-release` environment with copies of
-  the Apple and App Store Connect secrets, so the desktop's updater key stays where it is. GitHub
-  never reads a secret back, so they come from where the desktop's came from:
-  `pnpm run ci:secrets --only cli-release --p12 <file>`, with the Developer ID certificate exported
-  from the login keychain (and its password in `APPLE_CERTIFICATE_PASSWORD`), the App Store Connect
-  key from its wrapper (one YubiKey touch) and the signing identity from `.env.local`.
+  signed with the Developer ID certificate (identifier `app.bramble.cli`), hardened runtime with
+  no entitlements, notarized with `notarytool` from a zip. A bare binary has nowhere to staple the
+  ticket, so Gatekeeper asks Apple for it the first time the binary runs. The keychain import and
+  `codesign` helpers moved out of `scripts/build-macos.ts` into `scripts/macos-signing.ts`, which
+  both use. Its own `cli-release` environment with copies of the Apple and App Store Connect
+  secrets, so the desktop's updater key stays where it is. GitHub never reads a secret back, so
+  they come from where the desktop's came from: `pnpm run ci:secrets --only cli-release --p12
+  <file>`, with the Developer ID certificate exported from the login keychain (and its password in
+  `APPLE_CERTIFICATE_PASSWORD`), the App Store Connect key from its wrapper (one YubiKey touch) and
+  the signing identity from `.env.local`.
 - Windows: x64 and arm64 `.exe`, signed through `windows-sign-round.yml` (Azure Artifact
   Signing, `installer: false`).
 - Linux: built in the desktop's Debian 12 image, so glibc 2.34 and later (Ubuntu 22.04, Debian 12,
@@ -695,7 +701,8 @@ Tip: run this directly with `bramble get GitHub`
   with `rpmsign`, both in the existing repos at apt.bramble.sh (signed indexes). `SHA256SUMS`
   signed with the same key (detached `.asc`). The `publish-apt`/`publish-dnf` scripts learn the
   `-cli` tag. The CLI package must not ship the desktop's keyring path.
-- Every artifact gets a GitHub build-provenance attestation.
+- Every artifact gets a GitHub build-provenance attestation (`gh attestation verify <file> -R
+  bramble-sh/bramble`).
 - **Reproducible**, as the desktop's builds are (docs/reproducible-builds.md, "Desktop"), and checked
   by `verify-release.ts <version>-cli`:
   - The bundle (`dist/bramble-cli.js`) comes out the same from any checkout path.

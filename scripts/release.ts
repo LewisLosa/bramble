@@ -24,6 +24,9 @@
 //   pnpm run release desktop  <version|patch|minor|major> [--aarch64] [--resume]
 //                                       (--aarch64 = skip the Intel slice; --resume = publish the
 //                                        build the last run already made and signed)
+//   pnpm run release cli      <version|patch|minor|major>
+//        The command-line app: from GitHub only (cli-release.yml), macOS and Linux, reproducible
+//        (docs/cli.md, "Release and signing"). --dry-run as above.
 //
 // Release notes are drafted from the commit range by the same model the i18n scripts use, then
 // opened in $EDITOR: the commit log is written for us, the release page is not. On the GitHub
@@ -74,10 +77,13 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AMO_API, amoJwt } from "./amo-auth.ts";
 import { ASC_KEY_AGE } from "./asc-api-key.ts";
+import { packageNames } from "./cli-packages.ts";
+import { CLI_CARGO, CLI_LOCK, readCliVersion, withCliVersion } from "./cli-version.ts";
 import { CWS_ITEM_ID } from "./cws-ids.ts";
 import { signingKey } from "./desktop-signing-key.ts";
 import { commitOverReleases, createTag } from "./github-commit.ts";
 import { macosHandoff } from "./macos-handoff.ts";
+import { importCiCertificate } from "./macos-signing.ts";
 import { apkProblems } from "./page-alignment.ts";
 import { evidenceSections, gitSecurityCommits, type Tested } from "./release-evidence.ts";
 import {
@@ -108,6 +114,13 @@ const ANDROID_GRADLE = `${ANDROID}/app/build.gradle`;
 const ANDROID_UNSIGNED = `${ANDROID}/app/build/outputs/apk/release/app-release-unsigned.apk`;
 /** What a CI build job hands its publish job: see the *-release.yml workflows. */
 const HANDOFF = "release-out";
+// The command-line app's, up here for the same reason as the android ones above.
+/** The macOS job's universal binary for the signing job, packed so it keeps its executable bit. */
+const CLI_MACOS_HANDOFF = join(HANDOFF, "cli-macos.tar");
+/** The signing job's macOS tarball, with the signed and notarized binary in it. */
+const CLI_MACOS_SIGNED = join(HANDOFF, "cli-macos-signed");
+/** Every file the release carries, gathered and summed in apt-release before publish sees them. */
+const CLI_RELEASE_DIR = "dist-cli/release";
 
 const FIREFOX_MANIFEST = "packages/manifests/firefox/manifest.json";
 /** What web-ext uploads to AMO, which signs it. */
@@ -145,6 +158,8 @@ const RELEASE_FILES = new Set([
 	DESKTOP_MANIFEST,
 	ANDROID_MANIFEST,
 	DESKTOP_CASK,
+	CLI_CARGO,
+	CLI_LOCK,
 ]);
 const isReleaseFile = (path: string): boolean =>
 	RELEASE_FILES.has(path) ||
@@ -169,6 +184,7 @@ const PLATFORM_SCOPES: Record<string, string[]> = {
 	chromium: ["chromium"],
 	firefox: ["firefox"],
 	"firefox-port": ["firefox"],
+	cli: ["cli"],
 };
 
 /**
@@ -213,7 +229,7 @@ const skip = new Set(
 );
 if (!platform)
 	fail(
-		"usage: pnpm run release <chromium|firefox|android|ios|desktop> <version|patch|minor|major>",
+		"usage: pnpm run release <chromium|firefox|android|ios|desktop|cli> <version|patch|minor|major>",
 	);
 if (!rawVersion)
 	fail(`missing version. usage: pnpm run release ${platform} <version|patch|minor|major>`);
@@ -290,13 +306,14 @@ if (skipArg) {
 // (docs/ci-releases.md); --local is the fallback that does it all on this machine with the
 // YubiKey. --resume re-signs a build this machine made, so it is local by definition, and so is
 // --ipa, which builds a signed iOS build here and uploads nothing.
-const CI_TARGETS = new Set(["android", "firefox", "chromium", "desktop", "ios"]);
+const CI_TARGETS = new Set(["android", "firefox", "chromium", "desktop", "ios", "cli"]);
 const onRunner = [
 	"--runner-build",
 	"--runner-publish",
 	"--runner-bump",
 	"--runner-prepare",
 	"--runner-compile",
+	"--runner-sign",
 ].some((f) => flags.has(f));
 // --aarch64 is an Apple-Silicon-only build for iterating, which a release never is: local. So is
 // --ipa, which builds a signed iOS build here and uploads nothing.
@@ -365,6 +382,7 @@ else if (platform === "firefox") await releaseFirefox(version);
 // failure is silent from here: the dmg simply does not open on an Intel Mac.
 else if (platform === "desktop")
 	await releaseDesktop(version, !flags.has("--aarch64"), flags.has("--resume"));
+else if (platform === "cli") await releaseCli(version);
 else await releaseExtension(platform, version);
 
 // ----- extension: Chrome Web Store, signed .crx -----
@@ -2461,6 +2479,216 @@ async function releaseDesktop(version: string, universal: boolean, resume = fals
 	);
 }
 
+// ----- cli: the command-line app, from GitHub only (docs/cli.md, "Release and signing") -----
+
+async function releaseCli(version: string): Promise<void> {
+	if (!/^\d+\.\d+\.\d+$/.test(version))
+		fail(`invalid version "${version}". want major.minor.patch`);
+	const tag = `${version}-cli`;
+	if (viaCi) return await dispatchRelease("cli-release.yml", version, tag);
+	if (flags.has("--runner-bump")) return runnerBumpCli(version, tag);
+	if (flags.has("--runner-prepare")) return runnerPrepareCli(version);
+	if (flags.has("--runner-compile")) return runnerCompileCli(version);
+	if (flags.has("--runner-sign")) return runnerSignCliMacos(version);
+	if (flags.has("--runner-publish")) return await runnerPublishCli(version, tag);
+	fail("the command-line app releases from GitHub only: pnpm run release cli <version>");
+}
+
+/** The crate and its lock entry at `version`; the files that changed. */
+function bumpCli(version: string): string[] {
+	const now = { toml: readFileSync(CLI_CARGO, "utf8"), lock: readFileSync(CLI_LOCK, "utf8") };
+	const next = withCliVersion(now.toml, now.lock, version);
+	const files: string[] = [];
+	if (next.toml !== now.toml) {
+		writeFileSync(CLI_CARGO, next.toml);
+		files.push(CLI_CARGO);
+	}
+	if (next.lock !== now.lock) {
+		writeFileSync(CLI_LOCK, next.lock);
+		files.push(CLI_LOCK);
+	}
+	return files;
+}
+
+/** `--runner-bump`, the first job: gates, then commits the version through GitHub's API. */
+function runnerBumpCli(version: string, tag: string): void {
+	const base = runnerBuildStart("cli-release.yml", tag, "--runner-bump");
+	const dryRun = flags.has("--dry-run");
+	gate();
+	const files = bumpCli(version);
+	const sha =
+		!dryRun && files.length
+			? commitOverReleases({
+					repo: REPO,
+					branch: WEBSITE_BRANCH,
+					base,
+					headline: `chore(release): cli ${version}`,
+					files,
+					isReleaseFile,
+				})
+			: base;
+	stepOutputs({ sha });
+	console.log(`\n${version} at ${sha.slice(0, 9)}${dryRun ? " (dry run: nothing committed)" : ""}`);
+}
+
+/**
+ * `--runner-prepare`: the tree at `version` before a build. On a real run it already is, being the
+ * bump commit; on a dry run nothing was committed, so the bump happens here, in this checkout only.
+ */
+function runnerPrepareCli(version: string): void {
+	if (!process.env.GITHUB_ACTIONS) fail("--runner-prepare runs in cli-release.yml");
+	if (currentVersion("cli") === version) return;
+	if (!flags.has("--dry-run"))
+		fail(`${CLI_CARGO} is not ${version}: this is not the release commit`);
+	bumpCli(version);
+	console.log(`dry run: ${CLI_CARGO} set to ${version} in this checkout only`);
+}
+
+/** `--runner-compile`, the macOS job: both slices at the fixed path, with no secret in the job. */
+function runnerCompileCli(version: string): void {
+	runnerPrepareCli(version);
+	run("node scripts/build-cli.ts --macos");
+	mkdirSync(HANDOFF, { recursive: true });
+	execFileSync("tar", ["-cf", CLI_MACOS_HANDOFF, "-C", "dist-cli/macos-universal", "bramble"], {
+		stdio: "inherit",
+	});
+	console.log(`\n${version} compiled for both Apple slices; handed over as ${CLI_MACOS_HANDOFF}`);
+}
+
+/**
+ * `--runner-sign`, approved in cli-release, the only job with the Developer ID certificate and the
+ * App Store Connect key. Signs the macOS binary (hardened runtime, no entitlements, a secure
+ * timestamp), has Apple notarize it, a dry run included as the desktop's is, and packs its tarball
+ * with the signed binary in it. A bare binary has nowhere to staple the ticket, so Gatekeeper asks
+ * Apple for it the first time the binary runs.
+ */
+function runnerSignCliMacos(version: string): void {
+	runnerPrepareCli(version);
+	const secrets = [
+		"APPLE_CERTIFICATE",
+		"APPLE_CERTIFICATE_PASSWORD",
+		"APPLE_SIGNING_IDENTITY",
+		"ASC_KEY_ID",
+		"ASC_ISSUER_ID",
+		"ASC_KEY_CONTENT",
+	];
+	for (const name of secrets) if (!process.env[name]) fail(`no ${name} in cli-release`);
+	const dir = "dist-cli/macos-universal";
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(dir, { recursive: true });
+	if (!existsSync(CLI_MACOS_HANDOFF))
+		fail(`no ${CLI_MACOS_HANDOFF}; the macOS job handed none over`);
+	execFileSync("tar", ["-xf", CLI_MACOS_HANDOFF, "-C", dir], { stdio: "inherit" });
+	const bin = join(dir, "bramble");
+	try {
+		accessSync(bin, constants.X_OK);
+	} catch {
+		fail("bramble arrived without its executable bit");
+	}
+	const archs = capture(`lipo -archs ${bin}`).split(/\s+/).sort().join(" ");
+	if (archs !== "arm64 x86_64") fail(`bramble is ${archs || "not a Mach-O"}, not universal`);
+
+	const tmp = mkdtempSync(join(tmpdir(), "bramble-cli-sign-"));
+	const undo: (() => void)[] = [];
+	try {
+		importCiCertificate(tmp, undo);
+		const identity = process.env.APPLE_SIGNING_IDENTITY as string;
+		execFileSync(
+			"codesign",
+			["--force", "--options", "runtime", "--timestamp", "--identifier", "app.bramble.cli"].concat([
+				"--sign",
+				identity,
+				bin,
+			]),
+			{ stdio: "inherit" },
+		);
+		execFileSync("codesign", ["--verify", "--strict", "--verbose=2", bin], { stdio: "inherit" });
+		const zip = join(tmp, "bramble.zip");
+		execFileSync("ditto", ["-c", "-k", "--keepParent", bin, zip]);
+		const keyId = process.env.ASC_KEY_ID as string;
+		const key = join(tmp, `AuthKey_${keyId}.p8`);
+		writeFileSync(key, process.env.ASC_KEY_CONTENT as string, { mode: 0o600 });
+		const auth = ["--key", key, "--key-id", keyId, "--issuer", process.env.ASC_ISSUER_ID as string];
+		const submitted = JSON.parse(
+			execFileSync(
+				"xcrun",
+				["notarytool", "submit", zip, ...auth, "--wait", "--output-format", "json"],
+				{
+					encoding: "utf8",
+				},
+			),
+		) as { id?: string; status?: string };
+		if (submitted.status !== "Accepted") {
+			if (submitted.id)
+				execFileSync("xcrun", ["notarytool", "log", submitted.id, ...auth], { stdio: "inherit" });
+			fail(`Apple did not notarize bramble: ${submitted.status ?? "no status"}`);
+		}
+		console.log(`notarized: submission ${submitted.id}`);
+	} finally {
+		for (const step of undo.reverse()) step();
+		rmSync(tmp, { recursive: true, force: true });
+	}
+	execFileSync(
+		process.execPath,
+		["scripts/cli-packages.ts", bin, "--os", "macos", "--arch", "universal"].concat([
+			"--out",
+			CLI_MACOS_SIGNED,
+		]),
+		{
+			env: { ...process.env, SOURCE_DATE_EPOCH: capture("git log -1 --format=%ct") },
+			stdio: "inherit",
+		},
+	);
+}
+
+/**
+ * `--runner-publish`, the last job, holding no signing key: everything arrived signed and summed
+ * from apt-release. Checks the set is complete and matches its SHA256SUMS, then tags and publishes,
+ * the draft checked again once uploaded. A dry run stops before the tag.
+ */
+async function runnerPublishCli(version: string, tag: string): Promise<void> {
+	if (!process.env.GITHUB_ACTIONS) fail("--runner-publish runs in cli-release.yml");
+	pageEvidence = releaseEvidence(tag);
+	runnerPrepareCli(version);
+	const sha = capture("git rev-parse HEAD");
+	const expected = [
+		...Object.values(packageNames(version, "linux", "amd64")),
+		...Object.values(packageNames(version, "linux", "arm64")),
+		packageNames(version, "macos", "universal").tarball,
+		"SHA256SUMS",
+		"SHA256SUMS.asc",
+	].sort();
+	const present = existsSync(CLI_RELEASE_DIR) ? readdirSync(CLI_RELEASE_DIR).sort() : [];
+	const missing = expected.filter((f) => !present.includes(f));
+	const extra = present.filter((f) => !expected.includes(f));
+	if (missing.length || extra.length)
+		fail(
+			`the release files are wrong: missing ${missing.join(", ") || "none"}; extra ${extra.join(", ") || "none"}`,
+		);
+	const sums = readFileSync(join(CLI_RELEASE_DIR, "SHA256SUMS"), "utf8");
+	for (const name of expected.filter((f) => !f.startsWith("SHA256SUMS"))) {
+		const hash = createHash("sha256")
+			.update(readFileSync(join(CLI_RELEASE_DIR, name)))
+			.digest("hex");
+		if (!sums.includes(`${hash}  ${name}\n`)) fail(`${name} does not match SHA256SUMS`);
+	}
+	if (flags.has("--dry-run")) {
+		console.log(
+			`\ndry run: ${tag} would publish ${expected.length} files from ${sha.slice(0, 9)}.`,
+		);
+		return;
+	}
+	createTag(REPO, tag, sha);
+	run(`git fetch --quiet origin refs/tags/${tag}:refs/tags/${tag}`);
+	await publish(
+		tag,
+		`Command-line app ${version}`,
+		expected.map((f) => join(CLI_RELEASE_DIR, f)),
+		() => verifyDraft(tag, "*"),
+	);
+	console.log(`\nreleased ${tag}.`);
+}
+
 // ----- shared helpers -----
 
 // A target's current version, read from its own source of truth (each versions independently):
@@ -2487,6 +2715,8 @@ function currentVersion(
 			/"version"\s*:\s*"([^"]+)"/,
 			`version in ${DESKTOP_CONF}`,
 		);
+	if (platform === "cli")
+		return readCliVersion(read(CLI_CARGO)) ?? fail(`couldn't read the version in ${CLI_CARGO}`);
 	const manifest =
 		platform === "firefox"
 			? "packages/manifests/firefox/manifest.json"

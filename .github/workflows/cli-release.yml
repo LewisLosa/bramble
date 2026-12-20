@@ -1,0 +1,443 @@
+name: CLI release
+# Builds, signs and publishes the command-line app (docs/cli.md, "Release and signing") for macOS
+# and Linux as one release. Every build is reproducible (docs/reproducible-builds.md,
+# "Command-line app"), and `node scripts/verify-release.ts <version>-cli` checks one.
+#
+# - **bump** runs the gate and commits the version through GitHub's API.
+# - **linux**, on native amd64 and arm64 runners, and **macos** build with no secret anywhere near
+#   them: every crate's build script and proc macro runs in these jobs. Linux builds the binary and
+#   its tarball, .deb and .rpm in the desktop's Debian image (scripts/build-cli.ts); macOS compiles
+#   both Apple slices at the CLI's fixed path.
+# - **sign-macos**, approved in `cli-release`, codesigns the macOS binary with Developer ID and has
+#   Apple notarize it, then packs its tarball. The desktop's updater and Sigsum keys are not here.
+# - **sign-linux**, approved in `apt-release`, signs the RPMs with the repository's key, writes
+#   SHA256SUMS over every file and signs it (SHA256SUMS.asc), each checked against the keyring
+#   Bramble ships.
+# - **publish** holds no signing key: it attests every file's provenance, tags, and publishes.
+#
+# `pnpm run release cli <version>` dispatches this and watches it. A dry run commits, tags and
+# publishes nothing, but does everything else, a real notarization and both signatures included.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "CLI version to release, e.g. 0.1.0"
+        required: true
+        type: string
+      dry_run:
+        description: "Build, sign, notarize and check; commit, tag and publish nothing"
+        required: false
+        default: false
+        type: boolean
+      notes:
+        description: "Release notes, written and edited on the dispatching machine (blank = generate from the commits)"
+        required: false
+        default: ""
+        type: string
+      publish_release_notes:
+        description: "Email the notes to subscribers and post them on the blog, once the last release of this batch is out (approved separately, at most once a week)"
+        required: false
+        default: false
+        type: boolean
+      xcode:
+        description: "Xcode version to build macOS with"
+        required: false
+        default: "26.4"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: cli-release
+  cancel-in-progress: false
+
+jobs:
+  # Does nothing. Running at all is how publish-release-notes.yml learns this release asked to be
+  # published: the API shows a run's jobs, not its inputs. A static name, since a skipped job shows
+  # its source.
+  publish_release_notes:
+    name: Publish release notes
+    if: ${{ inputs.publish_release_notes && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "publish-release-notes.yml takes it from here once this release is out"
+
+  tested:
+    name: Tested
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/release-tested.yml
+
+  bump:
+    name: Gate and bump
+    needs: tested
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the bump commit
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tags, so a version that has already shipped is refused before anything is built.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # No dependency cache in a release build: a cache entry is mutable state any run on this
+          # repository can write, and these bytes get signed.
+          package-manager-cache: false
+
+      # The gate's tests load the WASM core.
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache: false
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@76c2e6406e52637deed7160d77bded76bd83e06e # v2
+        with:
+          tool: wasm-pack@0.13.1
+
+      - name: Install JS deps
+        run: pnpm install --frozen-lockfile
+
+      # The ruleset on main refuses GITHUB_TOKEN; the release app is on its bypass list with
+      # contents:write and nothing else. docs/ci-releases.md.
+      - name: Token that may commit to main
+        id: commit-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Gate and bump
+        id: bump
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+          BRAMBLE_COMMIT_TOKEN: ${{ steps.commit-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          flags=(--runner-bump)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/release.ts cli "$VERSION" "${flags[@]}"
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: bump
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          # The commit's time is every package's time (SOURCE_DATE_EPOCH).
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The container installs what the build needs; the host runs only Node's own modules.
+      - name: Build in the Debian container
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          flags=(--runner-prepare)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/release.ts cli "$VERSION" "${flags[@]}"
+          node scripts/build-cli.ts --linux "--$ARCH"
+
+      - name: Hand off the tarball and .deb
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: |
+            dist-cli/linux-${{ matrix.arch }}/*.tar.gz
+            dist-cli/linux-${{ matrix.arch }}/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+      # Under its own name, which only sign-linux downloads.
+      - name: Hand off the RPM for signing
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cli-rpm-unsigned-${{ matrix.arch }}
+          path: dist-cli/linux-${{ matrix.arch }}/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS (universal)
+    needs: bump
+    runs-on: macos-26
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          persist-credentials: false
+
+      # Named, never inherited: the linker is part of the output, and verify-release.ts reads this
+      # input's default to say which Xcode rebuilds it.
+      - name: Select Xcode
+        env:
+          WANT: ${{ inputs.xcode }}
+        run: |
+          set -euo pipefail
+          app="/Applications/Xcode_${WANT}.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::Xcode $WANT is not on this runner. Present: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+            exit 1
+          fi
+          sudo xcode-select -s "$app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The image's own rustup: the toolchain rust-toolchain.toml pins, and both Apple slices.
+      - name: Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install JS deps
+        run: |
+          set -euo pipefail
+          npm install -g corepack@0.37.0
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Compile both slices
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          flags=(--runner-compile)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/release.ts cli "$VERSION" "${flags[@]}"
+
+      - name: Hand off the binary
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cli-macos-universal
+          # A tarball, packed by release.ts: an artifact drops the executable bit.
+          path: release-out/cli-macos.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-macos:
+    name: Sign and notarize macOS
+    needs: [bump, macos]
+    runs-on: macos-26
+    # The approval gate, and the only job holding the Developer ID certificate and the App Store
+    # Connect key. First-party actions only.
+    environment: cli-release
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        env:
+          WANT: ${{ inputs.xcode }}
+        run: |
+          set -euo pipefail
+          app="/Applications/Xcode_${WANT}.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::Xcode $WANT is not on this runner. Present: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+            exit 1
+          fi
+          sudo xcode-select -s "$app/Contents/Developer"
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Receive the binary
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: cli-macos-universal
+          path: release-out/
+
+      - name: Sign, notarize and pack
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          flags=(--runner-sign)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/release.ts cli "$VERSION" "${flags[@]}"
+
+      - name: Hand off the macOS tarball
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cli-macos-signed
+          path: release-out/cli-macos-signed/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-linux:
+    name: Sign the RPMs and the checksums
+    needs: [bump, linux, sign-macos]
+    runs-on: ubuntu-24.04
+    # The key apt-release.yml signs with, so first-party actions only, as there.
+    environment: apt-release
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install rpm
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+
+      - name: Receive the RPMs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          pattern: cli-rpm-unsigned-*
+          merge-multiple: true
+          path: dist-linux/rpm/
+
+      - name: Receive the tarballs and .debs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          pattern: cli-linux-*
+          merge-multiple: true
+          path: dist-cli/release/
+
+      - name: Receive the macOS tarball
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: cli-macos-signed
+          path: dist-cli/release/
+
+      - name: Sign, and check against the shipped keyring
+        env:
+          BRAMBLE_APT_GPG_KEY: F6A840761E00875560B1CA1AC265880E1ED5826E
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          node scripts/sign-rpm.ts
+          cp dist-linux/rpm/*.rpm dist-cli/release/
+          node scripts/sign-sums.ts dist-cli/release
+
+      - name: Hand off the release
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cli-release
+          path: dist-cli/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: [tested, bump, sign-linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the tag and the release
+      id-token: write # the provenance attestations' signing identity
+      attestations: write # storing them
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          # The previous cli tag and the range after it, which the release notes are drawn from.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Receive the release
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: cli-release
+          path: dist-cli/release/
+
+      # Every file, so `gh attestation verify <file> -R bramble-sh/bramble` ties it to this run and
+      # this commit. Not on a dry run, which publishes nothing to attest.
+      - name: Attest provenance
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist-cli/release/*
+
+      - name: Tag and publish
+        env:
+          BRAMBLE_RELEASE_NOTES: ${{ inputs.notes }}
+          BRAMBLE_TESTED: ${{ needs.tested.outputs.evidence }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=(--runner-publish)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          node scripts/release.ts cli "$VERSION" "${flags[@]}"

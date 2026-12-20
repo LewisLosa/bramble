@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { CLI_CARGO, readCliVersion } from "./cli-version.ts";
 import { packDeb } from "./deb-reproducible.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,9 +84,8 @@ function completions(bin: string): { bash: Buffer; zsh: Buffer; fish: Buffer } {
 
 /** The version releases carry, from the crate (release.ts bumps it there). */
 export function cliVersion(): string {
-	const toml = readFileSync(join(ROOT, "clients/cli/src-rust/Cargo.toml"), "utf8");
-	const version = toml.match(/^version = "([^"]+)"/m)?.[1];
-	if (!version) throw new Error("no version in clients/cli/src-rust/Cargo.toml");
+	const version = readCliVersion(readFileSync(join(ROOT, CLI_CARGO), "utf8"));
+	if (!version) throw new Error(`no version in ${CLI_CARGO}`);
 	return version;
 }
 

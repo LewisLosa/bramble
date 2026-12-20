@@ -25,7 +25,6 @@
 // handed over. Locally they run back to back, so a local build exercises the same two steps.
 
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import {
 	copyFileSync,
 	cpSync,
@@ -46,6 +45,7 @@ import { type AscApiKey, ascApiKey } from "./asc-api-key.ts";
 import { CANONICAL_MACOS } from "./canonical-path.ts";
 import { normalizeDebs } from "./deb-reproducible.ts";
 import { KEY_AGE, signingKey } from "./desktop-signing-key.ts";
+import { importCiCertificate, presign } from "./macos-signing.ts";
 import { reproduciblePaths } from "./reproducible-paths.ts";
 import { SMOKE_SIGSUM_KEY, sshEd25519Hex } from "./smoke-sigsum.ts";
 
@@ -336,71 +336,6 @@ function proxyTriple(): string {
 	if (universal) return "universal-apple-darwin";
 	const host = /host: (\S+)/.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))?.[1];
 	return host ?? fail("could not read the host target from rustc -vV");
-}
-
-/**
- * In CI the identity arrives as APPLE_CERTIFICATE, which Tauri imports only once bundling starts,
- * so nested code signed before that needs it in a throwaway keychain, searched first.
- */
-function importCiCertificate(tmp: string, undo: (() => void)[]): void {
-	const cert = process.env.APPLE_CERTIFICATE;
-	if (cert) {
-		const security = (...args: string[]) =>
-			execFileSync("security", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-		const keychain = join(tmp, "presign.keychain-db");
-		const password = randomBytes(24).toString("hex");
-		const p12 = join(tmp, "certificate.p12");
-		writeFileSync(p12, Buffer.from(cert, "base64"), { mode: 0o600 });
-		const searched = security("list-keychains", "-d", "user")
-			.split("\n")
-			.map((line) => line.trim().replace(/^"|"$/g, ""))
-			.filter(Boolean);
-		security("create-keychain", "-p", password, keychain);
-		undo.push(() => {
-			security("list-keychains", "-d", "user", "-s", ...searched);
-			security("delete-keychain", keychain);
-		});
-		security("set-keychain-settings", "-lut", "3600", keychain);
-		security("unlock-keychain", "-p", password, keychain);
-		security(
-			"import",
-			p12,
-			"-k",
-			keychain,
-			"-P",
-			process.env.APPLE_CERTIFICATE_PASSWORD ?? "",
-			"-T",
-			"/usr/bin/codesign",
-		);
-		security(
-			"set-key-partition-list",
-			"-S",
-			"apple-tool:,apple:,codesign:",
-			"-s",
-			"-k",
-			password,
-			keychain,
-		);
-		security("list-keychains", "-d", "user", "-s", keychain, ...searched);
-	}
-}
-
-/** Nested code Tauri does not sign: Developer ID, hardened runtime, secure timestamp. */
-function presign(path: string, identity: string, entitlements?: string): void {
-	execFileSync(
-		"codesign",
-		[
-			"--force",
-			"--options",
-			"runtime",
-			"--timestamp",
-			...(entitlements ? ["--entitlements", entitlements] : []),
-			"--sign",
-			identity,
-			path,
-		],
-		{ stdio: "inherit" },
-	);
 }
 
 /** The .app the bundler just made. */

@@ -48,6 +48,14 @@ describe("securityFiles", () => {
 		assert.deepEqual(securityFiles([kotlin, swift], "chromium"), []);
 	});
 
+	it("keeps the command-line app's agent and vault store to it", () => {
+		const agent = "clients/cli/src-rust/src/agent/peer.rs";
+		const store = "packages/vault-store/src/lib.rs";
+		assert.deepEqual(securityFiles([agent, store], "cli"), [agent, store]);
+		assert.deepEqual(securityFiles([agent, store], "desktop"), []);
+		assert.deepEqual(securityFiles(["clients/cli/src-rust/tests/agent.rs"], "cli"), []);
+	});
+
 	it("gives each extension its own manifest", () => {
 		const m = "packages/manifests/firefox/manifest.json";
 		assert.deepEqual(securityFiles([m], "firefox"), [m]);
