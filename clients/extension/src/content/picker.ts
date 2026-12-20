@@ -210,7 +210,7 @@ function anchorIsReachable(field: HTMLInputElement, rect: DOMRect): boolean {
 	// Our own marks are drawn over fields, and on a box barely wider than its mark one covers the
 	// centre and everything beside it. Look under them: counting a mark itself would accept a field
 	// whose only visible part is its mark, such as one inside a closing modal.
-	const top = root.elementsFromPoint(x, y).find((el) => !affordance.ownsNode(el));
+	const top = affordance.topmostAt(field, x, y);
 	if (!top) return false;
 	// The topmost element at the point: a field that is really there answers with itself, or with
 	// an icon painted inside it. An ANCESTOR coming back means the point fell through to whatever

@@ -252,6 +252,34 @@ describe("affordance: the in-field mark", () => {
 		expect(hostOf(field).style.display).toBe("none");
 	});
 
+	it("draws the mark on a field in a shadow root, which WebKit lists under its host", () => {
+		// Reddit's login: each field sits in a custom element's shadow root, and the element's box is
+		// larger than the field. WebKit's hit test on that root puts the element first.
+		const outer = document.createElement("faceplate-text-input");
+		document.body.appendChild(outer);
+		boxes.set(outer, box(0, 0, 400, 80));
+		const shadow = outer.attachShadow({ mode: "open" });
+		const field = document.createElement("input");
+		shadow.appendChild(field);
+		boxes.set(field, FIELD_BOX);
+		const backdrop = document.createElement("div");
+		document.body.appendChild(backdrop);
+		boxes.set(backdrop, box(0, 0, 1000, 1000));
+		let stack: Element[] = [outer, field];
+		Object.defineProperty(shadow, "elementsFromPoint", {
+			configurable: true,
+			value: () => stack,
+		});
+
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("block");
+
+		// Clipped away: the point falls through to the element and whatever is behind it.
+		stack = [outer, backdrop];
+		mod.affordance.show(field, { count: 1 });
+		expect(hostOf(field).style.display).toBe("none");
+	});
+
 	it("looks under its own mark on a box barely wider than the mark", () => {
 		// A code box, 40 by 56: the mark covers nearly all of it, so the only point inside the
 		// field is under the mark itself.

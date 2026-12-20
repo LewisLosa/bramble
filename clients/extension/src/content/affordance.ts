@@ -184,6 +184,19 @@ function insetFor(target: HTMLInputElement, rect: DOMRect, refresh = true): numb
 }
 
 /**
+ * The topmost element at a point in the field's own tree, under our marks. The caller checks that
+ * the root can hit test. WebKit (Safari, Orion) lists a shadow root's host above everything inside
+ * it, so a field in a shadow root read as covered by its own host. A host is drawn under what it
+ * holds, so the field's hosts are passed over too.
+ */
+function topmostAt(field: HTMLInputElement, x: number, y: number): Element | undefined {
+	const root = field.getRootNode() as Node & DocumentOrShadowRoot;
+	const hosts = new Set<Element>();
+	for (let r: Node = root; r instanceof ShadowRoot; r = r.host.getRootNode()) hosts.add(r.host);
+	return root.elementsFromPoint(x, y).find((el) => !ownsNode(el) && !hosts.has(el));
+}
+
+/**
  * Whether the field can be seen where its text sits. A mark is drawn whether or not the user is
  * in the field, so a sticky header the page scrolls over the field, or a modal's backdrop, would
  * otherwise wear marks floating on top. One hit test, in the field's text and clear of the mark
@@ -205,7 +218,7 @@ function inSight(field: HTMLInputElement, rect: DOMRect, inset: number, rtl: boo
 	const y = rect.top + rect.height / 2;
 	// Nothing to hit outside the viewport; the mark rides along with a field scrolled away.
 	if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
-	const top = root.elementsFromPoint(x, y).find((el) => !ownsNode(el));
+	const top = topmostAt(field, x, y);
 	if (!top) return false;
 	if (top === field || field.contains(top) || ownUi?.(top)) return true;
 	if ((top.closest("label") as HTMLLabelElement | null)?.control === field) return true;
@@ -1086,6 +1099,8 @@ export const affordance = {
 	fieldOf: (node: Node): HTMLInputElement | null => fieldByHost.get(node) ?? null,
 	/** True when `node` is one of our hosts (a pointer event's retargeted target). */
 	ownsNode,
+	/** What sits on top at a point over `field`, looking under our hosts and the field's own. */
+	topmostAt,
 	/** The viewport rect of `field`'s mark, for a menu that collapses back into it. Null when the
 	 *  field has no mark drawn (the quiet modes, a hidden field), so the caller can close
 	 *  instantly. */

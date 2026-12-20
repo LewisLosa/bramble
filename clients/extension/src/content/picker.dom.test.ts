@@ -305,6 +305,35 @@ describe("picker: losing the anchor field", () => {
 		expect(picker.anchorField()).toBe(field);
 	});
 
+	it("stays under a field in a shadow root, which WebKit lists under its host", async () => {
+		// Reddit's login in Orion: the hit test on the field's root puts the custom element first.
+		document.body.innerHTML = `<form><faceplate-text-input></faceplate-text-input></form>`;
+		const outer = document.querySelector("faceplate-text-input") as HTMLElement;
+		const shadow = outer.attachShadow({ mode: "open" });
+		const field = document.createElement("input");
+		field.type = "email";
+		field.name = "email";
+		shadow.appendChild(field);
+		stubRect(field, BOX);
+		const form = document.querySelector("form") as HTMLFormElement;
+		let stack: Element[] = [outer, field];
+		Object.defineProperty(shadow, "elementsFromPoint", {
+			configurable: true,
+			value: () => stack,
+		});
+
+		picker.showMatches([MATCH], field);
+		await frame();
+		expect(pickerIsShowing()).toBe(true);
+
+		// Clipped away: the point falls through to the element and whatever is behind it.
+		stack = [outer, form];
+		picker.remove();
+		picker.showMatches([MATCH], field);
+		await frame();
+		expect(pickerIsShowing()).toBe(false);
+	});
+
 	it("clears a mid-scroll hide on the way out, so the next open is visible", async () => {
 		const field = await openOnField();
 
