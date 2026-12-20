@@ -147,7 +147,8 @@ async function runCatalog({ name: catalog, path: pathFor, reuse, guidance }) {
 		const asked = pending.filter((b) => !known.has(b.msgid));
 		if (reused.length) console.log(`  ${code}: ${reused.length} string(s) from the core catalog`);
 		if (asked.length) console.log(`  ${code}: translating ${asked.length} string(s)…`);
-		const language = [name, guidance, reuse ? termsFor(code) : ""].filter(Boolean).join(". ");
+		// Core's own words too: a new core message calls the vault what the catalog already does.
+		const language = [name, guidance, termsFor(code)].filter(Boolean).join(". ");
 		// A message with a translator's comment ("Note", the entry type, not a remark) goes on its
 		// own, with the comment: a batch would hand every string the same context.
 		const plain = asked.filter((b) => !b.comment);
