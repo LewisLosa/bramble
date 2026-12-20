@@ -204,3 +204,106 @@ describe("large type", () => {
 		expect(screen.queryByRole("button", { name: /in large type/ })).toBeNull();
 	});
 });
+
+describe("a click on a value copies it, as its copy button does", () => {
+	const login = entry({
+		id: "l1",
+		type: "login",
+		name: "Bank",
+		urls: ["https://bank.example/"],
+		username: "sam",
+		password: "x7!q",
+		passwordChangelog: [{ value: "old-pw", changedAt: 1 }],
+	});
+
+	it("copies a login's website, username and password, masked or not", () => {
+		const copy = show(loginMode, login);
+		fireEvent.click(screen.getByText("https://bank.example/"));
+		expect(copy).toHaveBeenLastCalledWith("website", "https://bank.example/");
+		fireEvent.click(screen.getByText("sam"));
+		expect(copy).toHaveBeenLastCalledWith("username", "sam");
+		fireEvent.click(screen.getByText("••••"));
+		expect(copy).toHaveBeenLastCalledWith("password", "x7!q");
+		fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+		fireEvent.click(screen.getByText("7"));
+		expect(copy).toHaveBeenLastCalledWith("password", "x7!q");
+	});
+
+	it("copies a previous password", () => {
+		const copy = show(loginMode, login);
+		fireEvent.click(screen.getByRole("button", { name: /^Password changed/ }));
+		fireEvent.click(screen.getByText("••••••"));
+		expect(copy).toHaveBeenLastCalledWith("password-changelog-0", "old-pw");
+	});
+
+	it("copies an SSH key's blocks, the private one while masked", () => {
+		const copy = show(
+			sshKeyMode,
+			entry({
+				id: "s1",
+				type: "ssh-key",
+				name: "Server",
+				publicKey: "ssh-ed25519 AAA",
+				privateKey: "PRIV",
+			}),
+		);
+		fireEvent.click(screen.getByText("ssh-ed25519 AAA"));
+		expect(copy).toHaveBeenLastCalledWith("public key", "ssh-ed25519 AAA");
+		fireEvent.click(screen.getByText("•".repeat(48)));
+		expect(copy).toHaveBeenLastCalledWith("private key", "PRIV");
+	});
+
+	it("copies the notes, but not over a selection or from a link in them", () => {
+		const copy = show(noteMode, entry({ id: "n1", type: "note", name: "Wifi" }));
+		const notes = screen.getByText(/Door code 4512/);
+		const selection = vi.spyOn(window, "getSelection").mockReturnValue({
+			toString: () => "4512",
+		} as Selection);
+		fireEvent.click(notes);
+		expect(copy).not.toHaveBeenCalled();
+		selection.mockRestore();
+		fireEvent.click(notes);
+		expect(copy).toHaveBeenCalledWith("notes", NOTES);
+	});
+
+	it("opens a link field rather than copy it", () => {
+		const copy = vi.fn();
+		render(
+			<I18nProvider i18n={i18n}>
+				<CustomFieldsDetail
+					fields={[
+						{ key: "Portal", value: "https://portal.example/", type: "link" },
+						{ key: "Branch", value: "Leeds" },
+					]}
+					copied={null}
+					copy={copy}
+				/>
+			</I18nProvider>,
+		);
+		const link = screen.getByRole("link", { name: "https://portal.example/" });
+		link.addEventListener("click", (e) => e.preventDefault());
+		fireEvent.click(link);
+		expect(copy).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByText("Leeds"));
+		expect(copy).toHaveBeenCalledWith("Branch", "Leeds");
+	});
+
+	it("copies a recovery code, and checks that code's button", () => {
+		const copy = vi.fn();
+		render(
+			<I18nProvider i18n={i18n}>
+				<CustomFieldsDetail
+					fields={[{ key: "Recovery codes", value: "a1b2\nc3d4", hidden: true, type: "codes" }]}
+					copied="Recovery codes"
+					copy={copy}
+				/>
+			</I18nProvider>,
+		);
+		fireEvent.click(screen.getAllByText("••••")[1]!);
+		expect(copy).toHaveBeenCalledWith("Recovery codes", "c3d4");
+		const check = (n: number) =>
+			screen.getByRole("button", { name: `Copy code ${n}` }).querySelector(".lucide-check");
+		expect(check(2)).toBeTruthy();
+		expect(check(1)).toBeNull();
+	});
+});

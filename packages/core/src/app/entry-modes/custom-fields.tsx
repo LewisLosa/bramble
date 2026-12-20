@@ -1,6 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Copy, Eye, EyeOff, GripVertical, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, GripVertical, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import type { CustomField, EntryType } from "../../hooks/useVault";
@@ -15,6 +15,7 @@ import {
 } from "../../vault/custom-fields";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
+import { ClickToCopy } from "../components/ui/click-to-copy";
 import { FieldAction } from "../components/ui/field-action";
 import { FormSectionAdd, FormSectionHeading } from "../components/ui/form-section";
 import { SelectField } from "../components/ui/select-field";
@@ -422,27 +423,34 @@ function CodeRow({
 	code,
 	shown,
 	used,
+	onCopy,
 	children,
 }: {
 	n: number;
 	code: string;
 	shown: boolean;
 	used: boolean;
+	/** In the details, where a click on the code copies it; the editor has nothing to copy. */
+	onCopy?: () => void;
 	children: ReactNode;
 }) {
+	const className = cn(
+		"flex-1 min-w-0 font-mono text-sm break-all",
+		used && "line-through text-muted-foreground",
+	);
+	const text = shown ? code : "•".repeat(Math.min(code.length, 12));
 	return (
 		<li className="flex items-center gap-2.5 py-1.5">
 			<span className="w-5 shrink-0 text-right text-2xs text-muted-foreground tabular-nums">
 				{n}
 			</span>
-			<span
-				className={cn(
-					"flex-1 min-w-0 font-mono text-sm break-all",
-					used && "line-through text-muted-foreground",
-				)}
-			>
-				{shown ? code : "•".repeat(Math.min(code.length, 12))}
-			</span>
+			{onCopy ? (
+				<ClickToCopy onCopy={onCopy} className={className}>
+					{text}
+				</ClickToCopy>
+			) : (
+				<span className={className}>{text}</span>
+			)}
 			<span className="flex items-center gap-1 -mr-1.5">{children}</span>
 		</li>
 	);
@@ -470,6 +478,7 @@ export function CustomFieldsDetail({ fields, copied, copy, onChange }: CustomFie
 						<CodesDetail
 							key={key}
 							field={field}
+							copied={copied}
 							copy={copy}
 							onSetUsed={
 								onChange && ((code, used) => onChange(setCodeUsed(fields, index, code, used)))
@@ -539,10 +548,12 @@ const FIRST_CODES = 3;
 /** A recovery codes field in the details: Copy next, then the unused codes, the used ones folded. */
 function CodesDetail({
 	field,
+	copied,
 	copy,
 	onSetUsed,
 }: {
 	field: CustomField;
+	copied: string | null;
 	copy: (label: string, value: string) => void;
 	onSetUsed?: (code: string, used: boolean) => Promise<void>;
 }) {
@@ -574,6 +585,7 @@ function CodesDetail({
 			code={code}
 			shown={shown || code === justCopied}
 			used={used.has(code)}
+			onCopy={() => copyCode(code)}
 		>
 			<Button
 				variant="ghost"
@@ -582,7 +594,11 @@ function CodesDetail({
 				className="p-1.5"
 				aria-label={t`Copy code ${codes.indexOf(code) + 1}`}
 			>
-				<Copy className="w-4 h-4" />
+				{copied === field.key && code === justCopied ? (
+					<Check className="w-4 h-4 text-tint-ink" />
+				) : (
+					<Copy className="w-4 h-4" />
+				)}
 			</Button>
 			{onSetUsed && (
 				<Checkbox

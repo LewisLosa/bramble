@@ -58,6 +58,19 @@ function show(entry: Entry = CARD, onMove?: () => void) {
 const precedes = (a: Element, b: Element) =>
 	(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
+describe("a click on a field's value", () => {
+	it("copies it and checks the copy button beside it", async () => {
+		show();
+		fireEvent.click(screen.getByText("Alice Example"));
+		await waitFor(() => expect(platform.clipboard.copy).toHaveBeenLastCalledWith("Alice Example"));
+		const button = screen.getByRole("button", { name: "Copy cardholder name" });
+		await waitFor(() => expect(button.querySelector(".lucide-check")).toBeTruthy());
+		expect(
+			screen.getByRole("button", { name: "Copy card number" }).querySelector(".lucide-check"),
+		).toBeNull();
+	});
+});
+
 // Issue #94: three look-alike icons side by side made Archive and Delete easy to hit by
 // mistake when reaching for Edit.
 describe("EntryDetail actions", () => {

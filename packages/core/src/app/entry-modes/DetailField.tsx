@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Check, Copy, Maximize2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "../components/ui/button";
+import { ClickToCopy } from "../components/ui/click-to-copy";
 import { Markdown } from "../components/ui/markdown";
 import { Modal } from "../components/ui/modal";
 import { cn } from "../components/ui/utils";
@@ -123,9 +124,12 @@ function DetailFieldItem({
 			data-detail-row
 			className={cn("flex items-center gap-2 min-h-8", !singleLine && "flex-wrap")}
 		>
-			<div className={cn("flex-1 basis-0", singleLine ? "min-w-0" : "min-w-[min(100%,12rem)]")}>
+			<ClickToCopy
+				onCopy={onCopy}
+				className={cn("flex-1 basis-0", singleLine ? "min-w-0" : "min-w-[min(100%,12rem)]")}
+			>
 				{children}
-			</div>
+			</ClickToCopy>
 			<div className="ml-auto flex items-center gap-0.5 -mr-1.5">
 				{extraAction}
 				<Button
@@ -208,7 +212,9 @@ export function DetailNotes({ label, value, copied, copy }: DetailNotesProps) {
 					)}
 				</Button>
 			</div>
-			<Markdown source={value || "-"} />
+			<ClickToCopy onCopy={() => copy("notes", value)}>
+				<Markdown source={value || "-"} />
+			</ClickToCopy>
 		</div>
 	);
 }

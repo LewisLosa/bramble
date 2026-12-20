@@ -7,6 +7,7 @@ import { useFieldArray, useFormContext } from "react-hook-form";
 import type { SshKeyEntry, SshKeyEntryData } from "../../hooks/useVault";
 import { deriveKeyType, normalizeHost, sshFingerprint } from "../../util/ssh";
 import { Button } from "../components/ui/button";
+import { ClickToCopy } from "../components/ui/click-to-copy";
 import { FieldAction } from "../components/ui/field-action";
 import { NotesField } from "../components/ui/notes-field";
 import { SecretArea } from "../components/ui/secret-area";
@@ -198,9 +199,11 @@ function KeyBlock({ label, value, copyName, copied, onCopy, secret }: KeyBlockPr
 					</Button>
 				</div>
 			</div>
-			<pre className="text-xs font-mono whitespace-pre-wrap break-all rounded-md border border-border/50 p-3 max-h-48 overflow-auto">
-				{masked ? "•".repeat(48) : value || "-"}
-			</pre>
+			<ClickToCopy onCopy={onCopy}>
+				<pre className="text-xs font-mono whitespace-pre-wrap break-all rounded-md border border-border/50 p-3 max-h-48 overflow-auto">
+					{masked ? "•".repeat(48) : value || "-"}
+				</pre>
+			</ClickToCopy>
 		</div>
 	);
 }

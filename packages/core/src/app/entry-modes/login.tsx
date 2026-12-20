@@ -53,6 +53,7 @@ import { TotpLine } from "../components/TotpCode";
 import { AdvancedDisclosure } from "../components/ui/advanced-disclosure";
 import { breakable } from "../components/ui/breakable";
 import { Button } from "../components/ui/button";
+import { ClickToCopy } from "../components/ui/click-to-copy";
 import { FieldAction } from "../components/ui/field-action";
 import { FormSectionAdd, FormSectionHeading } from "../components/ui/form-section";
 import { NotesField } from "../components/ui/notes-field";
@@ -563,14 +564,14 @@ function PasswordChangelogField({
 								key={`${change.changedAt}-${i}`}
 								className="flex items-center gap-2 px-3 py-2 rounded-md border border-border/50 bg-muted/20"
 							>
-								<div className="flex-1 min-w-0">
+								<ClickToCopy onCopy={() => copy(copyName, change.value)} className="flex-1 min-w-0">
 									<DetailValue mono wrap={isRevealed}>
 										{isRevealed ? change.value : "•".repeat(Math.min(change.value.length, 16))}
 									</DetailValue>
 									<span className="block text-2xs text-muted-foreground tabular-nums">
 										{t`Replaced ${formatDateTimeExact(change.changedAt)}`}
 									</span>
-								</div>
+								</ClickToCopy>
 								<Button
 									variant="ghost"
 									size="none"
