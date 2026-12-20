@@ -96,13 +96,15 @@ function names(text, id) {
  * The app's labels that `text` names, with core's translation for `code`, as an instruction: prose
  * about the app (release notes, the store's text) then calls a setting what the app calls it.
  */
-export function labelsIn(code, text) {
+export function labelsIn(code, text, { quoted = true } = {}) {
 	const pairs = [...translationsIn(PO_CATALOG(code))]
 		.filter(([id, str]) => id !== str && names(text, id))
 		.map(([id, str]) => `"${id.replace(/[.!?]$/, "")}" is "${str.replace(/[.!?]$/, "")}"`);
 	return pairs.length
 		? `The app's own labels this text names are, in this language: ${pairs.join("; ")}. ` +
-				"Call each what the app calls it, and quote a setting's name the way this language quotes."
+				(quoted
+					? "Call each what the app calls it, and quote a setting's name the way this language quotes."
+					: "Call each what the app calls it.")
 		: "";
 }
 
@@ -147,8 +149,10 @@ async function runCatalog({ name: catalog, path: pathFor, reuse, guidance }) {
 		const asked = pending.filter((b) => !known.has(b.msgid));
 		if (reused.length) console.log(`  ${code}: ${reused.length} string(s) from the core catalog`);
 		if (asked.length) console.log(`  ${code}: translating ${asked.length} string(s)…`);
-		// Core's own words too: a new core message calls the vault what the catalog already does.
-		const language = [name, guidance, termsFor(code)].filter(Boolean).join(". ");
+		// Core's own words too: a new core message calls the vault what the catalog already does,
+		// and a label it names ("Copy short code") what that label already says.
+		const named = labelsIn(code, asked.map((b) => b.msgid).join("\n"), { quoted: false });
+		const language = [name, guidance, termsFor(code), named].filter(Boolean).join(". ");
 		// A message with a translator's comment ("Note", the entry type, not a remark) goes on its
 		// own, with the comment: a batch would hand every string the same context.
 		const plain = asked.filter((b) => !b.comment);
