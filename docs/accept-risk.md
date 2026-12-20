@@ -198,14 +198,19 @@ vault. The usual path is **3 at risk** in the status bar, **Select items**, **Se
 ### Accepted logins
 
 Accepted rows carry no badge, and the vault list gets no filter or link for
-them. Each login says it was accepted in its own detail view, and **Warn me
-again** lives there only.
+them. Each login says it was accepted in its own detail view, with **Warn me
+again** there.
 
-The list of accepted logins is for the health dashboard in #378. It reads the
-same helper: `"accepted"` health says which logins, `riskAccepted.kinds` what
-was accepted and `riskAccepted.at` when. A row there can open the login, where
-**Warn me again** is. Until #378 lands, the only way to find an accepted login
-is to open it.
+Vault Health's **Accepted risks** category lists them. It reads the same
+helper: `vaultHealth()` keeps each login's accepted kinds that still have a
+warning (`report.accepted`), sorted by `riskAccepted.at`, newest first. Each
+kind has its own **Warn me again**, which writes the login's other kinds back
+unchanged. Accepting from Vault Health is the same `setAcceptedRisks` write as
+**Accept risk** on the login, a reuse group's members in one call, so it
+persists and syncs. Its Undo notice flips back only that notice's kind on each
+login, other kinds as they are now, and only while the login still has the
+password it had then. HTTP addresses are findings with **Review address**,
+never acceptances.
 
 ### Writes, sync and files
 

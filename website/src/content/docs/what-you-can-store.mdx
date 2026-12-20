@@ -60,6 +60,12 @@ keywords:
   - Reused
   - reused password
   - same password
+  - Vault Health
+  - password health
+  - Breached password
+  - Unsecured websites
+  - Accepted risks
+  - Change password
   - duplicate password
   - Show same password
   - Another login uses this password
@@ -91,7 +97,7 @@ keywords:
   - site icon
   - Fetch site icons
   - Fetch for existing logins
-updatedDate: 2026-12-19
+updatedDate: 2026-12-20
 ---
 
 ## Kinds of item
@@ -156,4 +162,6 @@ The bar under your list counts its items and the logins at risk, such as **3 at 
 
 A login is at risk when another login uses the same password, marked **Reused**, when its password is easy to guess, marked **Weak**, or when its password is in a known data breach. Bramble finds reused and weak passwords on your device. To find the logins that share a password, open one of them and choose the line under **Password** that says how many other logins use it, such as **Another login uses this password**. Or choose **Show same password** in its menu in the list. The breach check is off by default: open **Settings → General** and turn on **Check passwords for breaches**. Bramble sends only the first 5 characters of a hash of each password to haveibeenpwned.com, never the password itself. Turning it on checks every login you have. After that, while Bramble is open and unlocked, it checks new and changed logins, and each login again every week. Archived logins are checked when you open them. Under **Password**, a login shows when it was last checked, such as **Checked for breaches 3 days ago**. If Bramble couldn't reach the check, it says **Couldn't check for breaches**: choose **Try again**.
 
-A breached login shows **This password appeared in a known data breach.** Change the password on that site, then update it in Bramble. The [password generator](/docs/password-generator) can make a new one. If you can't change a password, such as a PIN a site requires, open the login and choose **Accept risk** under **Password**. It no longer counts as at risk, and its warnings stay on the login in grey, each marked **(risk accepted)**. To accept several at once, choose **Select items**, select them, then **Actions** → **Accept risk**. If the password changes, or the login gets a warning it didn't have, it's at risk again. To undo it, choose **Warn me again** on the login. Your other devices get the same choice when they sync.
+A breached login shows **This password appeared in a known data breach.** Change the password on that site, then update it in Bramble. The [password generator](/docs/password-generator) can make a new one. If you can't change a password, such as a PIN a site requires, open the login and choose **Accept risk** under **Password**. It no longer counts as at risk, and its warnings stay on the login in grey, each marked **(risk accepted)**. To accept several at once, choose **Select items**, select them, then **Actions** → **Accept risk**. If the password changes, or the login gets a warning it didn't have, it's at risk again. To undo it, choose **Warn me again** on the login. Your other devices get the same choice when they sync.<Since commit="bdd1a03d"> A login at risk also has **Change password** under **Password**. Bramble suggests a new password, which you can edit or copy. **Save password** saves it to the login right away and keeps the old one in the login's password history, so you can still sign in if the site rejects the new one. Then **Open website** opens the login's https website, where you change the password.</Since>
+
+<Since commit="bdd1a03d">**Vault Health**, the shield button at the top, counts **Breached passwords**, **Reused passwords**, **Weak passwords** and **Unsecured websites**, the saved addresses that start with http. Choose one to list its logins, or **Review risks** to go through them one at a time: **Change password**, **Skip** the login, or accept the risk. An accepted risk is saved with the login, like **Accept risk** on the login itself, and syncs to your other devices. **Accepted risks** lists the logins whose warnings you accepted, newest first, and **Warn me again** brings a warning back. An unsecured website can't be accepted: choose **Review address** to edit it.</Since>
