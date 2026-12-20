@@ -56,6 +56,10 @@ object WebauthnJson {
         return PasskeyPrf.select(salts(prf.optJSONObject("eval")), byCredential, stdToUrl(credentialIdStd))
     }
 
+    /** create(): whether the site asked whether the passkey is discoverable. */
+    fun credPropsRequested(opts: JSONObject): Boolean =
+        opts.optJSONObject("extensions")?.opt("credProps") == true
+
     /** Whether a get() (or a create(), whose preference sits in authenticatorSelection) needs a fresh unlock. */
     fun needsVerification(opts: JSONObject, create: Boolean): Boolean {
         val holder = if (create) opts.optJSONObject("authenticatorSelection") else opts
@@ -82,8 +86,12 @@ object WebauthnJson {
         out.second?.let { put("second", stdToUrl(it)) }
     }
 
-    private fun extensionResults(prf: JSONObject?): JSONObject =
-        if (prf != null) JSONObject().put("prf", prf) else JSONObject()
+    // credProps answers rk: true, since a Bramble passkey is always discoverable.
+    private fun extensionResults(prf: JSONObject?, credProps: Boolean = false): JSONObject =
+        JSONObject().apply {
+            if (prf != null) put("prf", prf)
+            if (credProps) put("credProps", JSONObject().put("rk", true))
+        }
 
     /**
      * Canonical clientDataJSON for a ceremony. `challengeB64Url` is the RP's challenge verbatim
@@ -145,6 +153,7 @@ object WebauthnJson {
         publicKeyStdB64: String,
         clientDataJson: String,
         prf: JSONObject? = null,
+        credProps: Boolean = false,
     ): String {
         val id = stdToUrl(credentialIdStdB64)
         val response = JSONObject().apply {
@@ -161,7 +170,7 @@ object WebauthnJson {
             put("type", "public-key")
             put("authenticatorAttachment", "platform")
             put("response", response)
-            put("clientExtensionResults", extensionResults(prf))
+            put("clientExtensionResults", extensionResults(prf, credProps))
         }.toString()
     }
 }

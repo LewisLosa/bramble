@@ -220,6 +220,13 @@ describe("PRF extension", () => {
 		expect(creation({ prf: true }).prf).toBeUndefined();
 	});
 
+	it("notes credProps on creation only when the site asks for it", () => {
+		expect(creation({ credProps: true }).credProps).toBe(true);
+		expect(creation({ credProps: false }).credProps).toBe(false);
+		expect(creation({ credProps: "yes" }).credProps).toBe(false);
+		expect(creation().credProps).toBe(false);
+	});
+
 	it("parses PRF inputs on request and drops malformed ones", () => {
 		const r = parseRequestOptions(
 			JSON.stringify({
@@ -279,7 +286,7 @@ describe("PRF extension", () => {
 	});
 
 	it("response builders carry prf only when given", () => {
-		const reg = (prf?: { enabled: boolean; results?: { first: string } }) =>
+		const reg = (prf?: { enabled: boolean; results?: { first: string } }, credProps?: boolean) =>
 			JSON.parse(
 				registrationResponseJSON({
 					credentialIdStdB64: "Q0lE",
@@ -288,12 +295,19 @@ describe("PRF extension", () => {
 					publicKeyStdB64: "UEs=",
 					clientDataB64Url: "Y2Q",
 					prf,
+					credProps,
 				}),
 			).clientExtensionResults;
 		expect(reg({ enabled: true, results: { first: "AQ" } })).toEqual({
 			prf: { enabled: true, results: { first: "AQ" } },
 		});
 		expect(reg()).toEqual({});
+		// A Bramble passkey is always discoverable, so a site that asks hears rk: true.
+		expect(reg(undefined, true)).toEqual({ credProps: { rk: true } });
+		expect(reg({ enabled: true }, true)).toEqual({
+			prf: { enabled: true },
+			credProps: { rk: true },
+		});
 
 		const auth = (prf?: { results: { first: string } }) =>
 			JSON.parse(

@@ -400,6 +400,7 @@ export async function handleCreate(
 				publicKeyStdB64: reg.publicKey,
 				clientDataB64Url: clientData.b64Url,
 				prf: opts.prf ? { enabled: true, results: prfResults } : undefined,
+				credProps: opts.credProps,
 			}),
 		};
 	} catch (e) {

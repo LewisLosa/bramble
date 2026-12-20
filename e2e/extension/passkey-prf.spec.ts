@@ -24,15 +24,23 @@ function create(page: Page, salt: string) {
 				user: { id: new Uint8Array([1, 2, 3]), name: "ada", displayName: "Ada" },
 				challenge: new Uint8Array(32),
 				pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-				extensions: { prf: { eval: { first: new TextEncoder().encode(salt) } } },
+				extensions: {
+					prf: { eval: { first: new TextEncoder().encode(salt) } },
+					credProps: true,
+				},
 			} as unknown as PublicKeyCredentialCreationOptions,
 		})) as PublicKeyCredential;
-		const prf = (
-			cred.getClientExtensionResults() as {
-				prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
-			}
-		).prf;
-		return { id: cred.id, enabled: prf?.enabled, first: hex(prf?.results?.first) };
+		const results = cred.getClientExtensionResults() as {
+			prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
+			credProps?: { rk?: boolean };
+		};
+		const prf = results.prf;
+		return {
+			id: cred.id,
+			enabled: prf?.enabled,
+			first: hex(prf?.results?.first),
+			rk: results.credProps?.rk,
+		};
 	}, salt);
 }
 
@@ -115,6 +123,8 @@ test("PRF round-trips through Chrome's webAuthenticationProxy", async ({
 	);
 	expect(created.enabled).toBe(true);
 	expect(created.first).toMatch(/^[0-9a-f]{64}$/);
+	// Chrome hands the page our credProps answer: a discoverable passkey (#400).
+	expect(created.rk).toBe(true);
 
 	// Same passkey, same input: the same key at sign-in as at registration.
 	const signIn = (salt: string, ownSalt?: string) =>

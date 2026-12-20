@@ -34,6 +34,8 @@ export interface ParsedCreationOptions {
 	userVerification: UserVerification;
 	/** Present when the site asked for PRF. */
 	prf?: { eval?: PrfValues };
+	/** The site asked whether the passkey is discoverable (credProps). */
+	credProps: boolean;
 }
 
 export interface ParsedRequestOptions {
@@ -95,6 +97,7 @@ export function parseCreationOptions(json: string): ParsedCreationOptions {
 		excludeCredentialsB64Url: exclude.map((c) => c.id).filter((id): id is string => !!id),
 		userVerification: sel.userVerification ?? "preferred",
 		prf: creationPrf(opts),
+		credProps: isRecord(opts.extensions) && opts.extensions.credProps === true,
 	};
 }
 
@@ -243,6 +246,8 @@ export function registrationResponseJSON(p: {
 	clientDataB64Url: string;
 	transports?: string[];
 	prf?: { enabled: boolean; results?: PrfValues };
+	/** Answer credProps: a Bramble passkey is always discoverable. */
+	credProps?: boolean;
 }): string {
 	const id = base64ToBase64Url(p.credentialIdStdB64);
 	return JSON.stringify({
@@ -258,7 +263,10 @@ export function registrationResponseJSON(p: {
 			publicKeyAlgorithm: COSE_ES256,
 			publicKey: base64ToBase64Url(p.publicKeyStdB64),
 		},
-		clientExtensionResults: p.prf ? { prf: p.prf } : {},
+		clientExtensionResults: {
+			...(p.prf ? { prf: p.prf } : {}),
+			...(p.credProps ? { credProps: { rk: true } } : {}),
+		},
 	});
 }
 

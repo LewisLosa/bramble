@@ -261,6 +261,7 @@ class CredentialFulfillActivity : BrambleUnlockActivity() {
         val json = WebauthnJson.registrationResponseJson(
             reg.credentialId, reg.attestationObject, reg.authenticatorData, reg.publicKey, clientData.json,
             prfRequest?.let { WebauthnJson.prfCreateResult(prfOut) },
+            credProps = WebauthnJson.credPropsRequested(opts),
         )
         // user.id is base64url in the request; we store userHandle as STANDARD base64 like the rest.
         val userHandleStd = user.optString("id").takeIf { it.isNotEmpty() }?.let { WebauthnJson.urlToStd(it) }.orEmpty()

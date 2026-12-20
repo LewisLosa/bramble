@@ -141,6 +141,31 @@ describe("PRF extension", () => {
 			extensions,
 		}) as unknown as PublicKeyCredentialCreationOptions;
 
+	it("carries credProps on create to the background and its answer back to the page", () => {
+		const parsed = parseCreationOptions(
+			JSON.stringify(serializeCreateOptions(createOpts({ credProps: true }))),
+		);
+		expect(parsed.credProps).toBe(true);
+		expect(parsed.prf).toBeUndefined();
+		expect(
+			parseCreationOptions(JSON.stringify(serializeCreateOptions(createOpts(undefined)))).credProps,
+		).toBe(false);
+
+		const cred = buildCreateCredential(
+			JSON.parse(
+				registrationResponseJSON({
+					credentialIdStdB64: bytesToBase64(u8(1)),
+					attestationObjectStdB64: bytesToBase64(u8(2)),
+					authenticatorDataStdB64: bytesToBase64(u8(3)),
+					publicKeyStdB64: bytesToBase64(u8(4)),
+					clientDataB64Url: bytesToBase64Url(u8(123, 125)),
+					credProps: parsed.credProps,
+				}),
+			),
+		);
+		expect(cred.getClientExtensionResults()).toEqual({ credProps: { rk: true } });
+	});
+
 	it("serializes PRF eval on create so the background sees it", () => {
 		const opts = createOpts({ prf: { eval: { first: u8(1, 2, 3) } } });
 		const parsed = parseCreationOptions(JSON.stringify(serializeCreateOptions(opts)));

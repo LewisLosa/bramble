@@ -42,7 +42,7 @@ function mapCredDescriptors(list: readonly PublicKeyCredentialDescriptor[] | und
 	}));
 }
 
-// ---- PRF, the one extension carried (page-supplied: malformed values are dropped, never thrown) ----
+// ---- extensions carried: PRF, and credProps on create (page-supplied: malformed values are dropped, never thrown) ----
 
 type PrfValuesJson = { first: string; second?: string };
 
@@ -60,8 +60,21 @@ function prfValuesJson(v: unknown): PrfValuesJson | undefined {
 
 function serializeExtensions(
 	extensions: AuthenticationExtensionsClientInputs | undefined,
-	withByCredential: boolean,
+	forGet: boolean,
 ): unknown {
+	const out: Record<string, unknown> = {};
+	const prf = serializePrf(extensions, forGet);
+	if (prf) out.prf = prf;
+	if (!forGet && (extensions as { credProps?: unknown } | undefined)?.credProps === true) {
+		out.credProps = true;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+function serializePrf(
+	extensions: AuthenticationExtensionsClientInputs | undefined,
+	withByCredential: boolean,
+): Record<string, unknown> | undefined {
 	const prf = (extensions as { prf?: unknown } | undefined)?.prf;
 	if (typeof prf !== "object" || prf === null) return undefined;
 	const { eval: fallback, evalByCredential } = prf as {
@@ -79,7 +92,7 @@ function serializeExtensions(
 			}),
 		);
 	}
-	return { prf: out };
+	return out;
 }
 
 /** Client extension results with PRF outputs turned back into page-realm ArrayBuffers. */
