@@ -675,14 +675,19 @@ Tip: run this directly with `bramble get GitHub`
   `cli-release.yml` on the existing pattern: tested, build jobs without secrets, publish jobs in
   an environment with a required reviewer. Touches `scripts/release.ts`, `release-paths.ts`,
   `publish-release-notes.ts`, `cargo-audit.ts`.
-- macOS: one universal binary (`lipo`), signed with the Developer ID certificate, hardened
-  runtime with no entitlements, notarized with `notarytool` from a zip. The keychain import and
-  `codesign` helpers move out of `scripts/build-macos.ts` into a shared module. Its own
-  `cli-release` environment with copies of the Apple and App Store Connect secrets, so the
-  desktop's updater key stays where it is.
+- Built by `scripts/build-cli.ts`, packaged by `scripts/cli-packages.ts` (built so far: the
+  binaries, the tarballs, the `.deb` and the `.rpm`, all reproducible; docs/reproducible-builds.md,
+  "Command-line app").
+- macOS: one universal binary (`lipo`) for macOS 11 and later, compiled at its own fixed path,
+  signed with the Developer ID certificate, hardened runtime with no entitlements, notarized with
+  `notarytool` from a zip. The keychain import and `codesign` helpers move out of
+  `scripts/build-macos.ts` into a shared module. Its own `cli-release` environment with copies of
+  the Apple and App Store Connect secrets, so the desktop's updater key stays where it is.
 - Windows: x64 and arm64 `.exe`, signed through `windows-sign-round.yml` (Azure Artifact
   Signing, `installer: false`).
-- Linux: x64 and arm64 tarballs; `.deb` and `.rpm` packages named `bramble-cli`, the RPMs signed
+- Linux: built in the desktop's Debian 12 image, so glibc 2.34 and later (Ubuntu 22.04, Debian 12,
+  RHEL 9), which the build checks. x64 and arm64 tarballs (the binary, the licence, completions);
+  `.deb` and `.rpm` packages named `bramble-cli`, completions installed, the RPMs signed
   with `rpmsign`, both in the existing repos at apt.bramble.sh (signed indexes). `SHA256SUMS`
   signed with the same key (detached `.asc`). The `publish-apt`/`publish-dnf` scripts learn the
   `-cli` tag. The CLI package must not ship the desktop's keyring path.

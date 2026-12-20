@@ -6,6 +6,8 @@ dist-chromium-combine/
 dist-firefox/
 # Linux bundles from the container build (scripts/build-linux.ts).
 dist-linux/
+# The command-line app's release builds (scripts/build-cli.ts).
+dist-cli/
 # Handoffs between release jobs (scripts/release.ts), written on a runner or by a local test.
 release-out/
 

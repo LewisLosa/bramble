@@ -37,7 +37,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeAppImagePortable, sourceDateEpoch } from "./appimage-portability.ts";
@@ -46,6 +46,7 @@ import { type AscApiKey, ascApiKey } from "./asc-api-key.ts";
 import { CANONICAL_MACOS } from "./canonical-path.ts";
 import { normalizeDebs } from "./deb-reproducible.ts";
 import { KEY_AGE, signingKey } from "./desktop-signing-key.ts";
+import { reproduciblePaths } from "./reproducible-paths.ts";
 import { SMOKE_SIGSUM_KEY, sshEd25519Hex } from "./smoke-sigsum.ts";
 
 const fail = (message: string): never => {
@@ -614,34 +615,11 @@ const SIGNING_ENV = [
 	"ASC_KEY_CONTENT",
 ];
 
-/**
- * Paths the compiler would bake into the binaries, mapped to fixed placeholders, so the bytes do not
- * depend on where the repository or the cargo registry is (docs/reproducible-builds.md). Rust by
- * scripts/rustflags-reproducible.sh, as the WASM and Android builds do; C by -ffile-prefix-map,
- * for the dependencies that compile some.
- */
-function reproduciblePaths(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-	const rust = execFileSync("bash", [join(ROOT, "scripts/rustflags-reproducible.sh")], {
-		cwd: ROOT,
-		encoding: "utf8",
-		env,
-	}).trim();
-	const cargoHome = env.CARGO_HOME ?? join(homedir(), ".cargo");
-	const c = `-ffile-prefix-map=${ROOT}=/bramble -ffile-prefix-map=${cargoHome}=/cargo`;
-	const join2 = (a: string | undefined, b: string) => (a ? `${a} ${b}` : b);
-	return {
-		...env,
-		RUSTFLAGS: join2(env.RUSTFLAGS, rust),
-		CFLAGS: join2(env.CFLAGS, c),
-		CXXFLAGS: join2(env.CXXFLAGS, c),
-	};
-}
-
 // Before the compile and before any YubiKey prompt, so a dead certificate costs neither.
 if (!compileOnly) checkSigningExpiry();
 
 if (!bundleOnly) {
-	const env = reproduciblePaths(envNow());
+	const env = reproduciblePaths(ROOT, envNow());
 	for (const name of SIGNING_ENV) delete env[name];
 	tauri("build", ["--no-bundle"], env);
 }
@@ -661,7 +639,7 @@ if (!compileOnly) {
 		}
 		const env = {
 			// The same as the compile's, so nothing the bundler rebuilds comes out different.
-			...reproduciblePaths(envNow()),
+			...reproduciblePaths(ROOT, envNow()),
 			TAURI_SIGNING_PRIVATE_KEY: key,
 			TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
 		};

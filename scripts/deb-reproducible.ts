@@ -62,6 +62,32 @@ function walk(root: string, skip: string): [string, Entry][] {
 	return out;
 }
 
+/**
+ * Pack `root` (the installed files, with a DEBIAN/control) into `deb`, the same bytes from the same
+ * files on any host: Installed-Size from file sizes, md5sums sorted, every time `epoch`, root owns
+ * everything. The desktop's packages and the command-line app's both go through here.
+ */
+export function packDeb(root: string, deb: string, epoch: number): void {
+	const meta = join(root, "DEBIAN");
+	const entries = walk(root, meta);
+	const control = join(meta, "control");
+	writeFileSync(
+		control,
+		withInstalledSize(readFileSync(control, "utf8"), installedSize(entries.map(([, e]) => e))),
+	);
+	const md5sums = join(meta, "md5sums");
+	if (existsSync(md5sums)) writeFileSync(md5sums, sortedMd5sums(readFileSync(md5sums, "utf8")));
+	for (const [path, e] of [...walk(root, "")]) {
+		if (e.kind === "link") lutimesSync(path, epoch, epoch);
+		else utimesSync(path, epoch, epoch);
+	}
+	utimesSync(root, epoch, epoch);
+	execFileSync("dpkg-deb", ["--root-owner-group", "-Zgzip", "-z9", "--build", root, deb], {
+		env: { ...process.env, SOURCE_DATE_EPOCH: String(epoch) },
+		stdio: ["ignore", "ignore", "inherit"],
+	});
+}
+
 /** Rewrite every .deb in `bundleDir/deb` in place. */
 export function normalizeDebs(bundleDir: string, epoch: number): void {
 	const dir = join(bundleDir, "deb");
@@ -72,25 +98,8 @@ export function normalizeDebs(bundleDir: string, epoch: number): void {
 		try {
 			const root = join(scratch, "root");
 			execFileSync("dpkg-deb", ["--raw-extract", deb, root]);
-			const meta = join(root, "DEBIAN");
 			assertBundleType(join(root, "usr/bin/bramble-desktop"), "DEB");
-			const entries = walk(root, meta);
-			const control = join(meta, "control");
-			writeFileSync(
-				control,
-				withInstalledSize(readFileSync(control, "utf8"), installedSize(entries.map(([, e]) => e))),
-			);
-			const md5sums = join(meta, "md5sums");
-			if (existsSync(md5sums)) writeFileSync(md5sums, sortedMd5sums(readFileSync(md5sums, "utf8")));
-			for (const [path, e] of [...walk(root, "")]) {
-				if (e.kind === "link") lutimesSync(path, epoch, epoch);
-				else utimesSync(path, epoch, epoch);
-			}
-			utimesSync(root, epoch, epoch);
-			execFileSync("dpkg-deb", ["--root-owner-group", "-Zgzip", "-z9", "--build", root, deb], {
-				env: { ...process.env, SOURCE_DATE_EPOCH: String(epoch) },
-				stdio: ["ignore", "ignore", "inherit"],
-			});
+			packDeb(root, deb, epoch);
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
 		}

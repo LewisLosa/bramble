@@ -4,7 +4,8 @@
 #
 # The maintainer's machine is a Mac, and a Debian package has to be built on Debian: the bundler
 # shells out to dpkg-deb, and the binary links against a specific glibc and webkit2gtk. So this
-# image is the Linux half of the release, driven by scripts/build-linux.ts.
+# image is the Linux half of the release, driven by scripts/build-linux.ts. The command-line app
+# builds in it too (scripts/build-cli.ts), so the two share this floor and this snapshot.
 #
 # **bookworm on purpose, not something current.** A binary cannot run on an older glibc than the
 # one it was linked against, so the build distribution sets the floor for every user: building on

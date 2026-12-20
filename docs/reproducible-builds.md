@@ -13,7 +13,7 @@ does not show, and a build that does not match is evidence that something was ad
 | Desktop, macOS | The app, proxy and AutoFill extension binaries, signatures aside, from the release after 0.19.0 | By hand on a Mac (`--macos`); updates are transparency-logged |
 | Desktop, Windows | The installer, signature aside, from its first release | By hand (`--windows`); updates are transparency-logged |
 | iOS app | Cannot be checked: the App Store re-encrypts every binary | No |
-| Command-line app | Required; not released yet. The binary matches at a fixed build path (see below) | From its first release |
+| Command-line app | Required; not released yet. The binaries and the Linux packages, from any checkout (see below) | From its first release |
 
 ## Checking a release yourself
 
@@ -216,3 +216,28 @@ checkout's path even with every path remapped, because it reaches `packages/core
 `packages/vault-store` outside its own workspace: on arm64 Linux (2026-12-18), clean builds at one
 path matched to the byte, a second checkout moved to that path matched too, and the same checkout
 built elsewhere did not. So its release builds at fixed paths, as the desktop's do.
+
+`scripts/build-cli.ts` builds it that way:
+
+- **Linux** (`--linux`, amd64 and arm64) in the desktop's Debian 12 image, at `/work/repo`, with
+  the compiler's paths remapped too (`reproducible-paths.ts`). The binary asks for glibc 2.34 at
+  most, the desktop's floor (Ubuntu 22.04, Debian 12, RHEL 9), and the build fails if anything asks
+  for more: glibc 2.35 gave `hypot` a new symbol version, which QuickJS's `Math.hypot` would bind
+  to, so `clients/cli/src-rust/glibc-floor.h` binds it to the old one in every C file compiled.
+- **macOS** (`--macos`), both slices for macOS 11 and later, joined with `lipo`, at its own fixed
+  path, `/private/tmp/bramble-cli` (apart from the desktop's, so the two builds never swap sources
+  under each other).
+- **Packages** (`scripts/cli-packages.ts`): a tarball for each (the binary, the licence and shell
+  completions the binary prints), and on Linux a `.deb` and an `.rpm` named `bramble-cli`. Every
+  time in them is `SOURCE_DATE_EPOCH`, the commit's time. The `.deb` is packed through the
+  desktop's `deb-reproducible.ts`; the tarballs come from a writer of our own, so a Mac and the
+  container make the same bytes; the `.rpm` comes from rpmbuild (the CLI's image is the desktop's
+  plus Debian's `rpm`, `clients/cli/docker/linux-build.Dockerfile`), told to take its times from
+  `SOURCE_DATE_EPOCH`, to name no build host and to change nothing it packs, so unlike the
+  desktop's it matches byte for byte, before CI adds its signature.
+
+Measured on 2026-12-19, each from scratch (a fresh volume or a clean target folder): arm64 Linux
+three times, one from a second checkout at another path, the same binary, `.deb` and tarball each
+time; amd64 Linux twice, under emulation, the same binary; macOS three times, one from the second
+checkout, the same universal binary; the `.rpm` twice, the same bytes. The `.deb` installed, ran
+and removed cleanly on Debian 12, and the `.rpm` on Rocky Linux 9 (glibc 2.34).

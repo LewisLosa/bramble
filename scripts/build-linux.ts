@@ -21,7 +21,6 @@
 //   signed and published from the host. See docs/release-signing.md.
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
 	cpSync,
 	existsSync,
@@ -37,22 +36,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { signingKey } from "./desktop-signing-key.ts";
 import { dockerProblem } from "./docker-available.ts";
+import { LINUX_ARCHES, type LinuxArch, linuxBuildImage } from "./linux-build-image.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const IMAGE = "bramble-linux-build";
-const DOCKERFILE = "clients/desktop/docker/linux-build.Dockerfile";
 const OUT = join(ROOT, "dist-linux");
 
 /**
- * Debian's names for the two architectures, which are also Docker's.
- *
- * Both, by default. The container inherits the host's architecture unless told otherwise, so a
- * release cut on an Apple Silicon Mac produced arm64 packages and nothing else, which is how
- * 0.3.0 shipped a Linux channel that most Linux desktops cannot install. Asking for one is for
- * iterating; a release wants both.
+ * Both architectures, by default. The container inherits the host's architecture unless told
+ * otherwise, so a release cut on an Apple Silicon Mac produced arm64 packages and nothing else,
+ * which is how 0.3.0 shipped a Linux channel that most Linux desktops cannot install. Asking for
+ * one is for iterating; a release wants both.
  */
-const ARCHES = ["amd64", "arm64"] as const;
-type Arch = (typeof ARCHES)[number];
+const ARCHES = LINUX_ARCHES;
+type Arch = LinuxArch;
 
 /** Per architecture: cargo's target dir and pnpm's store are not portable between them, and one
  * shared volume would rebuild the world on every switch. */
@@ -188,29 +184,8 @@ for (const arch of arches) {
 	}
 	mkdirSync(stage, { recursive: true });
 
-	console.log(`\nbuilding the image for ${platform} (${IMAGE}:${arch})…`);
-	// Tagged per architecture so the two do not overwrite each other, and --platform on both the
-	// build and the run: off the host's own architecture this is emulated, which is slow but is
-	// the difference between a release that covers Linux and one that covers a third of it.
-	run("docker", [
-		"build",
-		"--platform",
-		platform,
-		"-f",
-		DOCKERFILE,
-		"-t",
-		`${IMAGE}:${arch}`,
-		"clients/desktop/docker",
-	]);
-
-	// The image's layers, not its id: `docker build` stamps a fresh id on every run even when every
-	// layer was cached, so keying on the id would wipe the build cache each time and recompile the
-	// world. Layer digests are the filesystem the build actually runs on, and only move when it does.
-	const layers = execFileSync(
-		"docker",
-		["image", "inspect", "--format", "{{json .RootFS.Layers}}", `${IMAGE}:${arch}`],
-		{ encoding: "utf8" },
-	).trim();
+	console.log(`\nbuilding the image for ${platform}…`);
+	const image = linuxBuildImage(ROOT, arch);
 
 	console.log(`building the ${arch} bundles…`);
 	run(
@@ -239,14 +214,14 @@ for (const arch of arches) {
 			"BRAMBLE_BASE_IMAGE",
 			"-e",
 			"SOURCE_DATE_EPOCH",
-			`${IMAGE}:${arch}`,
+			image.tag,
 			"bash",
 			"-c",
 			script,
 		],
 		{
 			...process.env,
-			BRAMBLE_BASE_IMAGE: createHash("sha256").update(layers).digest("hex"),
+			BRAMBLE_BASE_IMAGE: image.layers,
 			// The commit's time, which every timestamp in the packages is pinned to, so the same
 			// source gives the same bytes (docs/reproducible-builds.md). The container has no .git.
 			SOURCE_DATE_EPOCH:
