@@ -9,6 +9,9 @@
 //   node scripts/verify-release.ts --live desktop --arch amd64   # the newest desktop release, Linux
 //   node scripts/verify-release.ts --live desktop --macos         # ... its macOS app, on a Mac
 //   node scripts/verify-release.ts --live desktop --windows       # ... its Windows installer
+//   node scripts/verify-release.ts --live cli --arch arm64        # the command-line app, Linux
+//   node scripts/verify-release.ts --live cli --macos             # ... its macOS binary, on a Mac
+//   node scripts/verify-release.ts 0.1.0-cli --assets <dir>       # ... against files you have
 //
 // Needs git (a clone with the tag), Docker, and network. The builds run as linux/amd64, the release
 // runner's platform: the extensions in docker/reproducible-build.Dockerfile, Android in its base
@@ -31,6 +34,7 @@ import { homedir, arch as hostArch, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { packageNames } from "./cli-packages.ts";
 import { CWS_ITEM_ID } from "./cws-ids.ts";
 import { zeroLinkeditVmsize } from "./macho-normalize.ts";
 import { stripAuthenticode } from "./pe-normalize.ts";
@@ -47,7 +51,7 @@ const CWS_CRX =
 	"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=999.0" +
 	`&acceptformat=crx3&x=${encodeURIComponent(`id=${CWS_ITEM_ID}&uc`)}`;
 
-export type Target = "firefox" | "chromium" | "android" | "desktop";
+export type Target = "firefox" | "chromium" | "android" | "desktop" | "cli";
 
 /** Path inside the package, mapped to its bytes. */
 export type Files = Map<string, Buffer>;
@@ -61,7 +65,7 @@ export interface Mismatch {
 }
 
 export function parseTag(tag: string): { version: string; target: Target } {
-	const m = /^(\d+\.\d+\.\d+)-(firefox|chromium|android|desktop)$/.exec(tag);
+	const m = /^(\d+\.\d+\.\d+)-(firefox|chromium|android|desktop|cli)$/.exec(tag);
 	if (!m) throw new Error(`${tag} is not a release tag this checks (like 1.37.0-firefox)`);
 	return { version: m[1], target: m[2] as Target };
 }
@@ -214,7 +218,7 @@ async function download(url: string): Promise<Buffer> {
 
 /** The version the store serves to a fresh install right now. */
 async function liveVersion(target: Target): Promise<string> {
-	if (target === "android" || target === "desktop") {
+	if (target === "android" || target === "desktop" || target === "cli") {
 		// Not in a store: the GitHub release is where these ship.
 		// With a token where there is one: GitHub limits anonymous calls per IP, and a CI runner
 		// shares its IP with everyone else's.
@@ -685,6 +689,129 @@ async function verifyDesktopWindows(
 	return same;
 }
 
+/**
+ * What rpmbuild wrote, without the signature header rpmsign adds to: the 96-byte lead and the
+ * signature header (padded to 8 bytes) come off, and the header and payload that are left are what
+ * the signature covers, which signing never changes.
+ */
+export function rpmSignedContent(rpm: Buffer): Buffer {
+	if (rpm.readUInt32BE(0) !== 0xedabeedb) throw new Error("not an RPM");
+	const headerAt = (at: number) => {
+		if (rpm.readUIntBE(at, 3) !== 0x8eade8) throw new Error(`no RPM header at byte ${at}`);
+		return at + 16 + rpm.readUInt32BE(at + 8) * 16 + rpm.readUInt32BE(at + 12);
+	};
+	const end = headerAt(96);
+	const main = end + ((8 - (end % 8)) % 8);
+	headerAt(main);
+	return rpm.subarray(main);
+}
+
+/** A release file, from the GitHub release or from `--assets <dir>`, checked against its SHA256SUMS. */
+async function publishedAsset(tag: string, name: string, assets: string | null): Promise<Buffer> {
+	const base = `https://github.com/${REPO}/releases/download/${tag}`;
+	const get = (file: string) =>
+		assets ? Promise.resolve(readFileSync(join(assets, file))) : download(`${base}/${file}`);
+	const [bytes, sums] = await Promise.all([get(name), get("SHA256SUMS")]);
+	const listed = sums
+		.toString("utf8")
+		.split("\n")
+		.some((l) => l.startsWith(sha256(bytes)) && l.trim().endsWith(` ${name}`));
+	if (!listed) throw new Error(`${name} does not match the release's SHA256SUMS`);
+	return bytes;
+}
+
+/**
+ * Rebuild a command-line release for Linux `arch` with the tag's own scripts/build-cli.ts, in the
+ * tag's own image, and compare with the release: the tarball and the .deb byte for byte, the .rpm
+ * once the signature CI added is set aside.
+ */
+async function verifyCli(
+	tag: string,
+	version: string,
+	arch: "amd64" | "arm64",
+	scratch: string,
+	assets: string | null,
+): Promise<boolean> {
+	const src = join(scratch, "src");
+	mkdirSync(src, { recursive: true });
+	extractTag(ROOT, tag, src);
+	const epoch = execFileSync("git", ["-C", ROOT, "log", "-1", "--format=%ct", tag], {
+		encoding: "utf8",
+	}).trim();
+	execFileSync(process.execPath, ["scripts/build-cli.ts", "--linux", `--${arch}`], {
+		cwd: src,
+		env: { ...process.env, SOURCE_DATE_EPOCH: epoch },
+		stdio: "inherit",
+	});
+	let ok = true;
+	for (const [kind, name] of Object.entries(packageNames(version, "linux", arch))) {
+		const theirs = await publishedAsset(tag, name, assets);
+		const file = join(src, "dist-cli", `linux-${arch}`, name);
+		if (!existsSync(file)) throw new Error(`the rebuild made no ${name}`);
+		const ours = readFileSync(file);
+		const same =
+			kind === "rpm"
+				? sha256(rpmSignedContent(ours)) === sha256(rpmSignedContent(theirs))
+				: sha256(ours) === sha256(theirs);
+		const how = kind === "rpm" ? "once the signature is set aside" : "byte for byte";
+		console.log(`  ${name}: ${same ? `identical ${how}` : "DIFFERS"}`);
+		ok &&= same;
+	}
+	return ok;
+}
+
+/**
+ * Rebuild a command-line release's macOS binary at its fixed path, as the release did, and compare
+ * it with the one in the published tarball once the code signatures are off both.
+ */
+async function verifyCliMacos(
+	tag: string,
+	version: string,
+	scratch: string,
+	assets: string | null,
+): Promise<boolean> {
+	if (process.platform !== "darwin") throw new Error("--macos rebuilds on a Mac");
+	const src = join(scratch, "src");
+	mkdirSync(src, { recursive: true });
+	extractTag(ROOT, tag, src);
+	const workflow = join(src, ".github/workflows/cli-release.yml");
+	const xcode = existsSync(workflow)
+		? /xcode:[\s\S]*?default: "([^"]+)"/.exec(readFileSync(workflow, "utf8"))?.[1]
+		: undefined;
+	// Asked only when the release names one: before cli-release.yml there is nothing to match.
+	if (xcode) {
+		const ours = /Xcode (\S+)/.exec(
+			execFileSync("xcodebuild", ["-version"], { encoding: "utf8" }),
+		)?.[1];
+		if (ours !== xcode)
+			throw new Error(
+				`${tag} was built with Xcode ${xcode}; this Mac has ${ours}. The linker shapes the bytes.`,
+			);
+	}
+	execFileSync("pnpm", ["install", "--frozen-lockfile"], { cwd: src, stdio: "inherit" });
+	execFileSync(process.execPath, ["scripts/build-cli.ts", "--macos"], {
+		cwd: src,
+		stdio: "inherit",
+	});
+
+	const { tarball } = packageNames(version, "macos", "universal");
+	const published = join(scratch, "published");
+	mkdirSync(published, { recursive: true });
+	writeFileSync(join(published, tarball), await publishedAsset(tag, tarball, assets));
+	execFileSync("tar", ["-xzf", join(published, tarball), "-C", published]);
+	const unsigned = (file: string, as: string) => {
+		const copy = join(scratch, as);
+		writeFileSync(copy, readFileSync(file));
+		execFileSync("codesign", ["--remove-signature", copy]);
+		return sha256(zeroLinkeditVmsize(readFileSync(copy)));
+	};
+	const same =
+		unsigned(join(published, `bramble-cli-${version}/bramble`), "bramble.theirs") ===
+		unsigned(join(src, "dist-cli/macos-universal/bramble"), "bramble.ours");
+	console.log(`  bramble: ${same ? "identical" : "DIFFERS"} once both are unsigned`);
+	return same;
+}
+
 function report(label: string, mismatches: Mismatch[], count: number): boolean {
 	if (!mismatches.length) {
 		console.log(`  ${label}: all ${count} files identical`);
@@ -698,19 +825,34 @@ function report(label: string, mismatches: Mismatch[], count: number): boolean {
 async function main(argv: string[]): Promise<number> {
 	const scratch = mkdtempSync(join(tmpdir(), "bramble-verify-"));
 	try {
-		let tag = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--apk");
+		const valued = ["--apk", "--assets", "--arch", "--live"];
+		let tag = argv.find((a, i) => !a.startsWith("--") && !valued.includes(argv[i - 1] ?? ""));
 		const live = argv.indexOf("--live");
 		if (live !== -1) {
 			const target = argv[live + 1] as Target;
-			if (!["firefox", "chromium", "android", "desktop"].includes(target))
-				throw new Error("--live takes firefox, chromium, android or desktop");
+			if (!["firefox", "chromium", "android", "desktop", "cli"].includes(target))
+				throw new Error("--live takes firefox, chromium, android, desktop or cli");
 			tag = `${await liveVersion(target)}-${target}`;
 			const store = target === "firefox" || target === "chromium";
 			console.log(`${store ? "the store is serving" : "the newest release is"} ${tag}`);
 		}
 		if (!tag)
-			throw new Error("usage: verify-release.ts <tag> | --live <firefox|chromium|android|desktop>");
+			throw new Error(
+				"usage: verify-release.ts <tag> | --live <firefox|chromium|android|desktop|cli>",
+			);
 		const { version, target } = parseTag(tag);
+		if (target === "cli") {
+			const assetsAt = argv.indexOf("--assets");
+			const assets = assetsAt === -1 ? null : resolve(argv[assetsAt + 1] ?? "");
+			const archAt = argv.indexOf("--arch");
+			const arch = archAt === -1 ? (hostArch() === "arm64" ? "arm64" : "amd64") : argv[archAt + 1];
+			if (arch !== "amd64" && arch !== "arm64") throw new Error("--arch takes amd64 or arm64");
+			const ok = argv.includes("--macos")
+				? await verifyCliMacos(tag, version, scratch, assets)
+				: await verifyCli(tag, version, arch, scratch, assets);
+			console.log(ok ? "\nreproducible" : "\nNOT reproducible");
+			return ok ? 0 : 1;
+		}
 		if (target === "desktop" && argv.includes("--windows")) {
 			const ok = await verifyDesktopWindows(tag, version, scratch);
 			console.log(ok ? "\nreproducible" : "\nNOT reproducible");

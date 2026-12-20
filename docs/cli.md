@@ -675,9 +675,9 @@ Tip: run this directly with `bramble get GitHub`
   `cli-release.yml` on the existing pattern: tested, build jobs without secrets, publish jobs in
   an environment with a required reviewer. Touches `scripts/release.ts`, `release-paths.ts`,
   `publish-release-notes.ts`, `cargo-audit.ts`.
-- Built by `scripts/build-cli.ts`, packaged by `scripts/cli-packages.ts` (built so far: the
-  binaries, the tarballs, the `.deb` and the `.rpm`, all reproducible; docs/reproducible-builds.md,
-  "Command-line app").
+- Built by `scripts/build-cli.ts`, packaged by `scripts/cli-packages.ts`, checked by
+  `verify-release.ts <version>-cli` (built so far: the binaries, the tarballs, the `.deb` and the
+  `.rpm`, all reproducible, and the check; docs/reproducible-builds.md, "Command-line app").
 - macOS: one universal binary (`lipo`) for macOS 11 and later, compiled at its own fixed path,
   signed with the Developer ID certificate, hardened runtime with no entitlements, notarized with
   `notarytool` from a zip. The keychain import and `codesign` helpers move out of

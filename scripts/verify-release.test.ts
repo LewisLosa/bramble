@@ -17,6 +17,7 @@ import {
 	inReleaseZip,
 	manifestDiff,
 	parseTag,
+	rpmSignedContent,
 	storeAdded,
 	tree,
 	zipEntries,
@@ -28,6 +29,7 @@ describe("parseTag", () => {
 		assert.deepEqual(parseTag("1.40.0-chromium"), { version: "1.40.0", target: "chromium" });
 		assert.deepEqual(parseTag("0.31.0-android"), { version: "0.31.0", target: "android" });
 		assert.deepEqual(parseTag("0.19.0-desktop"), { version: "0.19.0", target: "desktop" });
+		assert.deepEqual(parseTag("0.1.0-cli"), { version: "0.1.0", target: "cli" });
 	});
 
 	it("refuses tags it cannot check", () => {
@@ -297,4 +299,30 @@ describe("extractTag", () => {
 	});
 
 	process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
+});
+
+describe("rpmSignedContent", () => {
+	const header = (index: number, store: number) => {
+		const b = Buffer.alloc(16 + index * 16 + store, 7);
+		b.writeUIntBE(0x8eade8, 0, 3);
+		b[3] = 1;
+		b.writeUInt32BE(index, 8);
+		b.writeUInt32BE(store, 12);
+		return b;
+	};
+	const lead = Buffer.alloc(96);
+	lead.writeUInt32BE(0xedabeedb, 0);
+	const main = Buffer.concat([header(2, 10), Buffer.from("the payload")]);
+	const rpm = (signature: Buffer) =>
+		Buffer.concat([lead, signature, Buffer.alloc((8 - (signature.length % 8)) % 8), main]);
+
+	it("is the same before and after a signature grows the signature header", () => {
+		assert.deepEqual(rpmSignedContent(rpm(header(1, 4))), main);
+		assert.deepEqual(rpmSignedContent(rpm(header(5, 600))), main);
+	});
+
+	it("refuses what isn't an RPM", () => {
+		assert.throws(() => rpmSignedContent(Buffer.alloc(200)));
+		assert.throws(() => rpmSignedContent(Buffer.concat([lead, Buffer.alloc(64)])));
+	});
 });

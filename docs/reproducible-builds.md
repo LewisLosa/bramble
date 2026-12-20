@@ -13,7 +13,7 @@ does not show, and a build that does not match is evidence that something was ad
 | Desktop, macOS | The app, proxy and AutoFill extension binaries, signatures aside, from the release after 0.19.0 | By hand on a Mac (`--macos`); updates are transparency-logged |
 | Desktop, Windows | The installer, signature aside, from its first release | By hand (`--windows`); updates are transparency-logged |
 | iOS app | Cannot be checked: the App Store re-encrypts every binary | No |
-| Command-line app | Required; not released yet. The binaries and the Linux packages, from any checkout (see below) | From its first release |
+| Command-line app | Required; not released yet. The binaries and the Linux packages, from any checkout (see below) | From its first release (`verify-release.ts <version>-cli`) |
 
 ## Checking a release yourself
 
@@ -27,6 +27,8 @@ node scripts/verify-release.ts --live android      # the newest Android release
 node scripts/verify-release.ts 0.19.0-desktop --arch arm64   # desktop Linux packages
 node scripts/verify-release.ts 0.20.0-desktop --macos        # desktop macOS binaries, on a Mac
 node scripts/verify-release.ts 0.20.0-desktop --windows      # desktop Windows installer
+node scripts/verify-release.ts 0.1.0-cli --arch amd64          # command-line app, Linux
+node scripts/verify-release.ts 0.1.0-cli --macos               # command-line app, macOS, on a Mac
 ```
 
 It builds the tag in `docker/reproducible-build.Dockerfile` and compares every file with:
@@ -241,3 +243,12 @@ three times, one from a second checkout at another path, the same binary, `.deb`
 time; amd64 Linux twice, under emulation, the same binary; macOS three times, one from the second
 checkout, the same universal binary; the `.rpm` twice, the same bytes. The `.deb` installed, ran
 and removed cleanly on Debian 12, and the `.rpm` on Rocky Linux 9 (glibc 2.34).
+
+`verify-release.ts <version>-cli --arch amd64|arm64` rebuilds a tag with the tag's own
+`build-cli.ts`, in the tag's own image, and compares with the release's files after checking them
+against its `SHA256SUMS`: the tarball and the `.deb` byte for byte, the `.rpm` from its header on,
+since CI's signature goes in the signature header before it and changes nothing after
+(`rpmSignedContent`). `--macos` rebuilds at the fixed path and compares the binary in the tarball
+once the signatures are off both, as for the desktop. `--assets <dir>` takes the release's files
+from a folder instead of GitHub. Both were run against a stand-in release built from a local tag
+(2026-12-19), the RPM signed with a throwaway key and the macOS binary re-signed: reproducible.

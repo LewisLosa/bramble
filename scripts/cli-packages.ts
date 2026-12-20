@@ -89,6 +89,20 @@ export function cliVersion(): string {
 	return version;
 }
 
+/** RPM's names for the two architectures. */
+const RPM_ARCH: Record<string, string> = { amd64: "x86_64", arm64: "aarch64" };
+
+/** The release's file names for one platform; verify-release.ts looks for the same ones. */
+export function packageNames(version: string, os: string, arch: string) {
+	return {
+		tarball: `bramble-cli_${version}_${os}_${arch}.tar.gz`,
+		...(os === "linux" && {
+			deb: `bramble-cli_${version}_${arch}.deb`,
+			rpm: `bramble-cli-${version}-1.${RPM_ARCH[arch]}.rpm`,
+		}),
+	};
+}
+
 /** The tarball: a folder named for the release, with the binary, the licence and completions. */
 export function tarball(bin: string, version: string, os: string, arch: string, epoch: number) {
 	const top = `bramble-cli-${version}`;
@@ -102,7 +116,7 @@ export function tarball(bin: string, version: string, os: string, arch: string, 
 		{ path: `${top}/completions/bramble.bash`, data: shells.bash, mode: 0o644 },
 		{ path: `${top}/completions/bramble.fish`, data: shells.fish, mode: 0o644 },
 	];
-	return { name: `bramble-cli_${version}_${os}_${arch}.tar.gz`, data: gzip(ustar(entries, epoch)) };
+	return { name: packageNames(version, os, arch).tarball, data: gzip(ustar(entries, epoch)) };
 }
 
 const DEB_COPYRIGHT = `Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
@@ -161,16 +175,13 @@ export function deb(bin: string, version: string, arch: string, epoch: number) {
 				.map(([path, data]) => `${createHash("md5").update(data).digest("hex")}  ${path}\n`)
 				.join(""),
 		);
-		const name = `bramble-cli_${version}_${arch}.deb`;
+		const name = `${packageNames(version, "linux", arch).deb}`;
 		packDeb(root, join(scratch, name), epoch);
 		return { name, data: readFileSync(join(scratch, name)) };
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
 }
-
-/** RPM's names for the two architectures. */
-const RPM_ARCH: Record<string, string> = { amd64: "x86_64", arm64: "aarch64" };
 
 /** The .rpm's spec: the files placed as Fedora and openSUSE place them. Requires come from the
  * binary itself (rpmbuild reads its ELF), so they name the glibc symbols it asks for. */
@@ -244,7 +255,7 @@ export function rpm(bin: string, version: string, arch: string, epoch: number) {
 				stdio: ["ignore", "ignore", "inherit"],
 			},
 		);
-		const name = `bramble-cli-${version}-1.${target}.rpm`;
+		const name = `${packageNames(version, "linux", arch).rpm}`;
 		return { name, data: readFileSync(join(top, "RPMS", target, name)) };
 	} finally {
 		rmSync(top, { recursive: true, force: true });

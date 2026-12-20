@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { debControl, gzip, type TarEntry, ustar } from "./cli-packages.ts";
+import { debControl, gzip, packageNames, type TarEntry, ustar } from "./cli-packages.ts";
 
 const EPOCH = 1_797_000_000;
 const ENTRIES: TarEntry[] = [
@@ -77,5 +77,19 @@ describe("debControl", () => {
 		assert.match(control, /^Architecture: arm64$/m);
 		assert.match(control, /^Depends: libc6 \(>= 2\.34\)/m);
 		assert.match(control, /^Installed-Size: \d+$/m);
+	});
+});
+
+describe("packageNames", () => {
+	it("names each platform's files as Debian, RPM and the tarballs expect", () => {
+		assert.deepEqual(packageNames("1.2.3", "linux", "amd64"), {
+			tarball: "bramble-cli_1.2.3_linux_amd64.tar.gz",
+			deb: "bramble-cli_1.2.3_amd64.deb",
+			rpm: "bramble-cli-1.2.3-1.x86_64.rpm",
+		});
+		assert.equal(packageNames("1.2.3", "linux", "arm64").rpm, "bramble-cli-1.2.3-1.aarch64.rpm");
+		assert.deepEqual(packageNames("1.2.3", "macos", "universal"), {
+			tarball: "bramble-cli_1.2.3_macos_universal.tar.gz",
+		});
 	});
 });
