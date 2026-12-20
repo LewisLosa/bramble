@@ -682,7 +682,11 @@ Tip: run this directly with `bramble get GitHub`
   signed with the Developer ID certificate, hardened runtime with no entitlements, notarized with
   `notarytool` from a zip. The keychain import and `codesign` helpers move out of
   `scripts/build-macos.ts` into a shared module. Its own `cli-release` environment with copies of
-  the Apple and App Store Connect secrets, so the desktop's updater key stays where it is.
+  the Apple and App Store Connect secrets, so the desktop's updater key stays where it is. GitHub
+  never reads a secret back, so they come from where the desktop's came from:
+  `pnpm run ci:secrets --only cli-release --p12 <file>`, with the Developer ID certificate exported
+  from the login keychain (and its password in `APPLE_CERTIFICATE_PASSWORD`), the App Store Connect
+  key from its wrapper (one YubiKey touch) and the signing identity from `.env.local`.
 - Windows: x64 and arm64 `.exe`, signed through `windows-sign-round.yml` (Azure Artifact
   Signing, `installer: false`).
 - Linux: built in the desktop's Debian 12 image, so glibc 2.34 and later (Ubuntu 22.04, Debian 12,

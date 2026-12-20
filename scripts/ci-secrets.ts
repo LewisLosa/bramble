@@ -7,6 +7,8 @@
 //   pnpm run ci:secrets --only android-release    one environment
 //   pnpm run ci:secrets --p12 ~/devid.p12         the Developer ID certificate alone, no touch
 //                                                 (APPLE_CERTIFICATE_PASSWORD in the environment)
+//   pnpm run ci:secrets --only cli-release --p12 ~/devid.p12
+//                                                 the command-line app's, whole: one touch
 //
 // The last YubiKey session a release ever needs. Each age wrapper is decrypted into memory and
 // piped straight into `gh secret set`, so no plaintext touches the disk on the way. Touch policy is
@@ -104,6 +106,24 @@ function keychain(service: string): string | undefined {
 
 // ----- the plan -----
 
+// The names Tauri reads to import a signing identity into a throwaway keychain on a runner, which
+// the command-line app's publish job reads too. Not in any wrapper: it lives in the login keychain,
+// so it arrives as an exported .p12.
+const certificate: Source = {
+	from: "--p12 <file> (base64)",
+	read: () => (p12 ? readFileSync(resolve(p12)).toString("base64") : undefined),
+};
+const certificatePassword: Source = {
+	from: "$APPLE_CERTIFICATE_PASSWORD, with --p12",
+	read: () => (p12 ? process.env.APPLE_CERTIFICATE_PASSWORD || undefined : undefined),
+};
+
+/** One field of the App Store Connect key's wrapper, which holds all three: one touch for them. */
+const ascField = (field: "keyId" | "issuerId" | "key"): Source => ({
+	from: `~/.config/bramble/asc-api-key.age (.${field})`,
+	read: () => JSON.parse(text("asc-api-key.age"))[field],
+});
+
 const PLANS: Plan[] = [
 	{
 		env: "android-release",
@@ -143,16 +163,22 @@ const PLANS: Plan[] = [
 			SIGSUM_SIGNING_KEY: wrapper("sigsum-signing-key.age"),
 			SIGSUM_RATE_LIMIT_KEY: wrapper("sigsum-rate-limit-key.age"),
 			APPLE_SIGNING_IDENTITY: envVar("APPLE_SIGNING_IDENTITY"),
-			// The names Tauri reads to import a signing identity into a throwaway keychain on a runner.
-			// Not in any wrapper: it lives in the login keychain, so it arrives as an exported .p12.
-			APPLE_CERTIFICATE: {
-				from: "--p12 <file> (base64)",
-				read: () => (p12 ? readFileSync(resolve(p12)).toString("base64") : undefined),
-			},
-			APPLE_CERTIFICATE_PASSWORD: {
-				from: "$APPLE_CERTIFICATE_PASSWORD, with --p12",
-				read: () => (p12 ? process.env.APPLE_CERTIFICATE_PASSWORD || undefined : undefined),
-			},
+			APPLE_CERTIFICATE: certificate,
+			APPLE_CERTIFICATE_PASSWORD: certificatePassword,
+		},
+	},
+	{
+		// The command-line app's macOS signing and notarization (docs/cli.md, "Release and signing"):
+		// the desktop's Developer ID and App Store Connect key, in an environment of their own so its
+		// jobs never see the desktop's updater or Sigsum keys.
+		env: "cli-release",
+		secrets: {
+			APPLE_SIGNING_IDENTITY: envVar("APPLE_SIGNING_IDENTITY"),
+			APPLE_CERTIFICATE: certificate,
+			APPLE_CERTIFICATE_PASSWORD: certificatePassword,
+			ASC_KEY_ID: ascField("keyId"),
+			ASC_ISSUER_ID: ascField("issuerId"),
+			ASC_KEY_CONTENT: ascField("key"),
 		},
 	},
 	{
@@ -182,21 +208,24 @@ const PLANS: Plan[] = [
 
 // ----- run -----
 
-// --p12 sets the certificate and nothing else. It comes from the login keychain rather than a
-// wrapper, so it needs no touch, and re-setting the rest of desktop-release alongside it would
-// decrypt the updater key again for no reason.
+// --p12 for desktop-release sets the certificate and nothing else. It comes from the login keychain
+// rather than a wrapper, so it needs no touch, and re-setting the rest of desktop-release alongside
+// it would decrypt the updater key again for no reason. With --only cli-release it sets that whole
+// environment, the certificate included: there is no updater key in it to spare a touch for.
 const CERTIFICATE = ["APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD"];
-if (p12 && only && only !== "desktop-release") fail("--p12 only applies to desktop-release");
-const plans = p12
-	? PLANS.filter((p) => p.env === "desktop-release").map((p) => ({
-			env: p.env,
-			secrets: Object.fromEntries(
-				Object.entries(p.secrets).filter(([name]) => CERTIFICATE.includes(name)),
-			),
-		}))
-	: only
-		? PLANS.filter((p) => p.env === only)
-		: PLANS;
+if (p12 && only && only !== "desktop-release" && only !== "cli-release")
+	fail("--p12 only applies to desktop-release and cli-release");
+const plans =
+	p12 && only !== "cli-release"
+		? PLANS.filter((p) => p.env === "desktop-release").map((p) => ({
+				env: p.env,
+				secrets: Object.fromEntries(
+					Object.entries(p.secrets).filter(([name]) => CERTIFICATE.includes(name)),
+				),
+			}))
+		: only
+			? PLANS.filter((p) => p.env === only)
+			: PLANS;
 if (plans.length === 0)
 	fail(`no environment "${only}". Known: ${PLANS.map((p) => p.env).join(", ")}`);
 if (p12 && !existsSync(resolve(p12))) fail(`--p12 ${p12} does not exist`);
