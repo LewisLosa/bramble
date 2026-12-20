@@ -859,6 +859,14 @@ top-right card offering to save or update.
 - On `save`, an unambiguous single update-candidate is upgraded to an update;
   multiple candidates mean the user explicitly chose "Save", so it stays a new
   entry (supports multiple accounts on one site).
+- Each `update-login` candidate carries the revision and credential stamp
+  (`credentialAt`: when the username, password or TOTP last changed) the index held
+  when the card was built. The first unlocked offer binds the targets; a later
+  page-load query cannot rebind them. The update is refused
+  (`StaleUpdate`) when the login changed underneath: another credential,
+  username or site, archived, or in a sync conflict. An icon, tag or acceptance
+  restamp moves the revision but not `credentialAt`, so it does not block. A refused
+  card says **Login not updated** (**Login not saved** for a save).
 
 When the vault is locked the background cannot dedupe (no index). The card's
 primary button becomes "Unlock & save" and the response action becomes
@@ -877,6 +885,9 @@ Username box stays empty and hidden, the Username frame (which the page can't
 read) shows the username, and there is no Password row or **Show**. The
 commit itself goes through the background, which writes directly to
 `chrome.storage.local` (headless, no gesture; see [storage.md](storage.md)).
+After **Unlock & save** the card is gone, so the view that unlocked shows a toast:
+the saved or updated confirmation, or **Login not saved** / **Login not updated**
+when the commit was refused.
 
 A site that replaces `<body>` after a submit takes the card with it, so a save or
 update card is put back until answered. This is capped, so a page that keeps

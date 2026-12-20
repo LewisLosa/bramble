@@ -78,7 +78,8 @@ open on one entry.
 | Write | Bases |
 |-------|-------|
 | `add`, `importMany`, a new corner-prompt or passkey login | none |
-| `update`, `setArchived`, `setTags`, a corner-prompt update, a passkey placement | the displayed version only; siblings stay |
+| a corner-prompt update | the displayed version only, and only for a login with no siblings or delete conflict: one with either is refused, not superseded |
+| `update`, `setArchived`, `setTags`, a passkey placement | the displayed version only; siblings stay |
 | an edit-form save (Phase B) | the version the form opened; one displayed since then stays, as its sibling |
 | `remove`, `removeMany` | every live version and the tombstone: deleting the entry you see deletes the entry, but edits you haven't received yet still come back as a delete conflict |
 | a resolution | every live version and the tombstone |

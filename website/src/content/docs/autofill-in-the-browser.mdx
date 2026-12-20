@@ -57,7 +57,7 @@ keywords:
   - New login
   - Bramble icon
   - icon in the field
-updatedDate: 2026-12-19
+updatedDate: 2026-12-20
 ---
 
 The Bramble browser extension fills logins, 2FA codes and payment cards on web pages. Nothing goes into a page until you pick an entry.
@@ -115,7 +115,7 @@ After you sign in with a username and password Bramble doesn't have, a **Save Ne
 - **Not now** closes the card.
 - To stop asking on this site, choose **⋯** and then **Never for this site**. To undo it, remove the site under **Settings → General → Sites you've muted**. Only that address stops asking. Other sites on the same domain still ask.
 
-If you sign in with a new password for a saved login, the card asks **Update saved login?**. Choose **Update**, or **Save as new** to keep both. If more than one saved login could be the one you changed, the card asks **Update an existing login?**. Pick the login, then choose **Update**. If you sign in to an account you haven't saved, on a site where other logins are saved, the card offers to save it. To update one of the site's logins instead, choose **⋯** and then **Update an existing login**. The card offers **Update** only for a login saved for the address you signed in on. To update one saved for another address on the site, choose **⋯** and then **Update an existing login**.
+If you sign in with a new password for a saved login, the card asks **Update saved login?**. Choose **Update**, or **Save as new** to keep both.<Since commit="0c96e4d1" on="chromium firefox"> If the login changed since the card appeared, the card says **Login not updated** and leaves it as it is.</Since> If more than one saved login could be the one you changed, the card asks **Update an existing login?**. Pick the login, then choose **Update**. If you sign in to an account you haven't saved, on a site where other logins are saved, the card offers to save it. To update one of the site's logins instead, choose **⋯** and then **Update an existing login**. The card offers **Update** only for a login saved for the address you signed in on. To update one saved for another address on the site, choose **⋯** and then **Update an existing login**.
 
 If your vault is locked, the buttons read **Unlock & Save** and **Unlock & Update**.
 
