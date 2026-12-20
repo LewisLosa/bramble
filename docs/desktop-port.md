@@ -1080,6 +1080,16 @@ The Windows build is the slowest step, so it is started first and collected last
    bumped and skips the commit. The tag is what is withheld, so nothing ever points at a release
    that was not fully built.
 
+### The .dmg window
+
+The window a downloaded `.dmg` opens to is laid out by `bundle.macOS.dmg` in `tauri.conf.json`,
+over a picture drawn by `pnpm dmg:background` (`clients/desktop/scripts/make-dmg-background.mjs`,
+which reads the icon positions from that config). Tauri writes the layout by driving Finder with
+AppleScript and skips it whenever `CI` is set, so `build-macos.ts` sets
+`TAURI_BUNDLER_DMG_IGNORE_CI` for the bundle step. Without it the runner's `.dmg` has no
+`.DS_Store` at all and opens as a plain Finder window. Finder draws the labels dark on any
+background picture, in Dark Mode too, which is why each label sits on a light tag.
+
 ### The cross-compiled route
 
 Four things follow from cross-compiling, and each one is a way to get a build that looks fine and

@@ -12,6 +12,7 @@
 		"build:app": "tauri build",
 		"tauri": "tauri",
 		"icons:macos": "node scripts/make-macos-icon.mjs",
+		"dmg:background": "node scripts/make-dmg-background.mjs",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run --passWithNoTests",
 		"test:appex": "node scripts/test-appex.mjs",

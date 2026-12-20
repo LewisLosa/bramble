@@ -642,6 +642,9 @@ if (!compileOnly) {
 			...reproduciblePaths(ROOT, envNow()),
 			TAURI_SIGNING_PRIVATE_KEY: key,
 			TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+			// Tauri skips the Finder step that lays out the .dmg window (background, icon positions)
+			// whenever CI is set, and GitHub always sets it.
+			TAURI_BUNDLER_DMG_IGNORE_CI: "true",
 		};
 		// Before the bundler, not after one of them fails: on Linux the AppImage step fetches five
 		// tools from the network mid-build, and the packer's failure is a silent fallback rather
