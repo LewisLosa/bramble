@@ -101,6 +101,15 @@ class TrustedBrowsersTest {
     }
 
     @Test
+    fun firefoxBetaSharesFirefoxsKey() {
+        // #316: Beta matched no site. Mozilla signs it with Firefox's release key (163.0b6's APK).
+        assertEquals(
+            TrustedBrowsers.BROWSERS["org.mozilla.firefox"],
+            TrustedBrowsers.BROWSERS["org.mozilla.firefox_beta"],
+        )
+    }
+
+    @Test
     fun communityPrivacyBrowsersAreTrusted() {
         // Browsers missing from GPM, so they stay manual entries; IronFox Nightly shares IronFox's key.
         for (pkg in listOf(

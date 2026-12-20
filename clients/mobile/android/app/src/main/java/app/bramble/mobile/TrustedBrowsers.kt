@@ -33,6 +33,9 @@ object TrustedBrowsers {
             ),
         "org.mozilla.firefox" to
             setOf("A7:8B:62:A5:16:5B:44:94:B2:FE:AD:9E:76:A2:80:D2:2D:93:7F:EE:62:51:AE:CE:59:94:46:B2:EA:31:9B:04"),
+        // Firefox Beta (#316): Mozilla signs it with the release key.
+        "org.mozilla.firefox_beta" to
+            setOf("A7:8B:62:A5:16:5B:44:94:B2:FE:AD:9E:76:A2:80:D2:2D:93:7F:EE:62:51:AE:CE:59:94:46:B2:EA:31:9B:04"),
         "com.microsoft.emmx" to
             setOf("01:E1:99:97:10:A8:2C:27:49:B4:D5:0C:44:5D:C8:5D:67:0B:61:36:08:9D:0A:76:6A:73:82:7C:82:A1:EA:C9"),
         // Edge's Beta, Dev and Canary channels: GPM lists them under the stable release key.

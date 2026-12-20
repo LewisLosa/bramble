@@ -252,9 +252,10 @@ render as timeout/cancelled copy ("The request either timed out, was canceled or
 already registered"). `warnUnverifiedBrowserHash` logs the caller's package **and its signing
 fingerprints** precisely so the fix is a copy-paste into `BROWSERS`.
 
-`BROWSERS` is a hand-curated list of 22 packages: 9 from Google's GPM privileged-apps list
+`BROWSERS` is a hand-curated list of 26 packages: 12 from Google's GPM privileged-apps list
 (Samsung Internet stable + beta added for #70, release key only; Waterfox for #202, plus the
-different key its GitHub APKs carry), Vivaldi's 3 channels, Vanadium (read on-device, since listed
+different key its GitHub APKs carry; Edge Beta, Dev and Canary under Edge's release key), Firefox
+Beta (#316, Firefox's release key, read from Mozilla's 163.0b6 APK), Vivaldi's 3 channels, Vanadium (read on-device, since listed
 in GPM with the same key), 2 privacy browsers absent from GPM (IronFox, Fennec F-Droid) read
 on-device, and 7 more absent from GPM (IronFox Nightly, Cromite, CalyxOS Chromium, iodéOS Firefox,
 Iceraven, WebLibre stable + alpha) taken from a community-maintained list that agrees with our
