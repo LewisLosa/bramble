@@ -61,6 +61,8 @@ question a user in the propagation window is asking.
 `vault/entry-mutations.ts` (`add`, `importMany`, `update`) routes its new entry
 through `withPasswordChangelog`, which derives the field from the entry already
 on disk and **discards whatever the caller supplied**.
+Vault Health's **Change password** saves through `update`, so it records a row
+the same way.
 
 That rule exists because the edit form rebuilds an entry from its own fields. A
 field it does not know about is dropped on every save. `passkeys` solves this by
