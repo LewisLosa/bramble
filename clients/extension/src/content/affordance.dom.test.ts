@@ -349,6 +349,23 @@ describe("affordance: the in-field mark", () => {
 		expect(host.style.getPropertyValue("--mark-inset")).toBe("6px");
 	});
 
+	it("starts past the AutoFill key WebKit draws in a login field", () => {
+		// WebKit, which jsdom isn't: an Apple vendor with GestureEvent.
+		vi.stubGlobal("GestureEvent", class {});
+		const login = input();
+		const card = input(box(10, 80, 200, 40));
+		mod.affordance.show(login, { count: 1, login: true });
+		mod.affordance.show(card, { count: 1 });
+		expect(hostOf(login).style.getPropertyValue("--mark-inset")).toBe("29px");
+		expect(hostOf(card).style.getPropertyValue("--mark-inset")).toBe("6px");
+	});
+
+	it("keeps a login field's mark at the edge outside WebKit", () => {
+		const field = input();
+		mod.affordance.show(field, { count: 1, login: true });
+		expect(hostOf(field).style.getPropertyValue("--mark-inset")).toBe("6px");
+	});
+
 	it("stacks under the menu, whichever host the page added last", () => {
 		const field = input();
 		mod.affordance.show(field);

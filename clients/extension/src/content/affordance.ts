@@ -38,6 +38,8 @@ interface Mark {
 	/** The page asked for this field's mark. False while its host only carries a pick chip. */
 	wanted: boolean;
 	count: number;
+	/** A login field, which WebKit browsers draw their own AutoFill key in. */
+	login: boolean;
 	ui: MarkUi | null;
 	/** The host is drawn: the field is live, in sight and big enough. */
 	shown: boolean;
@@ -101,6 +103,15 @@ function edgeRevealShown(target: HTMLInputElement): boolean {
 	}
 }
 
+// Orion, on WebKit, draws its AutoFill key inside the end of a login field, out of a hit test's
+// reach like Edge's button, and no style or size says it's there. WebKit names Apple as vendor;
+// so does jsdom, which has no GestureEvent.
+function autoFillKeyShown(target: HTMLInputElement): boolean {
+	return (
+		marks.get(target)?.login === true && /^Apple/.test(navigator.vendor) && "GestureEvent" in window
+	);
+}
+
 function endStyle(target: HTMLInputElement, rect: DOMRect): FieldEndStyle {
 	const cs = getComputedStyle(target);
 	const paddingStart = Number.parseFloat(cs.paddingInlineStart) || 0;
@@ -117,6 +128,7 @@ function endStyle(target: HTMLInputElement, rect: DOMRect): FieldEndStyle {
 		backgroundPositionX: cs.backgroundPositionX,
 		backgroundSize: cs.backgroundSize,
 		edgeReveal: edgeRevealShown(target),
+		autoFillKey: autoFillKeyShown(target),
 	};
 }
 
@@ -414,6 +426,7 @@ function addMark(field: HTMLInputElement, wanted: boolean): Mark {
 		field,
 		wanted,
 		count: 0,
+		login: false,
 		ui: null,
 		shown: false,
 		live: false,
@@ -773,12 +786,13 @@ function clearHint(): void {
 }
 
 /** Draw a mark on `field`, or update it: `count` is the number of entries the field would show,
- *  drawn on the badge. */
-function show(field: HTMLInputElement, opts?: { count?: number }): void {
+ *  drawn on the badge, and `login` says it is a login field. */
+function show(field: HTMLInputElement, opts?: { count?: number; login?: boolean }): void {
 	if (!markAllowed) return;
 	const mark = marks.get(field) ?? addMark(field, true);
 	mark.wanted = true;
 	mark.count = Math.max(0, Math.floor(opts?.count ?? 0));
+	mark.login = opts?.login === true;
 	decorateFieldAria(field);
 	if (mark.ui) {
 		mark.ui.wrap.classList.remove("no-mark");
@@ -806,13 +820,15 @@ function hide(field: HTMLInputElement): void {
 }
 
 /** Draw marks on exactly these fields; every other field loses its mark. */
-function sync(next: ReadonlyArray<{ field: HTMLInputElement; count: number }>): void {
+function sync(
+	next: ReadonlyArray<{ field: HTMLInputElement; count: number; login?: boolean }>,
+): void {
 	if (!markAllowed) return;
 	const keep = new Set(next.map((entry) => entry.field));
 	for (const mark of [...marks.values()]) {
 		if (mark.wanted && !keep.has(mark.field)) hide(mark.field);
 	}
-	for (const { field, count } of next) show(field, { count });
+	for (const { field, count, login } of next) show(field, { count, login });
 }
 
 /** Take every mark, chip and hint down. */

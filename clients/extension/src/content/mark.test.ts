@@ -40,6 +40,7 @@ describe("reservedAtEnd", () => {
 		backgroundPositionX: "0%",
 		backgroundSize: "auto",
 		edgeReveal: false,
+		autoFillKey: false,
 	};
 
 	it("reserves nothing on a plain field", () => {
@@ -98,6 +99,11 @@ describe("reservedAtEnd", () => {
 
 	it("leaves room for Edge's own reveal button", () => {
 		expect(reservedAtEnd({ ...plain, edgeReveal: true })).toBe(36);
+	});
+
+	it("leaves room for the AutoFill key a WebKit browser draws", () => {
+		// 10px padding, then WebKit's 24px key with 1px after it and 2px before.
+		expect(reservedAtEnd({ ...plain, autoFillKey: true })).toBe(37);
 	});
 });
 

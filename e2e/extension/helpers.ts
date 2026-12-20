@@ -1124,7 +1124,13 @@ export async function markCenter(field: Locator): Promise<{ x: number; y: number
 		};
 	});
 	const paddingInUse = await field.evaluate(endPaddingInUse);
-	const reserved = reservedAtEnd({ ...style, width: box.width, paddingInUse, edgeReveal: false });
+	const reserved = reservedAtEnd({
+		...style,
+		width: box.width,
+		paddingInUse,
+		edgeReveal: false,
+		autoFillKey: false,
+	});
 	const inset = markBaseInset(box.width, box.height, reserved);
 	const { button } = markMetrics(box.height);
 	return {

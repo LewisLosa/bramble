@@ -29,6 +29,8 @@ export interface FieldEndStyle {
 	backgroundSize: string;
 	/** Edge draws its own password reveal button at the end of this field. */
 	edgeReveal: boolean;
+	/** A WebKit browser (Orion) draws its own AutoFill key at the end of this field. */
+	autoFillKey: boolean;
 }
 
 /** Much more padding at the end than at the start: room a site may keep for an icon. */
@@ -83,8 +85,8 @@ const firstLayer = (value: string): string => (value.split(/,\s*(?![^(]*\))/)[0]
 /**
  * How far in from the field's inline end something the page or the browser draws there reaches,
  * in px. A hit test finds a site's own button laid over the field, but not what the field draws
- * itself: an icon in its background, Edge's reveal button, or the room a site keeps clear in the
- * end padding for an icon of its own.
+ * itself: an icon in its background, Edge's reveal button, WebKit's AutoFill key, or the room a
+ * site keeps clear in the end padding for an icon of its own.
  */
 export function reservedAtEnd(style: FieldEndStyle): number {
 	let reserved = 0;
@@ -94,6 +96,8 @@ export function reservedAtEnd(style: FieldEndStyle): number {
 		reserved = style.paddingEnd;
 	}
 	if (style.edgeReveal) reserved = Math.max(reserved, style.paddingEnd + 26);
+	// WebKit's key sits inside the padding: 24px, with 1px after it and 2px before (html.css).
+	if (style.autoFillKey) reserved = Math.max(reserved, style.paddingEnd + 27);
 	const image = firstLayer(style.backgroundImage);
 	if (image.startsWith("url(") && firstLayer(style.backgroundRepeat).startsWith("no-repeat")) {
 		const size = /^([\d.]+)px/.exec(firstLayer(style.backgroundSize));

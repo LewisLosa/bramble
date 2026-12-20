@@ -1428,8 +1428,10 @@ function takesMark(model: PageFieldModel, field: HTMLInputElement): boolean {
 /** Draw, update or take down `field`'s mark from what it can offer now. */
 function updateMarkFor(field: HTMLInputElement): void {
 	if (!marksDrawn() || isFilling() || !isKnownCandidate(field)) return;
-	const offer = takesMark(getPageFields(), field) ? offerFor(field) : null;
-	if (offer) affordance.show(field, { count: offer.count });
+	const model = getPageFields();
+	const offer = takesMark(model, field) ? offerFor(field) : null;
+	if (offer)
+		affordance.show(field, { count: offer.count, login: fieldKind(model, field) === "login" });
 	else affordance.hide(field);
 }
 
@@ -1486,10 +1488,11 @@ function refreshMarks(): void {
 	// Leaving icon mode or switching autofill off already took the marks down. Nothing else here
 	// may: a pick chip from the fill shortcut is still running when the next answer lands.
 	if (!marksDrawn() || isFilling() || !cachedResult) return;
-	const next: { field: HTMLInputElement; count: number }[] = [];
+	const model = getPageFields();
+	const next: { field: HTMLInputElement; count: number; login: boolean }[] = [];
 	for (const field of markCandidates()) {
 		const offer = offerFor(field);
-		if (offer) next.push({ field, count: offer.count });
+		if (offer) next.push({ field, count: offer.count, login: fieldKind(model, field) === "login" });
 	}
 	affordance.sync(next);
 }

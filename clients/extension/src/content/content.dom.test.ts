@@ -3354,6 +3354,46 @@ describe("content: the identity menu, its marks and the chip", () => {
 		);
 	});
 
+	it("starts a login field's mark past WebKit's AutoFill key, and an identity field's at the edge", () => {
+		vi.stubGlobal("GestureEvent", class {});
+		document.body.insertAdjacentHTML(
+			"afterbegin",
+			'<form><input id="user" type="email" name="email" autocomplete="username"><input id="pass" type="password" name="password"></form>',
+		);
+		invalidatePageFields();
+		for (const el of document.querySelectorAll("input")) {
+			el.getBoundingClientRect = () =>
+				({
+					x: 10,
+					y: 10,
+					left: 10,
+					top: 10,
+					width: 200,
+					height: 32,
+					right: 210,
+					bottom: 42,
+					toJSON: () => ({}),
+				}) as DOMRect;
+		}
+		const inset = (el: HTMLInputElement) =>
+			(__shadowRootForTest(el)?.host as HTMLElement | undefined)?.style.getPropertyValue(
+				"--mark-inset",
+			);
+		try {
+			$("f").focus();
+			answer({
+				identities: [JANE],
+				logins: [{ id: "l1", name: "Example", secondary: "jane" }],
+				trigger: "icon",
+			});
+			expect(inset($("user"))).toBe("29px");
+			expect(inset($("pass"))).toBe("29px");
+			expect(inset($("f"))).toBe("4px");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	// Locked, the login field's mark is drawn with nothing known of the vault: on every site alike.
 	it("draws nothing on an identity field while locked, and keeps a login field's locked row", () => {
 		document.body.insertAdjacentHTML(
