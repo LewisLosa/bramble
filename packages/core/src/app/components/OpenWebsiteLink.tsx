@@ -12,10 +12,12 @@ export function OpenWebsiteLink({
 	href,
 	entryId,
 	onOpen,
+	withLabel = false,
 }: {
 	href: string;
 	entryId?: string;
 	onOpen?: () => void;
+	withLabel?: boolean;
 }) {
 	const { t } = useLingui();
 	const { shell } = usePlatform();
@@ -34,10 +36,18 @@ export function OpenWebsiteLink({
 			target="_blank"
 			rel="noreferrer noopener"
 			onClick={onClick}
-			className={cn(buttonClasses({ variant: "ghost", size: "none" }), "p-1.5 rounded-md")}
+			className={
+				withLabel
+					? cn(
+							buttonClasses({ variant: "primary" }),
+							"min-w-0 flex-1 min-h-12 px-2 text-center rounded-full text-large:flex-wrap",
+						)
+					: cn(buttonClasses({ variant: "ghost", size: "none" }), "p-1.5 rounded-md")
+			}
 			aria-label={t`Open website`}
 			title={t`Open website`}
 		>
+			{withLabel && t`Open website`}
 			<ExternalLink className="w-3.5 h-3.5" />
 		</a>
 	);

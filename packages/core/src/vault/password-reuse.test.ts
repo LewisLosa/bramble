@@ -42,6 +42,11 @@ describe("passwordGroups", () => {
 		expect(groups.size).toBe(0);
 	});
 
+	it("ignores a readable login that has no password field", () => {
+		const partial = (id: string) => ({ id, type: "login", name: id }) as Entry;
+		expect(passwordGroups([partial("a"), partial("b"), login("c", "hunter2")]).size).toBe(0);
+	});
+
 	it("matches passwords exactly, case included", () => {
 		expect(passwordGroups([login("a", "Hunter2"), login("b", "hunter2")]).size).toBe(0);
 	});

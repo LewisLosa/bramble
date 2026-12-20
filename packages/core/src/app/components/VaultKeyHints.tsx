@@ -30,3 +30,14 @@ export function VaultKeyHints({ save, className }: { save?: boolean; className?:
 		</KeyHints>
 	);
 }
+
+/** The keys in the window's bottom corner, as on the unlock screen. An empty character gives the bar
+ * a line's height, so its edge meets the list's. */
+export function VaultKeysBar({ save = false }: { save?: boolean }) {
+	if (!useShortcutKeys()) return null;
+	return (
+		<footer className="shrink-0 flex items-center border-t border-border px-4 py-1.5 text-xs text-muted-foreground pointer-coarse:hidden before:content-['\200b']">
+			<VaultKeyHints save={save} />
+		</footer>
+	);
+}

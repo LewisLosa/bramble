@@ -56,6 +56,12 @@ describe("toListItem", () => {
 		expect(toListItem(login({ archivedAt: 5000 }), true).archived).toBe(true);
 	});
 
+	// The list is projected above every unlocked route: one nameless record must not throw there.
+	it("lists a readable record that lost its name", () => {
+		const nameless = { ...login(), name: undefined } as unknown as Entry;
+		expect(toListItem(nameless, true).searchTiers?.[0]).toBe("");
+	});
+
 	it("carries whether the entry has an attachment, for that filter", () => {
 		expect(toListItem(login(), true, { hasFiles: true }).hasFiles).toBe(true);
 		expect(toListItem(login(), true).hasFiles).toBe(false);

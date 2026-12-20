@@ -1,9 +1,8 @@
 import { Outlet, useMatches, useParams } from "@tanstack/react-router";
 import { type CSSProperties, useId, useRef, useState } from "react";
 import { cn } from "../components/ui/utils";
-import { VaultKeyHints } from "../components/VaultKeyHints";
+import { VaultKeysBar } from "../components/VaultKeyHints";
 import { useTwoPane } from "../hooks/useTwoPane";
-import { useShortcutKeys } from "../hooks/useVaultShortcuts";
 import { VaultHomeRoute } from "../routes/VaultHomeRoute";
 import { AppHeader } from "./AppLayout";
 import { ListSplitter, listWidthCss, readListWidth, writeListWidth } from "./ListSplitter";
@@ -12,6 +11,8 @@ import { ListSplitter, listWidthCss, readListWidth, writeListWidth } from "./Lis
 export const VAULT_INDEX_ROUTE_ID = "/_app/vault/";
 
 const FORM_ROUTE_IDS = ["/_app/vault/$entryId/edit", "/_app/vault/new/$type"];
+/** Draws its own bar: the dashboard's says how far the checks are. */
+const HEALTH_ROUTE_ID = "/_app/vault/health";
 
 /**
  * The vault's screens. In one pane, as on a phone or the extension's popup, the list and an
@@ -64,19 +65,8 @@ export function VaultLayout() {
 				>
 					<Outlet />
 				</div>
-				{(twoPane || form) && <KeysBar save={form} />}
+				{((twoPane && leaf !== HEALTH_ROUTE_ID) || form) && <VaultKeysBar save={form} />}
 			</section>
 		</div>
-	);
-}
-
-/** The keys in the window's bottom corner, as on the unlock screen. An empty character gives the bar
- * a line's height, so its edge meets the list's. */
-function KeysBar({ save }: { save: boolean }) {
-	if (!useShortcutKeys()) return null;
-	return (
-		<footer className="shrink-0 flex items-center border-t border-border px-4 py-1.5 text-xs text-muted-foreground pointer-coarse:hidden before:content-['\200b']">
-			<VaultKeyHints save={save} />
-		</footer>
 	);
 }

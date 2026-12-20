@@ -561,6 +561,8 @@ export interface VaultState {
 	/** The last setup-flow join failure (e.g. password mismatch), or null. */
 	joinError: string | null;
 	entries: Entry[];
+	/** Version of each displayed entry, from the same snapshot as entries. */
+	entryStamps: ReadonlyMap<string, Hlc>;
 	/** The browser extension's Touch ID keys this device holds, which `entries` leaves out. */
 	unlockKeys: (UnlockKeyEntryData & { id: string })[];
 	/**
@@ -1029,7 +1031,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 	const [biometricSessionOnly, setBiometricSessionOnly] = useState(false);
 	const [ready, setReady] = useState(false);
 	const [opening, setOpening] = useState(false);
-	const [entries, setEntries] = useState<Entry[]>([]);
+	// Publish stamps with the entries they describe, never with a later mutation's ref.
+	const [{ entries, entryStamps }, setEntrySnapshot] = useState<{
+		entries: Entry[];
+		entryStamps: ReadonlyMap<string, Hlc>;
+	}>(() => ({ entries: [], entryStamps: new Map() }));
 	// What every screen gets; the hidden unlock key stays in `entries` for mutations and the mirror.
 	const shownEntries = useMemo(() => visibleEntries(entries), [entries]);
 	const unlockKeys = useMemo(
@@ -1360,7 +1366,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 				setConflicts(NO_CONFLICTS);
 				setSyncedSettings(undefined);
 				setFiles([]);
-				setEntries([]);
+				setEntrySnapshot({ entries: [], entryStamps: new Map() });
 				await publishIndex([], indexLease, targetId);
 				return;
 			}
@@ -1375,7 +1381,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			latestRef.current = { ...latestRef.current, entries: decrypted };
 			markLoaded(vaultKey(targetId));
 			setConflicts(conflictsOf(loaded));
-			setEntries(decrypted);
+			setEntrySnapshot({ entries: decrypted, entryStamps: loaded.stamps });
 			await publishIndex(decrypted, indexLease, targetId);
 		},
 		[openEntries, autofill, publishIndex, activeId, markLoaded],
@@ -1543,7 +1549,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 		setConflicts(NO_CONFLICTS);
 		setSyncedSettings(undefined);
 		setFiles([]);
-		setEntries([]);
+		setEntrySnapshot({ entries: [], entryStamps: new Map() });
 		askedAfterCodeUnlock();
 		setIsLocked(true);
 	}, [markLoaded]);
@@ -2330,7 +2336,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			setSyncedSettings(undefined);
 			setFiles([]);
 			setHasVault(true);
-			setEntries([]);
+			setEntrySnapshot({ entries: [], entryStamps: new Map() });
 			setIsLocked(false);
 			// Slot metadata + entries are (re)loaded by the mount effect when it re-runs for the
 			// newly selected active id, reading via storage rebound to the new vault.
@@ -2496,14 +2502,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			const { entries: _entries, ...syncState } = next;
 			vaultStateRef.current = syncState;
 			setConflicts(conflictsOf(next));
-			// Advance the mirror ahead of the render setEntries schedules: a second mutation
+			// Advance the mirror ahead of the render setEntrySnapshot schedules: a second mutation
 			// before it lands must snapshot the first one's committed result.
 			latestRef.current = { ...latestRef.current, entries: next.entries };
 			setSyncedSettings(next.settings);
 			setFiles(
 				next.manifest ? shownFiles(next.manifest, new Set(next.entries.map((e) => e.id))) : [],
 			);
-			setEntries(next.entries);
+			setEntrySnapshot({ entries: next.entries, entryStamps: next.stamps });
 		},
 		[holdsOwnVault],
 	);
@@ -4134,6 +4140,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			canSaveFiles,
 			canPickFiles,
 			entries: shownEntries,
+			entryStamps,
 			unlockKeys,
 			conflicts,
 			error,
@@ -4170,6 +4177,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 			canSaveFiles,
 			canPickFiles,
 			shownEntries,
+			entryStamps,
 			unlockKeys,
 			conflicts,
 			error,

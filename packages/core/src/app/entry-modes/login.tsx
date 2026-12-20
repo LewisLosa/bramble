@@ -18,6 +18,7 @@ import {
 	ListFilter,
 	Loader2,
 	Lock,
+	LockKeyhole,
 	Plus,
 	Settings,
 	Smartphone,
@@ -78,6 +79,7 @@ import { TextField } from "../components/ui/text-field";
 import { cn } from "../components/ui/utils";
 import { useDragReorder } from "../hooks/useDragReorder";
 import { useRevealState } from "../hooks/useRevealState";
+import { HttpWarning } from "../screens/VaultHealth/HttpWarning";
 import {
 	DetailField,
 	DetailNotes,
@@ -415,7 +417,7 @@ type TotpScanState =
 	| { kind: "scanning" }
 	| { kind: "failed"; failure: QrScanFailure; vendor?: string };
 
-function LoginFields({ initialBreach }: EntryFieldsProps) {
+function LoginFields({ initialBreach, focusWebsite }: EntryFieldsProps) {
 	const {
 		register,
 		control,
@@ -439,6 +441,9 @@ function LoginFields({ initialBreach }: EntryFieldsProps) {
 	} = useFieldArray({ control, name: "urls" });
 	const urlSort = useDragReorder(urlFields.length, moveUrl);
 	const urlValues = watch("urls");
+	useEffect(() => {
+		if (focusWebsite !== undefined) setFocus(`urls.${focusWebsite}.value`);
+	}, [focusWebsite, setFocus]);
 	// Same origin a new login is seeded with; null off the extension and on non-web tabs.
 	const [currentSite, setCurrentSite] = useState<string | null>(null);
 	useEffect(() => {
@@ -1042,7 +1047,7 @@ function PasswordWarnings({
 			variant="link"
 			size="none"
 			onClick={() => onSet(allAccepted ? [] : current)}
-			className="ms-auto shrink-0 text-2xs underline"
+			className="ms-auto shrink-0 min-h-6 py-1 -my-1 text-2xs underline"
 		>
 			{allAccepted ? t`Warn me again` : t`Accept risk`}
 		</Button>
@@ -1133,7 +1138,7 @@ function ReusedBy({
 			variant="link"
 			size="none"
 			onClick={onShow}
-			className={cn("gap-1.5 text-start text-xs", tone)}
+			className={cn("min-h-6 py-1 -my-1 gap-1.5 text-start text-xs", tone)}
 		>
 			<ListFilter className="w-3 h-3 shrink-0" />
 			<span>
@@ -1150,13 +1155,14 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 	const [showPassword, setShowPassword] = useRevealState(false);
 	// Scored only where the report is shown; a conflict's versions say nothing about strength.
 	const score = usePasswordStrength(report ? login.password : "");
-	const websites = login.urls.filter((url) => !isAppUri(url));
+	// With each one's place among all the URLs, linked apps included, as the edit form lists them.
+	const websites = login.urls.flatMap((url, index) => (isAppUri(url) ? [] : [{ url, index }]));
 
 	return (
 		<>
 			{websites.length > 0 && (
 				<DetailField.Group label={websites.length > 1 ? t`Websites` : t`Website`}>
-					{websites.map((url, i) => {
+					{websites.map(({ url, index }, i) => {
 						// Key combines URL with position so intentional duplicates (e.g. http vs https) don't collide.
 						const copyName = websites.length === 1 ? "website" : `website-${i}`;
 						const match = readUrlMatch(login.urlMatches, url);
@@ -1174,11 +1180,21 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 								singleLine
 							>
 								<div className="flex items-center gap-2 text-sm min-w-0">
-									<Globe className="w-4 h-4 text-muted-foreground shrink-0" />
-									<span className="flex min-w-0" dir="ltr" title={url}>
-										{site && <span className="shrink-0 max-w-full break-all">{site}</span>}
-										{rest && <span className="truncate whitespace-nowrap">{rest}</span>}
-									</span>
+									{report?.onReviewWebsite && report.httpIndexes?.has(index) ? (
+										<HttpWarning
+											site={site}
+											rest={rest}
+											onReview={() => report.onReviewWebsite?.(index)}
+										/>
+									) : (
+										<>
+											<Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+											<span className="flex min-w-0" dir="ltr" title={url}>
+												{site && <span className="shrink-0 max-w-full break-all">{site}</span>}
+												{rest && <span className="truncate whitespace-nowrap">{rest}</span>}
+											</span>
+										</>
+									)}
 									{match && MATCH_LABELS[match] && (
 										<span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-2xs text-muted-foreground">
 											{i18n._(MATCH_LABELS[match])}
@@ -1232,7 +1248,19 @@ function LoginDetail({ entry, copied, copy, passwordReport: report }: EntryDetai
 					</DetailValue>
 				</DetailField>
 				{report && login.password && (
-					<PasswordWarnings login={login} score={score} report={report} />
+					<>
+						<PasswordWarnings login={login} score={score} report={report} />
+						{report.onChangePassword && (
+							<Button
+								variant="primary"
+								className="rounded-full min-h-10"
+								onClick={report.onChangePassword}
+							>
+								<Trans>Change password</Trans>
+								<LockKeyhole className="size-4" />
+							</Button>
+						)}
+					</>
 				)}
 			</div>
 

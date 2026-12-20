@@ -21,6 +21,12 @@ export function useRouteBack(): (() => void) | null {
 			router.history.back();
 			return;
 		}
+		// A popped-out category has no history: replace it with its dashboard before the vault list.
+		if (router.state.location.pathname === "/vault/health") {
+			const { category, ...sidebar } = router.state.location.search;
+			void navigate({ to: category ? "/vault/health" : "/vault", search: sidebar, replace: true });
+			return;
+		}
 		navigate({
 			to: backData.to,
 			params: Object.fromEntries((backData.paramKeys ?? []).map((k) => [k, params[k]])),

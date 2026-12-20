@@ -101,3 +101,11 @@ export function isWebsite(value: string): boolean {
 		return false;
 	}
 }
+
+/** A stored website as an HTTPS URL with no embedded credentials. */
+export function secureUrl(url: string): URL | undefined {
+	const href = launchableUrl(url);
+	if (!href) return;
+	const parsed = new URL(href);
+	if (parsed.protocol === "https:" && !parsed.username && !parsed.password) return parsed;
+}

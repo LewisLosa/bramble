@@ -1,6 +1,7 @@
 import type { BreachResult, BreachStatus, Entry, LoginEntry } from "../hooks/useVault";
 import { randomInt } from "../util/password-gen";
 import { isBreachCheckDue } from "../util/pwned";
+import { hasLivePassword } from "../vault/password-reuse";
 
 /** Checks in flight at once, when the user asked for them. */
 export const SWEEP_CONCURRENCY = 4;
@@ -32,13 +33,7 @@ export async function backgroundWait(): Promise<void> {
  *  unchecked first: a short session gets through a few, and the next goes on from there. */
 export function dueForBreachCheck(entries: readonly Entry[], now: number): LoginEntry[] {
 	return entries
-		.filter(
-			(e): e is LoginEntry =>
-				e.type === "login" &&
-				e.archivedAt === undefined &&
-				e.password.length > 0 &&
-				isBreachCheckDue(e.breach, now),
-		)
+		.filter((e): e is LoginEntry => hasLivePassword(e) && isBreachCheckDue(e.breach, now))
 		.sort((a, b) => (a.breach?.checkedAt ?? 0) - (b.breach?.checkedAt ?? 0));
 }
 

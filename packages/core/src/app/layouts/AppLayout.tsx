@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Outlet, useMatches, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Dices, ExternalLink, Lock, Settings as SettingsIcon } from "lucide-react";
+import { Dices, ExternalLink, Lock, Settings as SettingsIcon, ShieldCheck } from "lucide-react";
 import { usePlatform } from "../../context/PlatformContext";
 import { useVaultActions } from "../../hooks/useVault";
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
@@ -17,10 +17,12 @@ import { useOldFormBackupCreds } from "../hooks/useOldFormBackupCreds";
 import { usePopOut } from "../hooks/usePopOut";
 import { useRouteBack } from "../hooks/useRouteBack";
 import { useTwoPane } from "../hooks/useTwoPane";
+import { VaultHealthProvider } from "../hooks/useVaultHealth";
 import { useVaultIdentitySync } from "../hooks/useVaultName";
 import { useTitleWithKeys, useVaultShortcuts } from "../hooks/useVaultShortcuts";
 import type { SyncPage } from "../screens/Settings/settings-search";
 import { useSyncPages, useSyncPageTitles } from "../screens/Settings/sync/sync-pages";
+import { HealthNotices } from "../screens/VaultHealth/HealthNotices";
 
 /**
  * The app's header: the vault's ring and name (its switcher), or a screen's own title beside the
@@ -45,6 +47,7 @@ export function AppHeader({ withBack = true }: { withBack?: boolean }) {
 	const routeBack = useRouteBack();
 	const router = useRouter();
 	const path = useMatches().at(-1)?.fullPath;
+	const healthOpen = path === "/vault/health";
 	// A page of the Sync tab is named in the header, and back returns to the tab's list: through
 	// history when the list opened it, else straight there (a pop-out window booted onto the page).
 	const { page } = useSearch({ strict: false }) as { page?: SyncPage };
@@ -65,7 +68,13 @@ export function AppHeader({ withBack = true }: { withBack?: boolean }) {
 				{/* The vault's name keeps 9rem, which grows with the text: with less, the buttons
 				    take a row of their own. */}
 				<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
-					<div className="flex flex-1 items-center gap-1 min-w-[min(100%,9rem)]">
+					<div
+						className={
+							healthOpen && withBack
+								? "flex flex-1 items-center gap-1 min-w-0 text-large:min-w-full"
+								: "flex flex-1 items-center gap-1 min-w-[min(100%,9rem)]"
+						}
+					>
 						{withBack && onBack && <BackButton onClick={onBack} />}
 						<Button
 							variant="link"
@@ -86,7 +95,11 @@ export function AppHeader({ withBack = true }: { withBack?: boolean }) {
 						) : (
 							<>
 								<h1 className={hasVault ? "sr-only" : "font-heading text-xl"}>{shell.appName}</h1>
-								{hasVault && <VaultSwitcher />}
+								{hasVault && (
+									<VaultSwitcher
+										className={healthOpen && withBack ? "max-[380px]:text-sm" : undefined}
+									/>
+								)}
 							</>
 						)}
 					</div>
@@ -103,6 +116,19 @@ export function AppHeader({ withBack = true }: { withBack?: boolean }) {
 								<ExternalLink className="w-4 h-4" />
 							</Button>
 						)}
+						<Button
+							variant="ghost"
+							size="none"
+							className="p-[7px] pointer-coarse:p-2.5 aria-pressed:bg-muted"
+							onClick={() =>
+								navigate({ to: healthOpen ? "/vault" : "/vault/health", search: true })
+							}
+							aria-pressed={healthOpen}
+							aria-label={t`Vault Health`}
+							title={t`Vault Health`}
+						>
+							<ShieldCheck className="size-4" />
+						</Button>
 						<Button
 							variant="ghost"
 							size="none"
@@ -159,9 +185,12 @@ export function AppLayout() {
 	return (
 		<div className="h-screen flex flex-col bg-background">
 			{showHeader && <AppHeader />}
-			<CardSlotProvider>
-				<Outlet />
-			</CardSlotProvider>
+			<VaultHealthProvider>
+				<CardSlotProvider>
+					<Outlet />
+				</CardSlotProvider>
+				<HealthNotices />
+			</VaultHealthProvider>
 			<PasskeySavedToast />
 		</div>
 	);
