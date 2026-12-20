@@ -587,6 +587,10 @@ msgstr "৩০ সেকেন্ড"
 msgid "5 minutes"
 msgstr "৫ মিনিট"
 
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+msgid "A backup code that unlocks your vault if you're locked out."
+msgstr "লকআউট হয়ে গেলে আপনার ভল্ট আনলক করতে ব্যবহৃত একটি ব্যাকআপ কোড।"
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "A browser linked to this app: in its Desktop app settings, choose Disconnect, then Link."
 msgstr "এই অ্যাপের সাথে সংযুক্ত একটি ব্রাউজার: এর ডেস্কটপ অ্যাপ সেটিংসে Disconnect, তারপর Link নির্বাচন করুন।"
@@ -638,8 +642,8 @@ msgid "A new vault alongside your others, with its own master password."
 msgstr "আপনার অন্যান্য ভল্টের পাশাপাশি একটি নতুন ভল্ট, যার নিজস্ব মাস্টার পাসওয়ার্ড থাকবে।"
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "A one-time backup code that unlocks your vault if you're locked out."
-msgstr "একবার ব্যবহারযোগ্য একটি ব্যাকআপ কোড, ভল্টে ঢুকতে না পারলে যা দিয়ে আনলক করতে পারবেন।"
+#~ msgid "A one-time backup code that unlocks your vault if you're locked out."
+#~ msgstr "একবার ব্যবহারযোগ্য একটি ব্যাকআপ কোড, ভল্টে ঢুকতে না পারলে যা দিয়ে আনলক করতে পারবেন।"
 
 #: packages/core/src/app/screens/Settings/components/KdbxExportDialog.tsx
 msgid "A passkey on \"{name}\" is damaged, so it can't be exported. Remove it, then try again."

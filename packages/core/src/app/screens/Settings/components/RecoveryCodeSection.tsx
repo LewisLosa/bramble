@@ -11,7 +11,7 @@ import { useWebauthnHandoff } from "../../../hooks/useWebauthnHandoff";
 import { useSettingsHighlight } from "../settings-search";
 import { Row } from "./primitives";
 
-/** Settings row to generate or reset the vault's one-time recovery code. */
+/** Settings row to generate or reset the vault's recovery code. */
 export function RecoveryCodeSection() {
 	const {
 		hasPasswordSlot,
@@ -100,7 +100,7 @@ export function RecoveryCodeSection() {
 					title={t`Emergency code`}
 					subtitle={
 						hasRecoveryCode
-							? t`A one-time backup code that unlocks your vault if you're locked out.`
+							? t`A backup code that unlocks your vault if you're locked out.`
 							: t`No emergency code yet.`
 					}
 				>

@@ -587,6 +587,10 @@ msgstr "30 segundos"
 msgid "5 minutes"
 msgstr "5 minutos"
 
+#: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
+msgid "A backup code that unlocks your vault if you're locked out."
+msgstr "Um código de backup que desbloqueia seu cofre se você ficar bloqueado."
+
 #: packages/core/src/app/screens/Settings/components/RotateSecretSection.tsx
 msgid "A browser linked to this app: in its Desktop app settings, choose Disconnect, then Link."
 msgstr "Um navegador vinculado a este app: nas configurações do aplicativo para desktop, escolha Desconectar e depois Vincular."
@@ -638,8 +642,8 @@ msgid "A new vault alongside your others, with its own master password."
 msgstr "Um novo cofre junto aos outros, com a própria senha mestra."
 
 #: packages/core/src/app/screens/Settings/components/RecoveryCodeSection.tsx
-msgid "A one-time backup code that unlocks your vault if you're locked out."
-msgstr "Um código de backup único que desbloqueia seu cofre caso você seja bloqueado."
+#~ msgid "A one-time backup code that unlocks your vault if you're locked out."
+#~ msgstr "Um código de backup único que desbloqueia seu cofre caso você seja bloqueado."
 
 #: packages/core/src/app/screens/Settings/components/KdbxExportDialog.tsx
 msgid "A passkey on \"{name}\" is damaged, so it can't be exported. Remove it, then try again."
