@@ -2121,6 +2121,10 @@ msgstr "이전 비밀번호 복사"
 msgid "Copy shell line"
 msgstr "셸 명령 복사"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Copy short code"
+msgstr "짧은 코드 복사"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Copy SSH config line"
 msgstr "SSH config 줄 복사"

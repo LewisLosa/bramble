@@ -2237,6 +2237,10 @@ msgstr "Vorheriges Passwort kopieren"
 msgid "Copy shell line"
 msgstr "Shell-Zeile kopieren"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Copy short code"
+msgstr "Kurzcode kopieren"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Copy SSH config line"
 msgstr "SSH-Konfigurationszeile kopieren"

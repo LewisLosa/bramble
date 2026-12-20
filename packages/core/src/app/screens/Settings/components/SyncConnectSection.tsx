@@ -145,6 +145,7 @@ export function SyncConnectSection() {
 	/** Too many wrong short codes: the host stopped serving it. The QR and full code still work. */
 	const [shortWithdrawn, setShortWithdrawn] = useState(false);
 	const [showFullCode, setShowFullCode] = useState(false);
+	const [shortCopied, setShortCopied] = useState(false);
 	// Seconds left on the open invite. Cosmetic: the host enforces the window with its own timer.
 	const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 	// The last gate before the vault leaves this device: until it is answered the joiner is
@@ -409,6 +410,16 @@ export function SyncConnectSection() {
 	const carryingCode = useCallback(() => {
 		if (inviteExp !== null) shell.keepUnlockedWhileAway?.(inviteExp);
 	}, [shell, inviteExp]);
+	const copyShortCode = async (code: string) => {
+		carryingCode();
+		try {
+			await navigator.clipboard.writeText(code);
+			setShortCopied(true);
+			setTimeout(() => setShortCopied(false), 1500);
+		} catch {
+			// Clipboard can be blocked; the code stays on screen to type.
+		}
+	};
 	useEffect(() => {
 		if (pairingCode === null) return;
 		return () => shell.keepUnlockedWhileAway?.(0);
@@ -1105,14 +1116,39 @@ export function SyncConnectSection() {
 											<p className="text-xs text-muted-foreground">
 												<Trans>Or type this code on your other device:</Trans>
 											</p>
-											<input
-												readOnly
-												aria-label={t`Short code`}
-												value={shortCode}
-												spellCheck={false}
-												onFocus={(e) => e.currentTarget.select()}
-												className="w-full bg-transparent text-center font-mono text-2xl tracking-wider focus:outline-none"
-											/>
+											{/* The code centred with its button after it: the field is the code's width, and
+											    its type shrinks to fit (a monospace character is about 0.65em, tracked). */}
+											<div className="@container">
+												<div className="flex items-center justify-center">
+													<span aria-hidden className="w-8 shrink-[1000]" />
+													<input
+														readOnly
+														aria-label={t`Short code`}
+														value={shortCode}
+														spellCheck={false}
+														onFocus={(e) => e.currentTarget.select()}
+														onClick={() => void copyShortCode(shortCode)}
+														style={{
+															width: `calc(${shortCode.length}ch + ${shortCode.length * 0.05}em)`,
+															fontSize: `max(1rem, min(1.5rem, calc((100cqi - 4rem) / ${shortCode.length * 0.65})))`,
+														}}
+														className="min-w-0 cursor-pointer bg-transparent text-center font-mono text-2xl tracking-wider focus:outline-none"
+													/>
+													<Button
+														variant="ghost"
+														size="none"
+														onClick={() => void copyShortCode(shortCode)}
+														className="ml-1 shrink-0 p-1.5"
+														aria-label={t`Copy short code`}
+													>
+														{shortCopied ? (
+															<Check className="w-4 h-4 text-tint-ink" />
+														) : (
+															<Copy className="w-4 h-4" />
+														)}
+													</Button>
+												</div>
+											</div>
 										</div>
 									))}
 								{shortCode !== null && (

@@ -667,6 +667,22 @@ describe("the short code", () => {
 		expect(showFull().getAttribute("aria-expanded")).toBe("true");
 	});
 
+	it("copies the short code from its button or a click on the code, with a check", async () => {
+		const writeText = vi.fn(async (_text: string) => {});
+		Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+		await openInvite(SHORT);
+		const button = await screen.findByRole("button", { name: "Copy short code" });
+		expect(button.querySelector(".lucide-check")).toBeNull();
+
+		fireEvent.click(button);
+		expect(writeText).toHaveBeenLastCalledWith(SHORT);
+		await waitFor(() => expect(button.querySelector(".lucide-check")).toBeTruthy());
+
+		writeText.mockClear();
+		fireEvent.click(screen.getByRole("textbox", { name: "Short code" }));
+		expect(writeText).toHaveBeenCalledWith(SHORT);
+	});
+
 	it("notes a wrong try and keeps the short code up", async () => {
 		const { emit } = await openInvite(SHORT);
 		await screen.findByLabelText("Short code");

@@ -2233,6 +2233,10 @@ msgstr "আগের পাসওয়ার্ড কপি করুন"
 msgid "Copy shell line"
 msgstr "শেল লাইন কপি করুন"
 
+#: packages/core/src/app/screens/Settings/components/SyncConnectSection.tsx
+msgid "Copy short code"
+msgstr "সংক্ষিপ্ত কোড কপি করুন"
+
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
 msgid "Copy SSH config line"
 msgstr "SSH কনফিগ লাইন কপি করুন"
