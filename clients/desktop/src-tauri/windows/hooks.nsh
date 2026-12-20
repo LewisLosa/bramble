@@ -17,6 +17,10 @@
 ; vault will eventually take someone's passwords with it. Better to leave data behind than to be
 ; the reason it is gone.
 ;
+; Neither tier runs when an installer is putting a version back ($UpdateMode, see installer.nsi):
+; the app is about to be there again, and a vault deleted on the way to a new version is the one
+; outcome an install must never have (#397).
+;
 ; See src/manifest.rs for the browser table this mirrors, and src/secure_store.rs for why the
 ; credentials are deleted by the app rather than from here.
 
@@ -26,6 +30,9 @@ Var BramblePurgeData
 ; are only derivable by the app, so the binary has to still be there to do it.
 !macro NSIS_HOOK_PREUNINSTALL
   StrCpy $BramblePurgeData "0"
+  ${If} $UpdateMode = 1
+    Goto keep_data
+  ${EndIf}
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
     "Also remove your Bramble vault and saved credentials from this computer?$\r$\n$\r$\n\
      This deletes the local vault, your backup provider credentials, and this device's sync \
@@ -45,24 +52,26 @@ Var BramblePurgeData
 
 ; Runs after the installer's own files, keys and shortcuts are gone.
 !macro NSIS_HOOK_POSTUNINSTALL
-  ; Every browser src/manifest.rs can write to. Vivaldi is absent on purpose: it reads Chrome's
-  ; key rather than its own, so Chrome's entry below is already its entry.
-  DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Google\Chrome Beta\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Google\Chrome Dev\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Google\Chrome SxS\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Chromium\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser-Beta\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\app.bramble.desktop"
-  DeleteRegKey HKCU "Software\Mozilla\NativeMessagingHosts\app.bramble.desktop"
-  ; Left over from before Vivaldi was pointed at Chrome's key. Harmless but dead, and an uninstall
-  ; is the right time to stop carrying it.
-  DeleteRegKey HKCU "Software\Vivaldi\NativeMessagingHosts\app.bramble.desktop"
+  ${If} $UpdateMode <> 1
+    ; Every browser src/manifest.rs can write to. Vivaldi is absent on purpose: it reads Chrome's
+    ; key rather than its own, so Chrome's entry below is already its entry.
+    DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Google\Chrome Beta\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Google\Chrome Dev\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Google\Chrome SxS\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Chromium\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\BraveSoftware\Brave-Browser-Beta\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\app.bramble.desktop"
+    DeleteRegKey HKCU "Software\Mozilla\NativeMessagingHosts\app.bramble.desktop"
+    ; Left over from before Vivaldi was pointed at Chrome's key. Harmless but dead, and an uninstall
+    ; is the right time to stop carrying it.
+    DeleteRegKey HKCU "Software\Vivaldi\NativeMessagingHosts\app.bramble.desktop"
 
-  ; tauri-plugin-autostart's entry, which otherwise tries to launch a deleted binary at every
-  ; login. Named for the product, so it tracks productName in tauri.conf.json.
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Bramble"
+    ; tauri-plugin-autostart's entry, which otherwise tries to launch a deleted binary at every
+    ; login. Named for the product, so it tracks productName in tauri.conf.json.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Bramble"
+  ${EndIf}
 
   ${If} $BramblePurgeData == "1"
     ; Roaming holds the vault and the manifest; local holds the logs and the WebView2 profile.
