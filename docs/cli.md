@@ -3,8 +3,8 @@
 Design for `bramble`, a command-line Bramble that works on its own: no desktop app, no browser,
 no GUI. Issues #114 and #390.
 
-Status: being built. Phases 1 (the runtime) and 2 (the local vault) are done; phases at the foot,
-each lands on main when its checks pass.
+Status: being built. Phases 1 (the runtime), 2 (the local vault) and 3 (sync) are done; phases at
+the foot, each lands on main when its checks pass.
 
 ## Why
 
@@ -647,6 +647,10 @@ Tip: run this directly with `bramble get GitHub`
   primitives, in CI. This is what keeps QuickJS merging exactly as the other apps do.
 - Sync: two CLI agents through the local relay (`services/nostr-relay/node/relay.mjs`), and a CLI
   against a core peer in Node.
+- With the browser extension (`e2e/sync/cli-pair.spec.ts`, in CI's sync job on the `cli` job's
+  release build): the CLI joins by the extension's short code and the extension by the CLI's,
+  the symbols checked equal on both screens before approving, then edits cross both ways through
+  the relay.
 - The mailbox, end to end (`tests/mailbox.rs`): two agents never unlocked together sync an entry
   through the repo's in-memory server (`services/mailbox/src/test/serve.ts`) with the relay gone;
   `server`'s token comes in on a real pipe, wrong, missing and right, and is nowhere in the clear
@@ -739,14 +743,14 @@ through vitest.
    non-interactive flags; sharing the desktop app's vaults (the lock across processes, in
    `vault-store`, core and the desktop); the interactive mode; `import`, `export`, `config`,
    `completions`.
-3. **Sync (in progress).** Done: the shared sync host and enrollment factory in core
+3. **Sync (done).** The shared sync host and enrollment factory in core
    (docs/sync-host.md), which the desktop and mobile apps run on too; WebSocket and fetch; keys
    per vault sealed under its VEK; `pair` with the short code and the full code, `pair --invite`
    with the symbol prompt, `sync`, `devices`; two agents pairing and syncing over the local relay
    (`tests/pairing.rs`); every message translatable, in the apps' languages ("Localization"); the
    mailbox, with two agents never unlocked together syncing through the repo's test server
-   (`tests/mailbox.rs`); syncing in the desktop's folder as its device, one app at a time (Sharing).
-   Left: pairing against the browser extension.
+   (`tests/mailbox.rs`); syncing in the desktop's folder as its device, one app at a time (Sharing);
+   pairing with the browser extension both ways (`e2e/sync/cli-pair.spec.ts`).
 4. **Release and signing.** The release target and workflow; macOS signing and notarization,
    Windows signing, Linux packages and signatures, attestations; reproducible builds and their
    check; fuzzing in CI; the bytecode build without `Eval`.

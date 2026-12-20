@@ -232,7 +232,7 @@ jobs:
   # months red on a one-word selector bug that nobody could see (2026-07-09 to 2026-09-01).
   e2e-sync:
     name: E2E (sync, two peers)
-    needs: build
+    needs: [build, cli]
     if: >-
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
@@ -266,12 +266,21 @@ jobs:
           name: mobile-wasm
           path: clients/mobile/public/wasm
 
+      # The command-line app pairs with the extension (e2e/sync/cli-pair.spec.ts); see the cli job.
+      - name: Download the CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-linux
+          path: clients/cli/release
+
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
       # The relay and the mobile dev server are started by playwright.sync.config.ts.
       - name: E2E sync
-        run: pnpm run test:e2e:sync
+        run: |
+          chmod +x clients/cli/release/bramble
+          BRAMBLE_CLI_BIN="$PWD/clients/cli/release/bramble" pnpm run test:e2e:sync
 
       - name: Upload the report on failure
         if: failure()
@@ -347,6 +356,14 @@ jobs:
           cd clients/cli/src-rust
           cargo build --release
           ./target/release/bramble selftest
+
+      # For the sync e2e job, which pairs it with the extension.
+      - name: Upload the release build
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-linux
+          path: clients/cli/src-rust/target/release/bramble
+          retention-days: 1
 
   desktop-linux:
     name: Desktop (Linux .deb)

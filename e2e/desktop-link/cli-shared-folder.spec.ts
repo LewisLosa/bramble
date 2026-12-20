@@ -1,9 +1,10 @@
-import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createConnection, createServer } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { CLI, type Cli, cliRunner, inviteOverAgent } from "../sync/cli-helpers";
 import { DESKTOP_PW, type Desktop, desk, expect, RELAY_URL, test } from "./fixtures";
 import { desktopAddLogin, desktopEntryText, desktopSyncRows } from "./steps";
 
@@ -14,18 +15,13 @@ import { desktopAddLogin, desktopEntryText, desktopSyncRows } from "./steps";
 // is the real server (services/mailbox), on a port of its own.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const CLI = path.join(ROOT, "clients/cli/src-rust/target/debug/bramble");
 
 // An app of its own: this one ends up in a sync group, with its keys changed.
 test.use({ ownApp: true });
 
-interface Run {
-	code: number;
-	json: Record<string, unknown>;
-}
-
-/** The CLI with --json, as the desktop app's own device or as the laptop. */
-function cliIn(home: string, ownFolder?: string) {
+/** The CLI as the desktop app's own device, or with a folder of its own as the laptop. One vault,
+ * the app's, so one master password on both devices. */
+function cliIn(home: string, ownFolder?: string): Cli {
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		HOME: home,
@@ -34,94 +30,7 @@ function cliIn(home: string, ownFolder?: string) {
 	};
 	delete env.BRAMBLE_CLI_HOME;
 	if (ownFolder) env.BRAMBLE_CLI_HOME = ownFolder;
-	// One vault, the app's, so one master password on both devices.
-	const run = (args: string[], input = ""): Run => {
-		const out = spawnSync(CLI, [...args, "--json", "--master-password", DESKTOP_PW], {
-			env,
-			input,
-			encoding: "utf8",
-			timeout: 60_000,
-		});
-		const json = JSON.parse(out.stdout.trim() || "{}") as Record<string, unknown>;
-		return { code: out.status ?? -1, json };
-	};
-	/** `run` without holding up this process: for a command that waits on another one here. */
-	const runAside = (args: string[]): Promise<Run> =>
-		new Promise((resolve, reject) => {
-			const child = spawn(CLI, [...args, "--json", "--master-password", DESKTOP_PW], {
-				env,
-				stdio: ["ignore", "pipe", "ignore"],
-			});
-			let stdout = "";
-			child.stdout.on("data", (chunk) => {
-				stdout += chunk.toString("utf8");
-			});
-			child.on("error", reject);
-			child.on("exit", (code) =>
-				resolve({ code: code ?? -1, json: JSON.parse(stdout.trim() || "{}") }),
-			);
-		});
-	return {
-		env,
-		run,
-		runAside,
-		ok(args: string[], input = ""): Record<string, unknown> {
-			const r = run(args, input);
-			if (r.code !== 0 || r.json.success !== true) {
-				throw new Error(`bramble ${args.join(" ")}: ${JSON.stringify(r.json)}`);
-			}
-			return r.json;
-		},
-		/** The data dir's agent socket. */
-		socket: (dataDir: string) => path.join(dataDir, "cli/agent.sock"),
-	};
-}
-
-/** `pair --invite` from the desktop's folder, spoken to its agent as a terminal does, while the
- * laptop joins by the code it shows and this side approves. */
-async function invite(
-	desktopCli: ReturnType<typeof cliIn>,
-	dataDir: string,
-	join: (code: string) => Promise<Run>,
-): Promise<{ added: unknown; joined: Run }> {
-	desktopCli.ok(["status"]); // the agent, up
-	const sock = createConnection(desktopCli.socket(dataDir));
-	sock.write(
-		`${JSON.stringify({
-			type: "request",
-			command: "pair",
-			args: { invite: true, relay: RELAY_URL },
-			interactive: true,
-			password: DESKTOP_PW,
-		})}\n`,
-	);
-	let buffer = "";
-	let joining: Promise<Run> | null = null;
-	const done = await new Promise<Record<string, unknown>>((resolve, reject) => {
-		sock.on("error", reject);
-		sock.on("data", (chunk) => {
-			buffer += chunk.toString("utf8");
-			for (let at = buffer.indexOf("\n"); at !== -1; at = buffer.indexOf("\n")) {
-				const message = JSON.parse(buffer.slice(0, at)) as Record<string, string>;
-				buffer = buffer.slice(at + 1);
-				if (message.type === "say" && !joining) {
-					const code = message.line
-						.split("\n")
-						.map((l) => l.trim())
-						.find((l) => /^\d{4}-\d{4}-\d{4}-\d{4}/.test(l));
-					if (code) joining = join(code);
-				} else if (message.type === "ask") {
-					sock.write(`${JSON.stringify({ type: "answer", answer: "y" })}\n`);
-				} else if (message.type === "done" || message.type === "error") {
-					resolve(message);
-				}
-			}
-		});
-	});
-	sock.end();
-	if (done.type !== "done") throw new Error(`the invite failed: ${JSON.stringify(done)}`);
-	if (!joining) throw new Error("the invite showed no code");
-	return { added: (done.data as { added?: unknown } | undefined)?.added, joined: await joining };
+	return cliRunner(env, DESKTOP_PW);
 }
 
 function freePort(): Promise<number> {
@@ -251,8 +160,11 @@ test("the CLI in the desktop app's folder is the app's device, and the two take 
 
 		// The app locked: the CLI pairs the laptop into the app's vault, as the app's device.
 		await desktopLock();
-		const paired = await invite(here, dataDir, (code) =>
-			laptop.runAside(["pair", code, "--device-name", "Laptop", "--name", "Work"]),
+		const paired = await inviteOverAgent(
+			here,
+			dataDir,
+			{ relay: RELAY_URL, password: DESKTOP_PW },
+			(code) => laptop.runAside(["pair", code, "--device-name", "Laptop", "--name", "Work"]),
 		);
 		expect(paired.added).toBe("Laptop");
 		expect(paired.joined.json.success).toBe(true);

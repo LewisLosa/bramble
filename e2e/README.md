@@ -7,7 +7,7 @@ two are CI-safe.
 | --- | --- | --- | --- |
 | `extension/` | `pnpm test:e2e` | a built extension | popup + background/offscreen + storage glue |
 | `extension/transport-race/` | `pnpm test:transport-race` | `FIREFOX_BINARY` for the Firefox project | the browser's own request/reply primitive |
-| `sync/` | `pnpm test:e2e:sync` | nothing (servers auto-start) | two peers pairing over real WebRTC |
+| `sync/` | `pnpm test:e2e:sync` | a CLI build for `cli-pair` (servers auto-start) | two peers pairing over real WebRTC, or the relay |
 | `android/` | `pnpm test:e2e:android` | a device attached | the **shipped** app: uniffi Rust core, native storage |
 | `desktop-link/` | `pnpm test:e2e:desktop-link` | macOS (builds the desktop app) | the real desktop app and extension, linked over native messaging |
 
@@ -252,6 +252,15 @@ the signatures out of both stored rosters to recreate the pre-2026-07-09 world, 
 and asserts the extension re-signs itself through the real host and that the peer converges on that
 signature. The unit tests mock the shell, so this is the only place a silently no-op backfill (a
 mis-wired host declines, and the code returns rather than throwing) is caught.
+
+`cli-pair.spec.ts` pairs the command-line app (docs/cli.md) with the extension, each way: the CLI
+joins by the extension's short code, and the extension joins by the code `bramble pair --invite`
+shows, spoken to the CLI's agent as a terminal does (`cli-helpers.ts`, which the desktop-link spec
+uses too). Both check that the two show the same symbols before approving, and that edits cross.
+The CLI has no WebRTC, so it all goes through the relay. Its folder is a temp `BRAMBLE_CLI_HOME`,
+which touches no keychain. It runs the CLI's debug build (`cargo build` in `clients/cli/src-rust`,
+after `pnpm --filter @vault/platform-cli run build`), or the binary `BRAMBLE_CLI_BIN` names, as CI
+passes its release build from the `cli` job.
 
 The specs that run against a released extension take it from `BRAMBLE_OLD_EXTENSION`: one build,
 or several joined with `:`. Each names the versions it needs and skips, saying so, without one that
