@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type BackgroundHarness,
+	defaultOffscreen,
 	extensionSender,
 	loadBackground,
 	pageSender,
@@ -236,6 +237,27 @@ describe("CORNER_PROMPT_QUERY (post-navigation poll)", () => {
 		const { resp } = await bg.send({ type: "CORNER_PROMPT_QUERY" }, pageSender("newsite.com", 5));
 		expect(resp).toEqual({ ok: true, data: null });
 		expect(bg.state.session["capture.pending.5.newsite.com"]).toBeUndefined();
+	});
+
+	it("keeps a sign-in submitted while the vault unlocks, and offers it after", async () => {
+		let letGo!: () => void;
+		const held = new Promise<void>((resolve) => (letGo = resolve));
+		const bg = await loadBackground({
+			offscreen: async (msg) => {
+				if (msg.type === "CRYPTO_UNWRAP_PASSWORD_SLOT") await held;
+				return defaultOffscreen(msg);
+			},
+		});
+		const unlocking = bg.send({ type: "CRYPTO_UNWRAP_PASSWORD_SLOT", payload: {} });
+		await bg.flush();
+		await bg.send(
+			{ type: "CORNER_PROMPT_CAPTURE", payload: { username: "bob", password: "pw" } },
+			pageSender("newsite.com", 5),
+		);
+		letGo();
+		await unlocking;
+		const { resp } = await bg.send({ type: "CORNER_PROMPT_QUERY" }, pageSender("newsite.com", 5));
+		expect(resp.data).toMatchObject({ kind: "save-login", password: "pw", locked: false });
 	});
 
 	it("returns null when nothing is stashed", async () => {

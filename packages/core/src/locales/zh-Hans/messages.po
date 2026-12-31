@@ -3674,6 +3674,14 @@ msgstr "登录信息"
 msgid "Login ID"
 msgstr "登录 ID"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "登录信息未保存"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "登录信息未更新"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

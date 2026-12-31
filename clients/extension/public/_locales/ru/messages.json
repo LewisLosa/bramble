@@ -71,6 +71,14 @@
 		"message": "Обновить",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "Логин не обновлён",
+		"description": "Note on the corner card: the saved login wasn't updated. The card stays, with Save as new."
+	},
+	"loginNotSaved": {
+		"message": "Логин не сохранён",
+		"description": "Note on the corner card: the new login wasn't saved. The card stays, to try again."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "Разблокировать и обновить",
 		"description": "Primary button when the vault is locked: unlock, then update."

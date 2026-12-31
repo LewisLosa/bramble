@@ -269,6 +269,6 @@ export function dedupeCapture(
 	return { kind: "save", others: candidates };
 }
 
-function sameUsername(a: string, b: string): boolean {
+export function sameUsername(a: string, b: string): boolean {
 	return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

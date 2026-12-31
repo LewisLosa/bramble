@@ -3674,6 +3674,14 @@ msgstr "פרטי כניסה"
 msgid "Login ID"
 msgstr "מזהה כניסה"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "פרטי הכניסה לא נשמרו"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "פרטי הכניסה לא עודכנו"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

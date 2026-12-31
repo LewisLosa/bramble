@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
 	vouched: true,
 	justVouched: false,
 	sent: [] as unknown[],
+	// What the background answers a save with, in turn; it has it, once these run out.
+	replies: [] as ({ ok: boolean; error?: string } | undefined)[],
 	dir: "ltr" as "ltr" | "rtl",
 }));
 
@@ -27,7 +29,10 @@ vi.mock("./lifecycle", () => ({
 	isExtensionAlive: () => true,
 	markExtensionDead: vi.fn(),
 	onTeardown: vi.fn(),
-	safeRequest: async () => undefined,
+	safeRequest: async (m: unknown) => {
+		h.sent.push(m);
+		return h.replies.length > 0 ? h.replies.shift() : { ok: true };
+	},
 	safeSendMessage: (m: unknown) => h.sent.push(m),
 }));
 vi.mock("./content-api", () => ({
@@ -74,6 +79,7 @@ beforeEach(() => {
 	h.vouched = true;
 	h.justVouched = false;
 	h.sent = [];
+	h.replies = [];
 	h.dir = "ltr";
 });
 
@@ -136,13 +142,52 @@ describe("save and update consent", () => {
 	};
 	const updated = {
 		type: "CORNER_PROMPT_RESPONSE",
-		payload: { promptId: "p5", action: "update", chosenEntryId: "e1" },
+		payload: { promptId: "p5", action: "update", chosenEntryId: "e1", chosenUsername: "alice" },
 	};
 	/** A pointer click (detail 1), or the click a key press on a focused button makes (detail 0). */
 	const press = (root: ShadowRoot, action: string, detail: number) =>
 		root
 			.querySelector(`[data-tp-action="${action}"]`)
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
+
+	const alert = (root: ShadowRoot) => root.querySelector('[role="alert"]')?.textContent;
+
+	it("stays up when the update is refused, says so, and takes Save as new", async () => {
+		h.replies = [{ ok: false, error: "worker detail" }];
+		const root = mount(update);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(alert(root)).toBe("loginNotUpdated");
+		expect(root.textContent).not.toContain("worker detail");
+
+		vi.advanceTimersByTime(600);
+		press(root, "save-new", 1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(h.sent.at(-1)).toMatchObject({ payload: { promptId: "p5", action: "save-new" } });
+		expect(document.getElementById("bramble-corner-prompt")).toBeNull();
+	});
+
+	// The page went into the back/forward cache with the answer on its way.
+	it("asks again when the reply is lost, and closes when it was saved", async () => {
+		h.replies = [undefined, { ok: true }];
+		const root = mount(update);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(h.sent).toEqual([updated, updated]);
+		expect(document.getElementById("bramble-corner-prompt")).toBeNull();
+	});
+
+	it("leaves the next card alone when an earlier one's save fails", async () => {
+		h.replies = [{ ok: false }];
+		const root = mount(update);
+		vi.advanceTimersByTime(600);
+		press(root, "update", 1);
+		const next = mount({ ...update, promptId: "next" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(alert(next)).toBeUndefined();
+	});
 
 	it("ignores Update in the first moments after the card appears", () => {
 		const root = mount(update);
@@ -415,6 +460,17 @@ describe("save card username", () => {
 		expect(document.getElementById("bramble-corner-prompt")).toBeNull();
 	});
 
+	it("keeps what was typed when the save fails, for another try", async () => {
+		h.replies = [{ ok: false }];
+		const { root, id, pings, click } = card();
+		handleCornerField({ id, op: "value", value: "carol" });
+		click("save");
+		handleCornerField({ id, op: "value", value: "carol", flush: pings[0]?.n });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(root.querySelector('[role="alert"]')?.textContent).toBe("loginNotSaved");
+		expect(handleCornerField({ id, op: "open" })).toEqual({ ok: true, data: { value: "carol" } });
+	});
+
 	it("saves the last text the frame pushed if it never answers", async () => {
 		const { id, click } = card();
 		handleCornerField({ id, op: "value", value: "carol" });
@@ -555,7 +611,12 @@ describe("update card with two logins for the site", () => {
 		expect(h.sent).toEqual([
 			{
 				type: "CORNER_PROMPT_RESPONSE",
-				payload: { promptId: "p3", action: "update", chosenEntryId: "family" },
+				payload: {
+					promptId: "p3",
+					action: "update",
+					chosenEntryId: "family",
+					chosenUsername: "family@proton.me",
+				},
 			},
 		]);
 	});
@@ -625,7 +686,12 @@ describe("save card with the site's other logins", () => {
 		ids[1]?.click();
 		root.querySelector<HTMLElement>('[data-tp-action="update"]')?.click();
 		expect(h.sent).toEqual(
-			reply({ action: "update", chosenEntryId: "c", editedUsername: "bob@example.com" }),
+			reply({
+				action: "update",
+				chosenEntryId: "c",
+				chosenUsername: "carol@example.com",
+				editedUsername: "bob@example.com",
+			}),
 		);
 	});
 
@@ -635,7 +701,12 @@ describe("save card with the site's other logins", () => {
 		root.querySelector<HTMLInputElement>('input[value="c"]')?.click();
 		root.querySelector<HTMLElement>('[data-tp-action="update"]')?.click();
 		expect(h.sent).toEqual(
-			reply({ action: "update", chosenEntryId: "c", editedUsername: "carol.s@example.com" }),
+			reply({
+				action: "update",
+				chosenEntryId: "c",
+				chosenUsername: "carol@example.com",
+				editedUsername: "carol.s@example.com",
+			}),
 		);
 
 		h.sent.length = 0;

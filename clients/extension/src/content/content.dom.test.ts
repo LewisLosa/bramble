@@ -3143,6 +3143,15 @@ describe("content: the save card's Username frame", () => {
 	});
 });
 
+describe("content: a save that failed after its card closed", () => {
+	it("asks the background for the card again", async () => {
+		const { queryCornerPrompt } = await import("./corner-prompt");
+		vi.mocked(queryCornerPrompt).mockClear();
+		onMessage?.({ type: "CORNER_PROMPT_REOFFER" }, {}, () => {});
+		expect(queryCornerPrompt).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("content: icon mode marks every field with something to offer", () => {
 	const logins = [
 		{ id: "1", name: "GitHub", secondary: "alice@example.com" },

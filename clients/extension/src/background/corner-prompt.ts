@@ -11,12 +11,19 @@ import { queueIconFetch, savedWantsIcon } from "@core/entry-icons/fetch-queue";
 import type { Entry, EntryData, LoginEntryData } from "@core/hooks/useVault";
 import { heldVersions, nextCausal, nextVersion } from "@core/sync";
 import { loginUriProjection, pinPortedLogin } from "@core/vault/autofill-index";
-import { loginIdOf } from "@core/vault/custom-fields";
+import { fillUsername, loginIdOf } from "@core/vault/custom-fields";
 import { normalizeEntryData } from "@core/vault/entry-normalize";
 import { stampedPlaintext } from "@core/vault/parts";
 import { withPasswordChangelog } from "@core/vault/password-changelog";
+import { namedLock } from "@core/vault/write-lock";
 import type { EncryptedEntry } from "@core/vault-format";
-import { type DedupeOutcome, effectivePort, hostnameMatches, registrableDomain } from "../dedupe";
+import {
+	type DedupeOutcome,
+	effectivePort,
+	hostnameMatches,
+	registrableDomain,
+	sameUsername,
+} from "../dedupe";
 import { api } from "../platform-api";
 import { isExtensionDocument } from "../sender";
 import { CORNER_HANDOFF_KEY } from "../session-keys";
@@ -24,9 +31,8 @@ import { extensionStorage } from "../storage";
 import {
 	addLoginEntry,
 	dedupeCapture,
-	getIndexEntry,
-	hydrateAutofillIndexFromDisk,
 	hydrateOpenIndexes,
+	refreshAutofillIndex,
 	sameSiteAsTop,
 	updateLoginCredentials,
 	vaultsWithLoginFor,
@@ -39,7 +45,7 @@ import { vaultChoice, vaultForNew } from "./save-vault";
 import { scheduleAutoLock, vaultIsOpen } from "./session";
 import { nextStamp } from "./sync-clock";
 import { broadcastVaultChanged, changeVaultEntries } from "./vault-io";
-import { type EntryRef, listedVaultLabels, splitRowId, vaultsForPages } from "./vault-rows";
+import { listedVaultLabels, splitRowId, vaultsForPages } from "./vault-rows";
 
 // Session stash for an in-flight capture, keyed one per eTLD+1.
 export const CAPTURE_KEY_PREFIX = "capture.pending.";
@@ -70,8 +76,9 @@ interface PendingCapture {
 interface CornerHandoff {
 	capture: PendingCapture;
 	vaultId: string;
-	/** The login picked to update. */
+	/** The login picked to update, and its username as the card showed it. */
 	entryId?: string;
+	shownUsername?: string;
 	/** "Save as new": the user overruled dedupe. */
 	asNew?: boolean;
 }
@@ -123,6 +130,25 @@ async function writePendingCapture(capture: PendingCapture): Promise<void> {
 
 async function clearPendingCapture(tabId: number, etld1: string): Promise<void> {
 	await api.storage.session.remove(captureStashKey(tabId, etld1));
+}
+
+// The prompts whose login is in its vault, by id only, so a card answered again (a page gone Back
+// to) closes instead of saving twice.
+const SAVED_PROMPTS_KEY = "corner.savedPrompts";
+const MAX_SAVED_PROMPTS = 50;
+
+async function savedPrompts(): Promise<string[]> {
+	const stored = await api.storage.session.get(SAVED_PROMPTS_KEY);
+	return (stored[SAVED_PROMPTS_KEY] as string[] | undefined) ?? [];
+}
+
+/** A capture's login is in its vault. Leaves a later sign-in parked in the same tab alone. */
+async function settleCapture({ promptId, tabId, etld1 }: PendingCapture): Promise<void> {
+	const saved = [...(await savedPrompts()), promptId].slice(-MAX_SAVED_PROMPTS);
+	await api.storage.session.set({ [SAVED_PROMPTS_KEY]: saved });
+	if ((await readPendingCapture(tabId, etld1))?.promptId === promptId) {
+		await clearPendingCapture(tabId, etld1);
+	}
 }
 
 /** Dedupe outcome for a capture against these vaults. A signup forces a fresh save unless its
@@ -254,79 +280,105 @@ async function commitCornerSave(capture: PendingCapture, vaultId: string): Promi
 	await broadcastVaultChanged(vaultId);
 }
 
-/** Overwrite an existing login's password (and username, when the capture has one) with a captured credential. */
-async function commitCornerUpdate(
+/** Throws unless the login, as it is in the vault now, is one this capture may be written to. */
+function checkUpdateTarget(
+	login: EntryData,
 	capture: PendingCapture,
-	{ vaultId, entryId }: EntryRef,
-	indexEntry: LoginIndexEntry,
-): Promise<void> {
-	// A password-change form has no username field, so the capture's username is empty; keep the
-	// entry's existing username in that case rather than blanking it (only the password rotates).
-	const username = capture.username || indexEntry.username;
+	shownUsername: string | undefined,
+): asserts login is LoginEntryData {
+	if (login.type !== "login" || login.archivedAt !== undefined) {
+		throw new Error("update target is not an active login");
+	}
 	// Parity with authorizeFill: only overwrite a login the captured hostname matches, so a
 	// capture on site A can never be written into site B's entry. See docs/sec-audit-7726.md (A4).
-	if (!hostnameMatches(indexEntry, capture.hostname, capture.port, capture.pageUrl)) {
+	const sites = { ...loginUriProjection(login), subdomainMatch: login.subdomainMatch };
+	if (!hostnameMatches(sites, capture.hostname, capture.port, capture.pageUrl)) {
 		throw new Error("update target is not offered on this origin");
 	}
+	// Another account's by now, unless it has the username the card showed or the captured one. Not
+	// the captured one alone: a password-change form has none, and an update may change it.
+	const now = [login.username, fillUsername(login)];
+	const expected = [shownUsername, capture.username || undefined];
+	if (!expected.some((name) => name !== undefined && now.some((n) => sameUsername(n, name)))) {
+		throw new Error("update target has another username");
+	}
+}
+
+/** Overwrite an existing login's password (and username, when the capture has one) with a captured
+ * credential. Goes by the login on disk: the index can be behind what sync wrote. Says "gone" when
+ * it isn't there, and null when it has the credential already. */
+async function commitCornerUpdate(
+	capture: PendingCapture,
+	vaultId: string,
+	entryId: string,
+	shownUsername: string | undefined,
+): Promise<"update" | "gone" | null> {
+	let updated: LoginEntryData | undefined;
+	let gone = false;
 	await changeVaultEntries(vaultId, async (entries, payload) => {
-		const next: EncryptedEntry[] = [];
-		for (const enc of entries) {
-			if (enc.id !== entryId) {
-				next.push(enc);
-				continue;
-			}
-			const dec = await sendToOffscreen({
-				type: "CRYPTO_DECRYPT",
-				vaultId,
-				payload: {
-					ciphertext: enc.ciphertext,
-					iv: enc.iv,
-					wrappedDek: enc.wrappedDek,
-					dekIv: enc.dekIv,
-				},
-			});
-			if (!dec.ok || typeof dec.data !== "string") {
-				throw new Error(`decrypt entry failed: ${dec.error ?? "no data"}`);
-			}
-			const prev = normalizeEntryData(JSON.parse(dec.data));
-			const hlc = await nextStamp();
-			const held = heldVersions(payload, enc.id);
-			const v = nextVersion({ hlc, bases: [enc], held });
-			// As an edit in the app: the replaced password goes into the history.
-			const updated: EntryData = withPasswordChangelog(
-				{
-					...prev,
-					id: enc.id,
-					// A login filled from its Login ID keeps its Username (docs/custom-fields.md).
-					username:
-						prev.type === "login" && loginIdOf(prev.customFields) === username
-							? prev.username
-							: username,
-					password: capture.password,
-					// The old password's result; the detail view re-checks the new one when opened.
-					breach: undefined,
-					updatedAt: v.hlc.wall,
-				} as Entry,
-				{ ...prev, id: enc.id } as Entry,
-				v.hlc.wall,
-			);
-			const reenc = await sendToOffscreen({
-				type: "CRYPTO_ENCRYPT",
-				vaultId,
-				payload: {
-					plaintextJson: stampedPlaintext(enc.id, updated, { data: prev, version: enc }, v.hlc),
-				},
-			});
-			if (!reenc.ok || !reenc.data) {
-				throw new Error(`reencrypt entry failed: ${reenc.error ?? "no data"}`);
-			}
-			const fresh = reenc.data as Omit<EncryptedEntry, "id" | "hlc">;
-			next.push({ id: enc.id, ...fresh, hlc: v.hlc, ...v.causal });
+		const enc = entries.find((e) => e.id === entryId);
+		if (!enc) {
+			gone = true;
+			return null;
 		}
-		return next;
+		const dec = await sendToOffscreen({
+			type: "CRYPTO_DECRYPT",
+			vaultId,
+			payload: {
+				ciphertext: enc.ciphertext,
+				iv: enc.iv,
+				wrappedDek: enc.wrappedDek,
+				dekIv: enc.dekIv,
+			},
+		});
+		if (!dec.ok || typeof dec.data !== "string") {
+			throw new Error(`decrypt entry failed: ${dec.error ?? "no data"}`);
+		}
+		const prev = normalizeEntryData(JSON.parse(dec.data));
+		checkUpdateTarget(prev, capture, shownUsername);
+		// A password-change form has no username, and a login filled from its Login ID keeps its
+		// Username (docs/custom-fields.md).
+		const username =
+			!capture.username || loginIdOf(prev.customFields) === capture.username
+				? prev.username
+				: capture.username;
+		if (prev.password === capture.password && sameUsername(prev.username, username)) return null;
+		const hlc = await nextStamp();
+		const held = heldVersions(payload, enc.id);
+		const v = nextVersion({ hlc, bases: [enc], held });
+		// As an edit in the app: the replaced password goes into the history.
+		updated = withPasswordChangelog(
+			{
+				...prev,
+				id: enc.id,
+				username,
+				password: capture.password,
+				// The old password's result; the detail view re-checks the new one when opened.
+				breach: undefined,
+				updatedAt: v.hlc.wall,
+			} as Entry,
+			{ ...prev, id: enc.id } as Entry,
+			v.hlc.wall,
+		) as LoginEntryData;
+		const reenc = await sendToOffscreen({
+			type: "CRYPTO_ENCRYPT",
+			vaultId,
+			payload: {
+				plaintextJson: stampedPlaintext(enc.id, updated, { data: prev, version: enc }, v.hlc),
+			},
+		});
+		if (!reenc.ok || !reenc.data) {
+			throw new Error(`reencrypt entry failed: ${reenc.error ?? "no data"}`);
+		}
+		const fresh = reenc.data as Omit<EncryptedEntry, "id" | "hlc">;
+		const next = { id: enc.id, ...fresh, hlc: v.hlc, ...v.causal };
+		return entries.map((e) => (e === enc ? next : e));
 	});
-	updateLoginCredentials({ vaultId, entryId }, username, capture.password);
+	if (gone) return "gone";
+	if (!updated) return null;
+	updateLoginCredentials({ vaultId, entryId }, fillUsername(updated), capture.password);
 	await broadcastVaultChanged(vaultId);
+	return "update";
 }
 
 /** Write an answered card into its vault, which is open. Says what it did, if anything. */
@@ -334,26 +386,34 @@ async function commitCapture({
 	capture,
 	vaultId,
 	entryId,
+	shownUsername,
 	asNew,
 }: CornerHandoff): Promise<"save" | "update" | null> {
-	await hydrateAutofillIndexFromDisk(vaultId);
+	// Sync may have written since the index was built: without this a login that came in is saved
+	// twice, and autofill keeps a password that changed.
+	await refreshAutofillIndex(vaultId);
 	let target = entryId;
+	let username = shownUsername;
 	if (target === undefined && !asNew) {
 		// Again now: the username may have been edited, or the vault just unlocked.
 		const outcome = captureOutcome(capture, [vaultId]);
 		if (outcome.kind === "exact") return null;
 		// Several logins and none picked: guessing one overwrites another account's password.
 		if (outcome.kind === "update" && outcome.candidates.length === 1) {
-			target = splitRowId(outcome.candidates[0]!.id, [vaultId]).entryId;
+			const only = outcome.candidates[0]!;
+			target = splitRowId(only.id, [vaultId]).entryId;
+			username = only.username;
 		}
 	}
-	const login = target === undefined ? undefined : getIndexEntry({ vaultId, entryId: target });
+	let done: "save" | "update" | "gone" | null = "gone";
+	if (target !== undefined) done = await commitCornerUpdate(capture, vaultId, target, username);
 	// A login picked and gone since is saved as a new one, over losing the password.
-	const update = target !== undefined && login?.type === "login";
-	if (update) await commitCornerUpdate(capture, { vaultId, entryId: target! }, login);
-	else await commitCornerSave(capture, vaultId);
+	if (done === "gone") {
+		await commitCornerSave(capture, vaultId);
+		done = "save";
+	}
 	await scheduleAutoLock(vaultId);
-	return update ? "update" : "save";
+	return done;
 }
 
 /** Dedupe a capture and, if it warrants a prompt, stash it and show the corner card. The card is
@@ -480,7 +540,9 @@ async function answeredCard(
 		// The username stays editable on the card, so honor an edit on every path.
 		capture: response.editedUsername ? { ...capture, username: response.editedUsername } : capture,
 		vaultId,
-		...(picked && !asNew && response.action !== "save" ? { entryId: picked.entryId } : {}),
+		...(picked && !asNew && response.action !== "save"
+			? { entryId: picked.entryId, shownUsername: response.chosenUsername }
+			: {}),
 		...(asNew ? { asNew } : {}),
 	};
 }
@@ -494,11 +556,18 @@ async function cornerPromptResponse(
 		// Tab, hostname and stash key from the verified sender (the card is drawn in the top frame
 		// only); promptId guards against a stale prompt committing across an unlock cycle.
 		const scope = stashScope(sender);
-		if (!scope) return { ok: true, data: null };
+		const commits = COMMITS.has(response.action);
+		if (!scope) return commits ? { ok: false, error: "no such prompt" } : { ok: true, data: null };
 		const { tabId, etld1, hostname } = scope;
 		const capture = await readPendingCapture(tabId, etld1);
 		if (!capture || capture.promptId !== response.promptId) {
-			// Stale or missing prompt: honor dismiss/never but commit nothing.
+			// Stale or missing prompt: honor dismiss/never but commit nothing, and say a login is saved
+			// only when it was.
+			if (commits) {
+				return (await savedPrompts()).includes(response.promptId)
+					? { ok: true, data: null }
+					: { ok: false, error: "no such prompt" };
+			}
 			if (response.action === "never") await appendNeverSaveSite(hostname);
 			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
@@ -513,20 +582,19 @@ async function cornerPromptResponse(
 			await clearPendingCapture(tabId, etld1);
 			return { ok: true, data: null };
 		}
-		if (!COMMITS.has(response.action)) {
+		if (!commits) {
 			return { ok: false, error: `unknown action: ${response.action}` };
 		}
 		if (response.action === "update" && !response.chosenEntryId) {
 			return { ok: false, error: "update missing chosenEntryId" };
 		}
 		const answer = await answeredCard(capture, response);
+		// Parked until it's in the vault, with the username typed: it may be the only copy of the
+		// password, and one that couldn't be saved is offered again in this tab.
+		if (answer.capture !== capture) await writePendingCapture(answer.capture);
 		if (vaultIsOpen(answer.vaultId)) {
-			try {
-				await commitCapture(answer);
-			} finally {
-				// Always clear, else a lingering stash re-surfaces the card on every reload.
-				await clearPendingCapture(tabId, etld1);
-			}
+			await commitCapture(answer);
+			await settleCapture(answer.capture);
 		} else {
 			// Locked, or it has locked since the card came up. Unlocking it picks this up again.
 			await api.storage.session.set({ [CORNER_HANDOFF_KEY]: answer });
@@ -553,23 +621,28 @@ async function cornerFlushHandoff(): Promise<MessageEnvelope> {
 		if (!vaultIsOpen(handoff.vaultId)) {
 			return { ok: false, error: "vault still locked" };
 		}
-		// Committing now: clear first so a racing duplicate flush cannot double-write.
 		await api.storage.session.remove(CORNER_HANDOFF_KEY);
-		let saved: "save" | "update" | null = null;
-		try {
-			saved = await commitCapture(handoff);
-		} finally {
-			await clearPendingCapture(handoff.capture.tabId, handoff.capture.etld1);
-		}
-		// The corner card is long gone by the time this lands, so tell the UI that just unlocked
-		// to confirm it. Best-effort: no receiver is fine.
-		if (saved) {
+		const { capture } = handoff;
+		// Its card came back with the page and was answered again, once the vault was open.
+		if ((await savedPrompts()).includes(capture.promptId)) return { ok: true, data: false };
+		// The corner card is long gone by the time this lands, so tell the UI that just unlocked how
+		// it went. Best-effort: no receiver is fine.
+		const report = (kind: string) =>
 			void api.runtime
-				.sendMessage({
-					type: "CORNER_SAVED",
-					payload: { kind: saved, hostname: handoff.capture.hostname },
-				})
+				.sendMessage({ type: "CORNER_SAVED", payload: { kind, hostname: capture.hostname } })
 				.catch(() => {});
+		try {
+			const saved = await commitCapture(handoff);
+			await settleCapture(capture);
+			if (saved) report(saved);
+		} catch (err) {
+			report(handoff.entryId === undefined ? "not-saved" : "not-updated");
+			// Has the page ask for the card again. The capture itself isn't sent: the tab may be on
+			// another site by now.
+			void api.tabs
+				.sendMessage(capture.tabId, { type: "CORNER_PROMPT_REOFFER" }, { frameId: 0 })
+				.catch(() => {});
+			throw err;
 		}
 		return { ok: true, data: true };
 	} catch (err) {
@@ -604,6 +677,13 @@ async function cornerFieldRelay(
 
 on("CORNER_PROMPT_CAPTURE", cornerPromptCapture);
 on("CORNER_PROMPT_QUERY", cornerPromptQuery);
-on("CORNER_PROMPT_RESPONSE", cornerPromptResponse);
-on("CORNER_FLUSH_HANDOFF", extensionOnly(cornerFlushHandoff));
+// One answer at a time, so a second one to the same card finds the first one's login saved.
+const answering = namedLock("bramble:corner-answer");
+on("CORNER_PROMPT_RESPONSE", (message, sender) =>
+	answering(() => cornerPromptResponse(message, sender)),
+);
+on(
+	"CORNER_FLUSH_HANDOFF",
+	extensionOnly(() => answering(cornerFlushHandoff)),
+);
 on("CORNER_FIELD", cornerFieldRelay);

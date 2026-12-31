@@ -317,6 +317,8 @@ export interface CornerPromptResponse {
 	action: CornerPromptResponseAction;
 	/** For `update`: which candidate the user chose. For `save-new`, the one beside it, whose vault it goes in. */
 	chosenEntryId?: string;
+	/** That login's username as the card showed it. */
+	chosenUsername?: string;
 	/** The vault picked for a new login. */
 	vaultId?: string;
 	/** For `save` / `save-unlock-first`: the user can edit the username before saving. */

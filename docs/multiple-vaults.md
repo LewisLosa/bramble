@@ -1940,7 +1940,7 @@ Underneath:
 - The chosen vault id goes in `CORNER_PROMPT_RESPONSE` and in the parked `CornerHandoff`.
   `commitCornerSave`, `commitCornerUpdate` and `savePlacement` take it for both the file and the key.
   The background checks that it's a vault in the registry and still open at commit, and for an update
-  that the login is in that vault's index and saved for the page's host. If the vault locked in
+  that the login on that vault's disk is saved for the page's host. If the vault locked in
   between, the handoff is parked for it and its unlock screen opens.
 - `cornerFlushHandoff` commits a handoff only into the vault it names, once that vault is open.
 - The duplicate check (`captureOutcome`) looks in every open vault, so a login saved to one doesn't

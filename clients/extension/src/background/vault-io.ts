@@ -37,19 +37,24 @@ export async function writeVault(blob: Uint8Array, vaultId?: string): Promise<vo
 	await extensionStorage.writeVaultBlob(blob, vaultId);
 }
 
+/** The entries to write in place of these, or null to write nothing. */
+type EntryChange = (
+	entries: EncryptedEntry[],
+	payload: EntriesPayload,
+) => Promise<EncryptedEntry[] | null>;
+
 /** Read a vault, change its entries and write it back as one step under the vault write lock, so
  * no other writer's save, in a view or in this worker, lands between the read and the write. Only
  * for what the user saves: it's noted as a save for backups. */
-export async function changeVaultEntries(
-	vaultId: string,
-	mutate: (entries: EncryptedEntry[], payload: EntriesPayload) => Promise<EncryptedEntry[]>,
-): Promise<void> {
+export async function changeVaultEntries(vaultId: string, mutate: EntryChange): Promise<void> {
 	// Waits its turn for as long as that takes: what it saves is held nowhere else.
 	const stop = keepAwake();
+	let wrote = false;
 	try {
 		await withVaultWriteLock(async () => {
 			const blob = await readAndDecodeVault(vaultId);
 			const outer = await reencryptOuterWithEntryChange(blob, mutate, vaultId);
+			if (!outer) return;
 			await writeVault(
 				encodeVaultBlob({
 					slots: blob.slots,
@@ -58,11 +63,12 @@ export async function changeVaultEntries(
 				}),
 				vaultId,
 			);
+			wrote = true;
 		});
 	} finally {
 		stop();
 	}
-	await noteSave(extensionStorage, vaultId);
+	if (wrote) await noteSave(extensionStorage, vaultId);
 }
 
 /**
@@ -108,9 +114,9 @@ export async function sealOver(
  * omitted resolves to the active vault. */
 export async function reencryptOuterWithEntryChange(
 	currentBlob: VaultBlob,
-	mutate: (entries: EncryptedEntry[], payload: EntriesPayload) => Promise<EncryptedEntry[]>,
+	mutate: EntryChange,
 	vaultId?: string,
-): Promise<{ entriesIv: Uint8Array; entriesCiphertext: Uint8Array; entryCount: number }> {
+): Promise<{ entriesIv: Uint8Array; entriesCiphertext: Uint8Array; entryCount: number } | null> {
 	let payload: EntriesPayload;
 	if (currentBlob.entriesCiphertext.length === 0) {
 		payload = emptyEntriesPayload();
@@ -135,6 +141,7 @@ export async function reencryptOuterWithEntryChange(
 		}
 	}
 	const mutated = await mutate(payload.entries, payload);
+	if (!mutated) return null;
 	// Spread the payload rather than naming its fields: the mutate callbacks only add and
 	// replace entries, so everything else has to survive verbatim. Naming them dropped
 	// `settings` on every background write, so a corner-prompt save or a passkey create erased

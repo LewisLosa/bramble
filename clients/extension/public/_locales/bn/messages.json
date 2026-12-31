@@ -71,6 +71,14 @@
 		"message": "আপডেট করুন",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "লগইন আপডেট করা হয়নি",
+		"description": "Note on the corner card: the saved login wasn't updated. The card stays, with Save as new."
+	},
+	"loginNotSaved": {
+		"message": "লগইন সেভ করা হয়নি",
+		"description": "Note on the corner card: the new login wasn't saved. The card stays, to try again."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "আনলক করে আপডেট করুন",
 		"description": "Primary button when the vault is locked: unlock, then update."

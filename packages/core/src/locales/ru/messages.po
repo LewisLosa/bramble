@@ -3674,6 +3674,14 @@ msgstr "Логин"
 msgid "Login ID"
 msgstr "Идентификатор логина"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "Логин не сохранён"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "Логин не обновлён"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

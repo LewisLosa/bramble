@@ -2305,6 +2305,13 @@ try {
 			return false;
 		}
 
+		// An "Unlock & save" that failed after its card closed. This page asks for it as any load does,
+		// so the background checks the site again.
+		if (message?.type === "CORNER_PROMPT_REOFFER") {
+			queryCornerPrompt();
+			return false;
+		}
+
 		if (message?.type === "DESKTOP_FILL") {
 			// A credential the desktop app is filling on this browser's behalf. It does NOT go through
 			// AUTOFILL_SELECT: that reads this browser's own index, which is empty while locked, and

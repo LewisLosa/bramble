@@ -1057,7 +1057,9 @@ top-right card offering to save or update.
   kind it is handed (`save-login` or `update-login`).
 - Each capture gets a `promptId` UUID that rides the round-trip back on the
   response. A stale prompt (vault locked then unlocked, page restored from
-  bfcache) cannot commit, because its id no longer matches the live stash.
+  bfcache) cannot commit, because its id no longer matches the live stash. One
+  that was saved already is remembered by id (`corner.savedPrompts`), so its card
+  answered again closes and writes nothing.
 - An `update-login` prompt lists candidate logins whose stored password differs
   from the submitted one. More than one candidate shows a radio group. When the
   update would change a username, the card shows the one it will write.
@@ -1068,6 +1070,20 @@ top-right card offering to save or update.
 - On `save`, an unambiguous single update-candidate is upgraded to an update;
   multiple candidates mean the user explicitly chose "Save", so it stays a new
   entry (supports multiple accounts on one site).
+- An update goes by the login on disk, decrypted under the write lock, not by the
+  index the card was built from: sync may have written since. A password that
+  changed meanwhile is overwritten and goes into the history, and a login that has
+  the captured one already is not written, only the index is rebuilt.
+- An update is refused (`checkUpdateTarget`) when the login is archived, no longer
+  matches the captured site, or is under another username: neither the one the
+  card showed (`chosenUsername`) nor the captured one. The captured one alone won't
+  do: a password-change form has none, and an update may be what gives the login
+  its username. A login's Login ID counts as its username. A login that is gone is
+  saved as a new one.
+- The card closes only once the background says the login is in the vault, or
+  parked for an unlock. Otherwise it stays with **Login not updated** or **Login
+  not saved** over its buttons, so **Save as new** is still there. The stash is
+  cleared by a save, a dismiss or **Never for this site**, never by a failure.
 
 When no vault is open the background cannot dedupe (no index). The card's
 primary button becomes "Unlock & save" and the response action becomes
@@ -1086,6 +1102,11 @@ Username box stays empty and hidden, the Username frame (which the page can't
 read) shows the username, and there is no Password row or **Show**. The
 commit itself goes through the background, which writes directly to
 `chrome.storage.local` (headless, no gesture; see [storage.md](storage.md)).
+
+After **Unlock & save** the card is gone, so the view that unlocked shows a toast
+with how it went. If it failed, the background tells the tab to ask for the card
+again (`CORNER_PROMPT_REOFFER`, which carries nothing), and the stash is offered
+under the same rules as after a navigation.
 
 A site that replaces `<body>` after a submit takes the card with it, so a save or
 update card is put back until answered. This is capped, so a page that keeps

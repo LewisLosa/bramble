@@ -3674,6 +3674,14 @@ msgstr "اطلاعات ورود"
 msgid "Login ID"
 msgstr "شناسه ورود"
 
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not saved"
+msgstr "اطلاعات ورود ذخیره نشد"
+
+#: packages/core/src/app/components/CornerSavedToast.tsx
+msgid "Login not updated"
+msgstr "اطلاعات ورود به‌روزرسانی نشد"
+
 #. placeholder {0}: data.name
 #. placeholder {0}: info.hostname
 #: packages/core/src/app/components/CornerSavedToast.tsx

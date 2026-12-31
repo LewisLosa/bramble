@@ -939,6 +939,12 @@ export async function hydrateAutofillIndexFromDisk(vaultId?: string): Promise<bo
 	return promise;
 }
 
+/** Rebuild an open vault's index over the one it has. One that can't be read leaves that in place. */
+export async function refreshAutofillIndex(vaultId: string): Promise<void> {
+	const owner = autofillSessionOwner(vaultId);
+	if (owner) await hydrateIndexForOwner(owner, revisionOf(vaultId));
+}
+
 /** Bring up every open vault's index, for a page that may draw on any of them. */
 export async function hydrateOpenIndexes(): Promise<void> {
 	await Promise.all(openVaultIds().map((vaultId) => hydrateAutofillIndexFromDisk(vaultId)));

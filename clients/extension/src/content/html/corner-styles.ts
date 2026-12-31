@@ -297,6 +297,11 @@ ${themeTokens(".tp-card")}
 				color: var(--tp-muted);
 				font-size: calc(12px * var(--tp-text-scale, 1));
 			}
+			/* What went wrong reads as the card's own text, not as an aside. */
+			.tp-hint[role="alert"] {
+				color: var(--tp-foreground);
+				font-size: calc(14px * var(--tp-text-scale, 1));
+			}
 			.tp-actions {
 				display: flex;
 				gap: 6px;

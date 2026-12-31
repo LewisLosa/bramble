@@ -239,7 +239,12 @@ describe("commit: a new login is sealed inside the write lock", () => {
 			},
 			pageSender("newsite.com", 5),
 		);
-		expect(order.slice(0, 2)).toEqual(["CRYPTO_DECRYPT_OUTER", "CRYPTO_ENCRYPT"]);
+		// The first read brings the index up to date, before the lock.
+		expect(order.slice(0, 3)).toEqual([
+			"CRYPTO_DECRYPT_OUTER",
+			"CRYPTO_DECRYPT_OUTER",
+			"CRYPTO_ENCRYPT",
+		]);
 	});
 });
 
@@ -280,7 +285,12 @@ describe("commit: update an existing login (password rotation)", () => {
 		const res = await bg.send(
 			{
 				type: "CORNER_PROMPT_RESPONSE",
-				payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "login1" },
+				payload: {
+					promptId: cap.resp.data.promptId,
+					action: "update",
+					chosenEntryId: "login1",
+					chosenUsername: "alice",
+				},
 			},
 			pageSender("example.com", 5),
 		);
@@ -444,6 +454,159 @@ describe("commit: update an existing login (password rotation)", () => {
 		);
 		expect(res.resp.error).toContain("not offered on this origin");
 		expect(vaultChanged(bg)).toBe(false);
+	});
+});
+
+// Sync writes the vault with no window open, so the index the card was built from can be behind it.
+describe("commit: goes by the login in the vault now", () => {
+	const ON_DISK = {
+		type: "login",
+		name: "Example",
+		urls: ["https://example.com"],
+		username: "alice",
+		password: "pw1",
+	};
+	const PAGE = pageSender("example.com", 5);
+	const STASH = "capture.pending.5.example.com";
+
+	/** A vault holding `login` (null for none), with the index still at LOGIN. */
+	async function vaultWith(login: object | null, index: object = LOGIN) {
+		const written: Record<string, any>[] = [];
+		const bg = await loadBackground({
+			sessionSeed: { [TEST_VEK_KEY]: "SEED" },
+			offscreen: (msg) => {
+				const plaintext = JSON.stringify(login);
+				if (msg.type === "CRYPTO_DECRYPT_OUTER" && !login) return defaultOffscreen(msg);
+				if (msg.type === "CRYPTO_DECRYPT") return { ok: true, data: plaintext };
+				if (msg.type === "CRYPTO_DECRYPT_INDEX") {
+					const entries = msg.payload.entries as { id: string }[];
+					return { ok: true, data: entries.map(({ id }) => ({ id, plaintext })) };
+				}
+				if (msg.type === "CRYPTO_ENCRYPT") written.push(JSON.parse(msg.payload.plaintextJson));
+				return commitOffscreen(msg);
+			},
+		});
+		await setAutofillIndex(bg, [index]);
+		return { bg, written };
+	}
+	const capture = async (bg: BackgroundHarness, payload: object = {}) =>
+		(
+			await bg.send(
+				{
+					type: "CORNER_PROMPT_CAPTURE",
+					payload: { username: "alice", password: "ROTATED", ...payload },
+				},
+				PAGE,
+			)
+		).resp.data;
+	const answer = async (bg: BackgroundHarness, payload: object) =>
+		(await bg.send({ type: "CORNER_PROMPT_RESPONSE", payload }, PAGE)).resp;
+	const UPDATE = { action: "update", chosenEntryId: "login1", chosenUsername: "alice" };
+
+	it("updates one renamed and given another password meanwhile, which goes into the history", async () => {
+		const { bg, written } = await vaultWith({ ...ON_DISK, name: "Renamed", password: "phone-pw" });
+		const { promptId } = await capture(bg);
+		expect(await answer(bg, { promptId, ...UPDATE })).toEqual({ ok: true, data: null });
+		expect(written).toHaveLength(1);
+		expect(written[0]).toMatchObject({ name: "Renamed", password: "ROTATED" });
+		expect(written[0]?.passwordChangelog).toMatchObject([{ value: "phone-pw" }]);
+	});
+
+	it.each([
+		["archived", { archivedAt: 1 }],
+		["moved to another site", { urls: ["https://other.test"] }],
+		["another account's", { username: "carol" }],
+	])("leaves one that is %s alone, and keeps the password for Save as new", async (_, change) => {
+		const { bg, written } = await vaultWith({ ...ON_DISK, ...change });
+		const { promptId } = await capture(bg);
+		expect((await answer(bg, { promptId, ...UPDATE })).ok).toBe(false);
+		expect(written).toEqual([]);
+		expect(bg.state.session[STASH]).toMatchObject({ promptId, password: "ROTATED" });
+
+		expect((await answer(bg, { promptId, action: "save-new" })).ok).toBe(true);
+		expect(written).toHaveLength(1);
+		expect(written[0]).toMatchObject({ username: "alice", password: "ROTATED" });
+		expect(bg.state.session[STASH]).toBeUndefined();
+	});
+
+	it("leaves another account's alone on a password-change form, which names none", async () => {
+		const { bg, written } = await vaultWith({ ...ON_DISK, username: "carol" });
+		const { promptId } = await capture(bg, { username: "" });
+		expect((await answer(bg, { promptId, ...UPDATE })).ok).toBe(false);
+		expect(written).toEqual([]);
+	});
+
+	it("names a login saved with its suggested password before the username was typed", async () => {
+		const saved = { username: "", password: "GENERATED" };
+		const { bg, written } = await vaultWith({ ...ON_DISK, ...saved }, { ...LOGIN, ...saved });
+		const { promptId } = await capture(bg, { ...saved, username: "alice", generated: true });
+		expect((await answer(bg, { promptId, ...UPDATE, chosenUsername: "" })).ok).toBe(true);
+		expect(written).toMatchObject([{ username: "alice", password: "GENERATED" }]);
+	});
+
+	it("saves the password as a new login when the one picked is gone", async () => {
+		const { bg, written } = await vaultWith(null);
+		const { promptId } = await capture(bg);
+		expect(await answer(bg, { promptId, ...UPDATE })).toEqual({ ok: true, data: null });
+		expect(written).toMatchObject([{ username: "alice", password: "ROTATED" }]);
+	});
+
+	it("writes nothing when the vault has the password, which autofill then has too", async () => {
+		const { bg, written } = await vaultWith({ ...ON_DISK, password: "ROTATED" });
+		const { promptId } = await capture(bg);
+		expect(await answer(bg, { promptId, ...UPDATE })).toEqual({ ok: true, data: null });
+		expect(written).toEqual([]);
+		expect(bg.state.offscreenCalls.some((m) => m.type === "CRYPTO_ENCRYPT_OUTER")).toBe(false);
+		const fetched = await bg.send(
+			{ type: "AUTOFILL_FETCH", payload: { entryId: "login1" } },
+			extensionSender,
+		);
+		expect(fetched.resp.data.password).toBe("ROTATED");
+		// And the next sign-in isn't asked about.
+		expect(await capture(bg)).toBeNull();
+	});
+
+	it("saves a card answered twice once, even when the answers cross", async () => {
+		const { bg, written } = await vaultWith(ON_DISK);
+		const { promptId } = await capture(bg);
+		const reply = { promptId, action: "save-new" };
+		const both = await Promise.all([answer(bg, reply), answer(bg, reply)]);
+		expect(both.map((r) => r.ok)).toEqual([true, true]);
+		expect((await answer(bg, reply)).ok).toBe(true);
+		expect(written).toHaveLength(1);
+	});
+
+	it("never says a prompt it doesn't know was saved", async () => {
+		const { bg, written } = await vaultWith(ON_DISK);
+		await capture(bg);
+		expect((await answer(bg, { promptId: "unknown", action: "save" })).ok).toBe(false);
+		expect(written).toEqual([]);
+		// Nor does it cost the sign-in that is parked.
+		expect(bg.state.session[STASH]).toBeDefined();
+	});
+
+	it("after an unlock, says an update failed and offers the password in its tab again", async () => {
+		const { bg, written } = await vaultWith({ ...ON_DISK, username: "carol" });
+		const { promptId } = await capture(bg);
+		bg.state.session["cornerPrompt.handoff"] = {
+			capture: bg.state.session[STASH],
+			vaultId: TEST_ACTIVE_VAULT,
+			entryId: "login1",
+			shownUsername: "alice",
+		};
+		bg.state.tabMessages.length = 0;
+		expect((await bg.send({ type: "CORNER_FLUSH_HANDOFF" })).resp.ok).toBe(false);
+		expect(written).toEqual([]);
+		expect(bg.state.broadcasts).toContainEqual({
+			type: "CORNER_SAVED",
+			payload: { kind: "not-updated", hostname: "example.com" },
+		});
+		// The tab may be on another site by now, so it is told to ask and nothing more.
+		expect(bg.state.tabMessages).toEqual([
+			{ tabId: 5, message: { type: "CORNER_PROMPT_REOFFER" }, options: { frameId: 0 } },
+		]);
+		const { resp } = await bg.send({ type: "CORNER_PROMPT_QUERY" }, PAGE);
+		expect(resp.data).toMatchObject({ kind: "save-login", promptId, password: "ROTATED" });
 	});
 });
 
@@ -826,9 +989,29 @@ describe("commit: two logins on one site, no username in the capture", () => {
 	const FAMILY = { ...ORG, id: "family", username: "family@proton.me", password: "old-family-pw" };
 
 	async function twoLogins(seed: Record<string, unknown> = {}): Promise<BackgroundHarness> {
+		const sealed = [ORG, FAMILY].map(({ id, username, password }) => ({
+			id,
+			ciphertext: JSON.stringify({
+				type: "login",
+				name: "Proton",
+				urls: ["https://account.proton.me"],
+				username,
+				password,
+			}),
+			iv: "i",
+			wrappedDek: "w",
+			dekIv: "d",
+			hlc: { wall: 1, counter: 0, node: "seed" },
+		}));
 		const bg = await loadBackground({
 			sessionSeed: { [TEST_VEK_KEY]: "SEED", ...seed },
-			offscreen: commitOffscreen,
+			offscreen: (msg) => {
+				if (msg.type === "CRYPTO_DECRYPT_OUTER") {
+					return { ok: true, data: JSON.stringify({ entries: sealed, tombstones: [] }) };
+				}
+				if (msg.type === "CRYPTO_DECRYPT") return { ok: true, data: msg.payload.ciphertext };
+				return commitOffscreen(msg);
+			},
 		});
 		await setAutofillIndex(bg, [ORG, FAMILY]);
 		return bg;
@@ -864,7 +1047,12 @@ describe("commit: two logins on one site, no username in the capture", () => {
 		await bg.send(
 			{
 				type: "CORNER_PROMPT_RESPONSE",
-				payload: { promptId: cap.resp.data.promptId, action: "update", chosenEntryId: "family" },
+				payload: {
+					promptId: cap.resp.data.promptId,
+					action: "update",
+					chosenEntryId: "family",
+					chosenUsername: "family@proton.me",
+				},
 			},
 			pageSender("account.proton.me", 5),
 		);

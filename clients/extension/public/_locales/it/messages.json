@@ -71,6 +71,14 @@
 		"message": "Aggiornare",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "Accesso non aggiornato",
+		"description": "Note on the corner card: the saved login wasn't updated. The card stays, with Save as new."
+	},
+	"loginNotSaved": {
+		"message": "Accesso non salvato",
+		"description": "Note on the corner card: the new login wasn't saved. The card stays, to try again."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "Sblocca e aggiorna",
 		"description": "Primary button when the vault is locked: unlock, then update."

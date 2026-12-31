@@ -8,7 +8,13 @@ import { savePasskeyBody } from "./html/save-passkey-body";
 import { updateLoginBody } from "./html/update-login-body";
 import { t, uiDir } from "./i18n";
 import { EARLY_CLICK_MS, hostIsTrustworthy } from "./legibility";
-import { isExtensionAlive, markExtensionDead, onTeardown, safeSendMessage } from "./lifecycle";
+import {
+	isExtensionAlive,
+	markExtensionDead,
+	onTeardown,
+	safeRequest,
+	safeSendMessage,
+} from "./lifecycle";
 import { askPageSettings } from "./page-settings";
 import { styleShadow } from "./shadow-style";
 import { html, nest } from "./template";
@@ -100,7 +106,8 @@ interface UsernameField {
 let usernameField: UsernameField | null = null;
 let flushCount = 0;
 let pendingFlush: { n: number; done: () => void } | null = null;
-// A save waiting on the frame's text; the card takes no other click until it lands.
+// A save waiting on the frame's text or the background's reply; the card takes no other click
+// until it lands.
 let saving = false;
 
 // A page that swaps out <body> after signup takes the card with it, so put it back until answered.
@@ -159,17 +166,25 @@ function consentCounts(e: Event): boolean {
 	return true;
 }
 
-/** Under a refused click, say how to answer from the keyboard instead. */
-function showKeyboardHint(): void {
+/** Say something over the card's buttons, in place of what was said there before. */
+function showCardNote(text: string, role: "status" | "alert"): void {
 	const card = cornerShadow?.querySelector(".tp-card");
-	if (!card || card.querySelector(".tp-hint")) return;
+	if (!card) return;
+	card.querySelector(".tp-hint")?.remove();
 	const hint = document.createElement("div");
 	hint.className = "tp-hint";
-	hint.setAttribute("role", "status");
-	hint.textContent = t("cardUseKeyboard");
+	hint.setAttribute("role", role);
+	hint.textContent = text;
 	const actions = card.querySelector(".tp-actions");
 	if (actions) actions.before(hint);
 	else card.append(hint);
+}
+
+/** Under a refused click, say how to answer from the keyboard instead. */
+function showKeyboardHint(): void {
+	if (!cornerShadow?.querySelector(".tp-hint[role=status]")) {
+		showCardNote(t("cardUseKeyboard"), "status");
+	}
 }
 
 function removeCornerPrompt(): void {
@@ -247,11 +262,11 @@ function buildUpdateLoginBody(p: Extract<CornerPromptPayload, { kind: "update-lo
 	});
 }
 
-function sendCornerResponse(action: string, extra?: Record<string, unknown>): void {
+function sendCornerResponse(action: "dismiss" | "never"): void {
 	if (!currentPrompt) return;
 	safeSendMessage({
 		type: "CORNER_PROMPT_RESPONSE",
-		payload: { promptId: currentPrompt.promptId, action, ...extra },
+		payload: { promptId: currentPrompt.promptId, action },
 	});
 }
 
@@ -389,18 +404,40 @@ function flushUsernameField(): Promise<void> {
 	});
 }
 
-/** Reply to a save with the Username box's text as it stands at the click. */
-async function saveWithUsername(
-	action: "save" | "save-unlock-first",
-	extra: Record<string, unknown> = {},
+/** Send the card's answer, with the Username box's text as it stands at the click, and close the
+ * card once the background has it. One it couldn't save stays, to be tried again or saved as new. */
+async function submitLogin(
+	action: "save" | "save-new" | "update" | "save-unlock-first",
+	chosen: { chosenEntryId?: string; chosenUsername?: string } = {},
 ): Promise<void> {
 	const prompt = currentPrompt;
+	const card = cornerShadow;
 	saving = true;
-	await flushUsernameField();
+	if (usernameField) await flushUsernameField();
 	// The card went, or another took its place, while the frame answered.
-	if (!prompt || currentPrompt !== prompt) return;
-	sendCornerResponse(action, { ...extra, ...replyUsername(), ...pickedVaultId() });
-	removeCornerPrompt();
+	if (!prompt || cornerShadow !== card) return;
+	const answer = {
+		type: "CORNER_PROMPT_RESPONSE",
+		payload: {
+			promptId: prompt.promptId,
+			action,
+			...chosen,
+			...replyUsername(),
+			...(action === "update" ? {} : pickedVaultId()),
+		},
+	};
+	// Leaving the page mid-save loses the reply. Asked again on the way Back, the background says
+	// whether that prompt was saved, and never saves it twice.
+	const reply =
+		(await safeRequest<{ ok: boolean }>(answer)) ?? (await safeRequest<{ ok: boolean }>(answer));
+	if (cornerShadow !== card) return;
+	if (reply?.ok) {
+		removeCornerPrompt();
+		return;
+	}
+	saving = false;
+	const updating = prompt.kind === "update-login" && action !== "save-new";
+	showCardNote(t(updating ? "loginNotUpdated" : "loginNotSaved"), "alert");
 }
 
 /** The Username box's text, or the username an update card shows, which may have been typed on
@@ -439,6 +476,13 @@ function chosenUpdateTarget(shadow: ShadowRoot): string | undefined {
 		shadow.querySelector<HTMLInputElement>('input[name="tp-update-target"]:checked') ??
 		shadow.querySelector<HTMLInputElement>('input[type="hidden"][name="tp-update-target"]')
 	)?.value;
+}
+
+/** That login as the background is told of it: with the username shown, since it may have another
+ * in the vault by now. */
+function chosenLogin(chosenEntryId: string): { chosenEntryId: string; chosenUsername?: string } {
+	const logins = currentPrompt?.kind === "update-login" ? currentPrompt.candidates : [];
+	return { chosenEntryId, chosenUsername: logins.find((c) => c.id === chosenEntryId)?.username };
 }
 
 /** Enables the update card's button once a login is picked. */
@@ -502,26 +546,19 @@ function handleCornerCardClick(e: Event): void {
 		return;
 	}
 	if (action === "save") {
-		void saveWithUsername("save");
+		void submitLogin("save");
 		return;
 	}
 	if (action === "save-new") {
 		// Its own action: a plain "save" re-runs dedupe, which folds a single match back into an update.
 		// Beside the login picked, if one is.
 		const chosenEntryId = chosenUpdateTarget(cornerShadow);
-		sendCornerResponse("save-new", {
-			...(chosenEntryId ? { chosenEntryId } : {}),
-			...replyUsername(),
-			...pickedVaultId(),
-		});
-		removeCornerPrompt();
+		void submitLogin("save-new", chosenEntryId ? { chosenEntryId } : {});
 		return;
 	}
 	if (action === "update") {
 		const chosenEntryId = chosenUpdateTarget(cornerShadow);
-		if (!chosenEntryId) return;
-		sendCornerResponse("update", { chosenEntryId, ...replyUsername() });
-		removeCornerPrompt();
+		if (chosenEntryId) void submitLogin("update", chosenLogin(chosenEntryId));
 		return;
 	}
 	if (action === "save-unlock-first") {
@@ -533,7 +570,7 @@ function handleCornerCardClick(e: Event): void {
 		);
 		if (!radio && cornerShadow.querySelector('input[type="radio"][name="tp-update-target"]'))
 			return;
-		void saveWithUsername("save-unlock-first", radio ? { chosenEntryId: radio.value } : {});
+		void submitLogin("save-unlock-first", radio ? chosenLogin(radio.value) : {});
 		return;
 	}
 	if (action === "passkey-pick") {

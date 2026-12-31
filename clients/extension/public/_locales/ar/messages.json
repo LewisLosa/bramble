@@ -71,6 +71,14 @@
 		"message": "تحديث",
 		"description": "Primary button: update the saved login with the new password."
 	},
+	"loginNotUpdated": {
+		"message": "لم يتم تحديث بيانات تسجيل الدخول",
+		"description": "Note on the corner card: the saved login wasn't updated. The card stays, with Save as new."
+	},
+	"loginNotSaved": {
+		"message": "لم يتم حفظ بيانات تسجيل الدخول",
+		"description": "Note on the corner card: the new login wasn't saved. The card stays, to try again."
+	},
 	"actionUnlockAndUpdate": {
 		"message": "فتح وتحديث",
 		"description": "Primary button when the vault is locked: unlock, then update."
