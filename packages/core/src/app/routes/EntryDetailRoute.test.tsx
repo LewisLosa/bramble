@@ -53,6 +53,7 @@ vi.mock("../../hooks/synced-settings", () => ({ useSyncedSettings: () => ({ read
 vi.mock("../../hooks/useVault", () => ({
 	useVault: () => ({
 		entries: h.entries,
+		readEntries: () => h.entries,
 		vaultOpen: h.open,
 		entryStamps: new Map(),
 		files: [],
@@ -165,6 +166,27 @@ describe("EntryDetailRoute breach check", () => {
 		expect(h.setEntriesBreach).toHaveBeenCalledWith([
 			{ id: "e", password: "password", breach: expect.objectContaining({ leaked: true }) },
 		]);
+	});
+
+	it.each([
+		["live", undefined],
+		["archived", 1],
+	])("checks a %s login opened after the sweep gave up, once", async (_, archivedAt) => {
+		const retry = vi.fn(async () => "failed" as const);
+		h.entries = [{ ...login("e", "password"), archivedAt }];
+		const view = () => (
+			<BreachSweepContext.Provider value={{ status: "halted", retry }}>
+				<I18nProvider i18n={i18n}>
+					<VaultHealthProvider>
+						<EntryDetailRoute />
+					</VaultHealthProvider>
+				</I18nProvider>
+			</BreachSweepContext.Provider>
+		);
+		const { rerender } = render(view());
+		await waitFor(() => expect(h.report?.breachCheck).toBe("failed"));
+		rerender(view());
+		expect(retry).toHaveBeenCalledExactlyOnceWith("e", "password");
 	});
 
 	it("says a check is running until it answers", async () => {

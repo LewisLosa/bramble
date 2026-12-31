@@ -20,7 +20,7 @@ export function Findings({ id }: { id: string }) {
 	const grade = score === 0 ? t`Very weak` : score === 2 ? t`Fair` : t`Weak`;
 	const grouped = members && members.length > 1;
 	return (
-		<div className="text-left text-sm tracking-tight space-y-1">
+		<div className="text-start text-sm tracking-tight space-y-1">
 			{breached && (
 				<div className="flex items-center justify-between min-h-11 gap-3">
 					<span className="text-destructive">

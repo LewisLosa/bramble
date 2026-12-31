@@ -3,8 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Globe, LockKeyhole, Shield, TriangleAlert } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type Entry, type LoginEntry, useVault } from "../../../hooks/useVault";
-import { launchableUrl, secureUrl } from "../../../util/url";
+import { launchableUrl } from "../../../util/url";
 import { isClean } from "../../../vault/health";
+import { hasLivePassword } from "../../../vault/password-reuse";
 import { EntryTile } from "../../components/EntryTile";
 import { Button } from "../../components/ui/button";
 import { Modal } from "../../components/ui/modal";
@@ -13,7 +14,7 @@ import { reducedMotion } from "../../display";
 import { useVaultHealth } from "../../hooks/useVaultHealth";
 import { Findings } from "./Findings";
 import { Medallion } from "./Medallion";
-import { PasswordChange, type PasswordTask } from "./PasswordChange";
+import { PasswordChange, type PasswordTask, secureSites } from "./PasswordChange";
 import { type ReviewRun, type ReviewTarget, reviewResult, reviewTargets } from "./review";
 
 function WebsiteFinding({ target }: { target: ReviewTarget & { index: number } }) {
@@ -23,15 +24,12 @@ function WebsiteFinding({ target }: { target: ReviewTarget & { index: number } }
 	const site = entry?.type === "login" ? entry.urls[index] : undefined;
 	const href = site && launchableUrl(site);
 	return (
-		<div className="text-left text-sm tracking-tight space-y-1">
+		<div className="text-start text-sm tracking-tight space-y-1">
 			<p className="text-warning">
 				<Trans>Unsecured website</Trans>
 			</p>
 			<p>
-				<Trans>Website {index + 1}</Trans> · {href && new URL(href).host}
-			</p>
-			<p className="text-muted-foreground">
-				<Trans>HTTP doesn't encrypt this connection.</Trans>
+				<Trans>Website {index + 1}</Trans> · <bdi>{href && new URL(href).host}</bdi>
 			</p>
 		</div>
 	);
@@ -42,7 +40,7 @@ function Ribbon({ done, total }: { done: number; total: number }) {
 	const { t } = useLingui();
 	return (
 		<svg
-			className="w-full h-[17px] mt-3 mb-3.5 [@media(max-height:660px)]:my-1.5"
+			className="w-full h-[17px] mt-3 mb-3.5 [@media(max-height:660px)]:my-1.5 rtl:-scale-x-100"
 			viewBox="0 0 408 18"
 			preserveAspectRatio="none"
 			role="progressbar"
@@ -70,8 +68,13 @@ function Ribbon({ done, total }: { done: number; total: number }) {
 function Results({ run }: { run: ReviewRun }) {
 	const { t } = useLingui();
 	const navigate = useNavigate();
-	const { dispatch, report, stamps } = useVaultHealth();
-	const { remaining, accepted, pending } = reviewResult(run, report, stamps);
+	const { dispatch, report, stamps, rows } = useVaultHealth();
+	const { updated, remaining, accepted, pending } = reviewResult(
+		run,
+		report,
+		stamps,
+		(id) => rows.get(id)?.archived === false,
+	);
 	const clean = isClean(report);
 	const skipped = run.skipped.length;
 	const sites = report.http.length;
@@ -189,11 +192,17 @@ function Results({ run }: { run: ReviewRun }) {
 						</Button>
 					)}
 				</div>
-				<dl className="grid grid-cols-2 @[336px]:grid-cols-4 gap-x-3 gap-y-1 text-center tabular-nums">
+				<dl
+					className={cn(
+						"grid gap-x-3 gap-y-1 text-center tabular-nums",
+						run.scope === "http" ? "grid-cols-3" : "grid-cols-2 @[336px]:grid-cols-4",
+					)}
+				>
 					{[
-						[t`Updated`, run.updatedIds.size],
+						[t`Updated`, updated],
 						[t`Skipped`, skipped],
-						[t`Accepted`, accepted],
+						// An address can't be accepted.
+						...(run.scope === "http" ? [] : [[t`Accepted`, accepted]]),
 						[t`Remaining`, remaining],
 					].map(([label, value]) => (
 						<div key={label} className="flex flex-col-reverse justify-end px-1 py-1">
@@ -209,20 +218,12 @@ function Results({ run }: { run: ReviewRun }) {
 
 // Several logins on this site: ask which queued account to change before generating anything.
 function accountChoices(entries: readonly Entry[], run: ReviewRun, current: LoginEntry) {
-	const origins = new Set(
-		current.urls.map((address) => secureUrl(address)?.origin).filter(Boolean),
-	);
+	const origins = new Set(secureSites(current).map(({ site }) => site.origin));
 	if (!origins.size) return;
 	const queued = new Set(run.queue.map((target) => target.id));
 	const matches = entries.filter(
 		(entry): entry is LoginEntry =>
-			entry.type === "login" &&
-			entry.archivedAt === undefined &&
-			!!entry.password &&
-			entry.urls.some((address) => {
-				const site = secureUrl(address);
-				return site && origins.has(site.origin);
-			}),
+			hasLivePassword(entry) && secureSites(entry).some(({ site }) => origins.has(site.origin)),
 	);
 	if (matches.length > 1) return matches.filter((e) => queued.has(e.id));
 }
@@ -276,10 +277,12 @@ export function Review({ run }: { run: ReviewRun }) {
 	const pause = () => dispatch({ type: "pause" });
 	const enter = useCallback((node: HTMLElement | null) => {
 		if (!node) return;
+		// The next one comes in from the side reading goes towards.
+		const from = document.documentElement.dir === "rtl" ? -13 : 13;
 		if (!reducedMotion())
 			node.animate?.(
 				[
-					{ opacity: 0.45, transform: "translateX(13px)" },
+					{ opacity: 0.45, transform: `translateX(${from}px)` },
 					{ opacity: 1, transform: "translateX(0)" },
 				],
 				{ duration: 205, easing: "cubic-bezier(.2,.7,.2,1)" },

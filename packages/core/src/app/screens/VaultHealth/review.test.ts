@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { VaultHealth } from "../../../vault/health";
+import type { LoginEntry } from "../../../hooks/useVault";
+import { type VaultHealth, vaultHealth } from "../../../vault/health";
 import {
 	newSession,
 	parseReviewStart,
@@ -20,6 +21,15 @@ function skips(n: number, targets = order) {
 	for (let i = 0; i < n; i++) state = reviewReducer(state, { type: "skip", target: targets[i]! });
 	return state;
 }
+
+const live = () => true;
+/** The HTTP findings of login "a" with these addresses. */
+const sites = (...urls: string[]) => {
+	const a: LoginEntry = { id: "a", type: "login", name: "a", username: "", password: "", urls };
+	return vaultHealth([a], new Map(), new Map(), false, 0);
+};
+const startSites = (report: VaultHealth) =>
+	reviewReducer(newSession(), { type: "start", scope: "http", targets: report.http });
 
 describe("review session", () => {
 	it("undoes the third of five skips immediately after the current login, exactly once", () => {
@@ -117,15 +127,45 @@ describe("review session", () => {
 			weakIds: new Set(["a", "b"]),
 			reusedIds: new Set(["a", "b"]),
 			http: [
-				{ id: "a", index: 0 },
-				{ id: "a", index: 1 },
+				{ id: "a", index: 0, key: "one" },
+				{ id: "a", index: 1, key: "two" },
 			],
 		};
 		expect(reviewTargets(report, "all").map((t) => t.id)).toEqual(["b", "a"]);
 		expect(reviewTargets(report, "breached").map((t) => t.id)).toEqual(["b"]);
-		const sites = reviewTargets(report, "http");
-		expect(sites.map((t) => t.index)).toEqual([0, 1]);
-		expect(new Set(sites.map((t) => t.key)).size).toBe(2);
+		expect(reviewTargets(report, "http").map((t) => t.index)).toEqual([0, 1]);
+	});
+	it("keeps a skipped address skipped when an earlier one goes, at its new place", () => {
+		const [one, two, three] = ["http://one.test", "http://two.test", "http://three.test"];
+		let state = startSites(sites(one, two, three));
+		state = reviewReducer(state, { type: "skip", target: state.run!.queue[0]! });
+		state = reviewReducer(state, { type: "skip", target: state.run!.queue[0]! });
+		const targets = sites(two, three).http;
+		const next = reviewReducer(state, { type: "reconcile", targets });
+		expect(next.run!.skipped.map((t) => t.index)).toEqual([0]);
+		expect(next.run!.queue.map((t) => t.index)).toEqual([1]);
+		const [notice] = next.notices;
+		expect(notice).toMatchObject({ kind: "skip", target: { index: 0 } });
+		const undone = reviewReducer(next, { type: "undo", opId: notice!.opId });
+		expect(undone.run!.queue.map((t) => t.index)).toEqual([1, 0]);
+		expect(undone.run!.newCount).toBe(0);
+	});
+	it("tells the same address saved twice apart", () => {
+		const state = startSites(sites("http://one.test", "http://one.test"));
+		expect(state.run!.queue).toHaveLength(2);
+	});
+	it("counts an address as updated once it's gone, not when another HTTP one takes its place", () => {
+		const { run } = startSites(sites("http://one.test", "http://two.test"));
+		const updated = (report: VaultHealth, isLive = live) =>
+			reviewResult(visibleRun(run!, report.http), report, new Map(), isLive).updated;
+		expect(updated(sites("http://one.test", "http://two.test"))).toBe(0);
+		expect(updated(sites("https://one.test", "http://two.test"))).toBe(1);
+		expect(updated(sites())).toBe(2);
+		const swapped = sites("http://three.test", "http://two.test");
+		expect(updated(swapped)).toBe(0);
+		expect(visibleRun(run!, swapped.http).newCount).toBe(0);
+		// Deleting or archiving the login fixed nothing.
+		expect(updated(sites(), () => false)).toBe(0);
 	});
 	it("does not let an old skip undo a newer one after review skipped", () => {
 		const state = skips(1, [target("a")]);
@@ -153,14 +193,14 @@ describe("review session", () => {
 			weakIds: new Set<string>(),
 			accepted: new Map([["a", ["weak"]]]),
 		} as unknown as VaultHealth;
-		const stamps = { credentials: new Map(), http: () => undefined };
-		expect(reviewResult(state.run!, report, stamps).accepted).toBe(0);
+		const stamps = new Map();
+		expect(reviewResult(state.run!, report, stamps, live).accepted).toBe(0);
 		const before = [{ id: "a", fingerprint: "f" }];
 		const accepted = reviewReducer(state, { type: "accept", risk: "weak", before });
-		expect(reviewResult(accepted.run!, report, stamps).accepted).toBe(1);
+		expect(reviewResult(accepted.run!, report, stamps, live).accepted).toBe(1);
 		const opId = accepted.notices.at(-1)!.opId;
 		const undone = reviewReducer(accepted, { type: "undo", opId });
-		expect(reviewResult(undone.run!, report, stamps).accepted).toBe(0);
+		expect(reviewResult(undone.run!, report, stamps, live).accepted).toBe(0);
 	});
 	it("isn't pending when only disabled breach checks are missing", () => {
 		const state = start();
@@ -172,10 +212,11 @@ describe("review session", () => {
 			atRiskIds: new Set<string>(),
 			accepted: new Map(),
 		} as unknown as VaultHealth;
-		const stamps = { credentials: new Map(), http: () => undefined };
-		expect(reviewResult(state.run!, report, stamps).pending).toBe(false);
-		expect(reviewResult(state.run!, { ...report, scored: 1 }, stamps).pending).toBe(true);
-		expect(reviewResult(state.run!, { ...report, enabled: true }, stamps).pending).toBe(true);
+		const pending = (over: Partial<VaultHealth>) =>
+			reviewResult(state.run!, { ...report, ...over }, new Map(), live).pending;
+		expect(pending({})).toBe(false);
+		expect(pending({ scored: 1 })).toBe(true);
+		expect(pending({ enabled: true })).toBe(true);
 	});
 	it("rejects mismatched vaults, queues and unrecognized decision metadata", () => {
 		const draft = { kind: "health-review", scope: "weak", vaultId: "v" };

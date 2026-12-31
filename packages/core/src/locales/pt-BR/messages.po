@@ -4009,8 +4009,8 @@ msgstr "Ampulheta"
 #~ msgstr "Como você deseja desbloquear neste dispositivo?"
 
 #: packages/core/src/app/screens/VaultHealth/ReviewScreen.tsx
-msgid "HTTP doesn't encrypt this connection."
-msgstr "HTTP não criptografa esta conexão."
+#~ msgid "HTTP doesn't encrypt this connection."
+#~ msgstr "HTTP não criptografa esta conexão."
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "http:// isn't encrypted. Anyone on the network can read this API key."

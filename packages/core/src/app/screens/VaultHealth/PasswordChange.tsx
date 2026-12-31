@@ -17,6 +17,15 @@ import { useRevealState } from "../../hooks/useRevealState";
 import { useSavePasswordChange } from "../../hooks/useSavePasswordChange";
 import { Medallion } from "./Medallion";
 
+/** The websites a password change can open, by place. A pattern isn't an address to open. */
+export function secureSites(login: LoginEntry) {
+	return login.urls.flatMap((address, index) => {
+		const pattern = explicitUriMatch(address, login.urlMatches) === "regex";
+		const site = pattern ? undefined : secureUrl(address);
+		return site ? [{ index, site }] : [];
+	});
+}
+
 function PasswordField({
 	value,
 	onEdit,
@@ -68,7 +77,7 @@ function PasswordField({
 		new: t`Copy new password`,
 	}[kind];
 	return (
-		<div className="text-left">
+		<div className="text-start">
 			<div className="flex items-center gap-1">
 				<div className="flex-1 min-w-0">
 					<TextField
@@ -80,14 +89,7 @@ function PasswordField({
 						autoCapitalize="none"
 						spellCheck={false}
 						value={value}
-						onChange={
-							onEdit
-								? (event) => {
-										setFeedback(undefined);
-										onEdit(event.currentTarget.value);
-									}
-								: undefined
-						}
+						onChange={onEdit && ((event) => onEdit(event.currentTarget.value))}
 						endAdornment={
 							<FieldAction
 								aria-label={shown ? hide : show}
@@ -107,23 +109,17 @@ function PasswordField({
 						disabled={busy}
 						aria-label={t`Generate password`}
 						title={t`Generate password`}
-						onClick={() => {
-							setFeedback(undefined);
-							onGenerate();
-						}}
+						onClick={onGenerate}
 					>
 						<Dices className="size-4" />
 					</FieldAction>
 				)}
-				<FieldAction
-					className="p-2"
-					disabled={!value}
-					aria-label={copyLabel}
-					title={copyLabel}
-					onClick={copy}
-				>
-					{feedback === "copied" ? <Check className="size-4" /> : <Copy className="size-4" />}
-				</FieldAction>
+				{/* Not before it's saved: a site could end up with a password the vault never had. */}
+				{!onEdit && (
+					<FieldAction className="p-2" aria-label={copyLabel} title={copyLabel} onClick={copy}>
+						{feedback === "copied" ? <Check className="size-4" /> : <Copy className="size-4" />}
+					</FieldAction>
+				)}
 			</div>
 			<span
 				role="status"
@@ -154,16 +150,7 @@ export function PasswordChange({ task, close }: { task: PasswordTask; close: () 
 	const { conflicts } = useVault();
 	const { opened } = task;
 	const login = opened.data;
-	const sites = useMemo(
-		() =>
-			login.urls.flatMap((address, index) => {
-				// A pattern isn't an address to open.
-				const pattern = explicitUriMatch(address, login.urlMatches) === "regex";
-				const site = pattern ? undefined : secureUrl(address);
-				return site ? [{ index, site }] : [];
-			}),
-		[login],
-	);
+	const sites = useMemo(() => secureSites(login), [login]);
 	const [selected, setSelected] = useState(sites.length === 1 ? String(sites[0]!.index) : "");
 	const site = sites.find((s) => String(s.index) === selected)?.site;
 	const [password, setPassword] = useState("");
@@ -283,7 +270,7 @@ export function PasswordChange({ task, close }: { task: PasswordTask; close: () 
 							</>
 						)}
 					</p>
-					<div className="mt-4 space-y-3 text-left">
+					<div className="mt-4 space-y-3 text-start">
 						{sites.length > 1 && (
 							<SelectField
 								label={t`Website`}

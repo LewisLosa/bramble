@@ -72,6 +72,7 @@ vi.mock("../../hooks/useVault", () => ({
 			},
 			updateEntry: h.update,
 			entries: h.entries,
+			readEntries: () => h.entries,
 			vaultOpen: h.open,
 			entryStamps: new Map(h.entries.map((e) => [e.id, e.partStampsAt])),
 			ready: true,
@@ -375,21 +376,21 @@ it.each(["missing stamp", "new credential", "other vault"])(
 	},
 );
 
-it("separates weak and website runs, keeps acceptances in the vault and resets the session on vault switch or lock", () => {
+it("separates weak and website runs, keeps acceptances in the vault and resets the session on vault switch or lock", async () => {
 	const view = weakReview();
 	clickReviewButton("Skip");
 	clickReviewButton("Pause review");
 	h.category = "http";
 	view.rerender(dashboard());
 	clickReviewButton("Review");
-	expect(screen.getByText(/HTTP doesn't encrypt/)).toBeTruthy();
+	expect(screen.getByText("Unsecured website")).toBeTruthy();
 	clickReviewButton("Pause review");
 	h.category = "weak";
 	view.rerender(dashboard());
 	clickReviewButton("Resume review");
 	expect(screen.getByRole("heading", { name: "Briar" })).toBeTruthy();
 	clickReviewButton(/Accept weak password risk/);
-	clickReviewButton(/Confirm acceptance/);
+	await act(async () => clickReviewButton(/Confirm acceptance/));
 	expect(screen.getByRole("heading", { name: "Clover" })).toBeTruthy();
 	h.activeId = "second";
 	view.rerender(dashboard());
@@ -475,10 +476,10 @@ function reusedGroup(names: string[]) {
 	h.category = "reused";
 	return render(dashboard());
 }
-it("keeps the last visible reused login individual and lists it under Accepted risks", () => {
+it("keeps the last visible reused login individual and lists it under Accepted risks", async () => {
 	const view = reusedGroup(["Forum", "Mail"]);
 	clickReviewButton(/Accept reuse for this login .*Mail/);
-	clickReviewButton(/Confirm acceptance .*Mail/);
+	await act(async () => clickReviewButton(/Confirm acceptance .*Mail/));
 	expect(h.accept).toHaveBeenCalledWith([{ id: "Mail", password: "synthetic", kinds: ["reused"] }]);
 	expect(screen.queryByRole("button", { name: /Accept group risk/ })).toBeNull();
 	expect(screen.getByRole("button", { name: /Accept reuse for this login .*Forum/ })).toBeTruthy();
@@ -577,6 +578,47 @@ it("disarms when sync replaces the password between arming and confirming", asyn
 	expect(h.accept).not.toHaveBeenCalled();
 	expect(h.entries[0]!.riskAccepted).toBeUndefined();
 });
+/** A login that is both breached and weak, in review, with its first write held until released. */
+function twoRisksHeld() {
+	h.category = "all";
+	h.entries = [{ ...h.entries[0]!, urls: [], breach: { leaked: true, checkedAt: Date.now() } }];
+	h.scores = new Map([["e", 1]]);
+	render(dashboard());
+	clickReviewButton("Review");
+	const write = h.accept.getMockImplementation()!;
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	h.accept.mockImplementationOnce(async (decisions) => {
+		await held;
+		await write(decisions);
+	});
+	return release;
+}
+it("keeps both risks of a login accepted in quick succession", async () => {
+	const release = twoRisksHeld();
+	clickReviewButton(/Accept weak password risk/);
+	await act(async () => clickReviewButton(/Confirm acceptance/));
+	clickReviewButton(/Accept breach risk/);
+	await act(async () => clickReviewButton(/Confirm acceptance/));
+	await act(async () => release());
+	expect(h.entries[0]!.riskAccepted?.kinds).toEqual(["breached", "weak"]);
+	expect(screen.getAllByRole("button", { name: /Undo · Risk accepted/ })).toHaveLength(1);
+});
+it("doesn't accept a password that arrived while the acceptance waited its turn", async () => {
+	const release = twoRisksHeld();
+	clickReviewButton(/Accept weak password risk/);
+	await act(async () => clickReviewButton(/Confirm acceptance/));
+	clickReviewButton(/Accept breach risk/);
+	await act(async () => clickReviewButton(/Confirm acceptance/));
+	await act(async () => {
+		publish(h.entries.map((e) => ({ ...e, password: "replaced" })));
+		release();
+	});
+	expect(h.accept).toHaveBeenCalledOnce();
+	expect(h.entries[0]!.riskAccepted).toBeUndefined();
+});
 it("undoes only the notice's own risk and keeps a later acceptance", async () => {
 	h.category = "weak";
 	h.entries = [{ ...h.entries[0]!, urls: [], breach: { leaked: true, checkedAt: Date.now() } }];
@@ -600,6 +642,18 @@ it("shows no HTTP acceptance, only a review of the address", () => {
 	clickReviewButton("Review");
 	expect(screen.getByRole("button", { name: "Review address" })).toBeTruthy();
 	expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
+});
+it("counts fixed addresses as updated, and offers no Accepted count for websites", () => {
+	h.category = "http";
+	const view = render(dashboard());
+	clickReviewButton("Review");
+	h.entries = [{ ...h.entries[0]!, urls: ["https://forum.test:8000", "https://forum.test"] }];
+	view.rerender(dashboard());
+	const stat = (name: string) =>
+		screen.queryByText(name, { selector: "dt" })?.nextElementSibling?.textContent;
+	expect(stat("Updated")).toBe("2");
+	expect(stat("Remaining")).toBe("0");
+	expect(stat("Accepted")).toBeUndefined();
 });
 it("identifies and undoes the correct Skip on a login with two HTTP addresses", () => {
 	h.category = "http";
@@ -691,10 +745,10 @@ it("generates once, preserves manual changes and separate masks, and only copies
 	expect(proposed.value).toBe("custom");
 	expect(h.generate).toHaveBeenCalledOnce();
 	clickReviewButton("Copy current password");
-	clickReviewButton("Copy new password");
 	await act(async () => {});
-	expect(h.copy.mock.calls[0]?.[0]).toBe(current.value);
-	expect(h.copy.mock.calls[1]?.[0]).toBe(proposed.value);
+	expect(h.copy).toHaveBeenCalledExactlyOnceWith(current.value);
+	// A copy before saving could reach the site without ever reaching the vault.
+	expect(screen.queryByRole("button", { name: "Copy new password" })).toBeNull();
 	clickReviewButton("Generate password");
 	await act(async () => {});
 	expect(h.generate).toHaveBeenCalledTimes(2);

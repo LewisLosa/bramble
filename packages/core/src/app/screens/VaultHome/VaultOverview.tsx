@@ -128,7 +128,12 @@ export function VaultOverview() {
 					<button
 						type="button"
 						className="inline-flex items-center gap-1.5 text-sm font-medium text-tint-ink rounded-md py-2 hover:underline"
-						onClick={() => void navigate({ to: "/vault/health", search: true })}
+						onClick={() =>
+							void navigate({
+								to: "/vault/health",
+								search: (prev) => ({ ...prev, category: undefined }),
+							})
+						}
 					>
 						<ShieldCheck className="size-4" />
 						<Trans>Vault Health</Trans>

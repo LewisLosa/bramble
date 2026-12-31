@@ -130,7 +130,7 @@ function Card({
 					variant="secondary"
 					className={cn(
 						"size-[40px] rounded-full shrink-0",
-						paged && slot === 0 && (expanded ? "ml-[64px]" : "ml-[42px]"),
+						paged && slot === 0 && (expanded ? "ms-[64px]" : "ms-[42px]"),
 					)}
 					title={t`Undo`}
 					aria-label={`${t`Undo`} · ${label} · ${name}`}
@@ -220,7 +220,7 @@ function Notices() {
 			ref={region}
 			aria-label={t`Recent actions`}
 			className={cn(
-				"fixed z-40 left-1/2 -translate-x-1/2 w-[min(366px,calc(100vw-20px))] text-foreground min-[660px]:left-4 min-[660px]:translate-x-0 min-[660px]:bottom-12",
+				"fixed z-40 inset-x-0 mx-auto w-[min(366px,calc(100vw-20px))] text-foreground min-[660px]:inset-s-4 min-[660px]:inset-e-auto min-[660px]:mx-0 min-[660px]:bottom-12",
 				run
 					? run.queue.length
 						? "bottom-[calc(84px+env(safe-area-inset-bottom))]"
@@ -260,7 +260,7 @@ function Notices() {
 					ref={trigger}
 					variant="secondary"
 					size="sm"
-					className="absolute z-10 right-[58px] bottom-[12px] min-w-[36px] min-h-[40px] rounded-full text-2xs tabular-nums px-1.5"
+					className="absolute z-10 inset-e-[58px] bottom-[12px] min-w-[36px] min-h-[40px] rounded-full text-2xs tabular-nums px-1.5"
 					aria-expanded={expanded}
 					aria-label={`${action} · ${counter}`}
 					title={action}

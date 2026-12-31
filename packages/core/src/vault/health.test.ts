@@ -100,8 +100,8 @@ describe("vault health", () => {
 		expect.soft(result).toMatchObject({
 			passwordCount: 1,
 			http: [
-				{ id: "key", index: 1 },
-				{ id: "key", index: 3 },
+				expect.objectContaining({ id: "key", index: 1 }),
+				expect.objectContaining({ id: "key", index: 3 }),
 			],
 		});
 		const serialized = JSON.stringify(result, (_, value) =>
@@ -195,6 +195,23 @@ describe("accepted risks", () => {
 	const accept = (e: LoginEntry, kinds: LoginRisk[], at = now): LoginEntry => ({
 		...e,
 		riskAccepted: acceptRisks(e, kinds, at),
+	});
+
+	it("doesn't say only accepted risks remain while a login is still to be checked", () => {
+		const weak = accept(login("a", "letmein", { breach: { leaked: false, checkedAt: now } }), [
+			"weak",
+		]);
+		const other = login("b", "4z8Kq-Vb2Tn-9wRx");
+		const s = new Map<string, StrengthScore>([
+			["a", 1],
+			["b", 4],
+		]);
+		expect(healthStatus(report([weak, other], s))).toBe("incomplete");
+		const checked = { ...other, breach: { leaked: false, checkedAt: now } };
+		expect(healthStatus(report([weak, checked], s))).toBe("accepted");
+		// Breach checks turned off are no work to come, but a missing score is.
+		expect(healthStatus(report([weak, other], s, false))).toBe("accepted");
+		expect(healthStatus(report([weak, other], new Map([["a", 1]]), false))).toBe("incomplete");
 	});
 
 	it("puts a login back at risk once its password changes", () => {

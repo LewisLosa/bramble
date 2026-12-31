@@ -63,6 +63,14 @@ describe("usePasswordScores", () => {
 		expect(result.current.get("strong")).toBe(4);
 	});
 
+	// One login a sync or import left incomplete must not take the whole vault's scores with it.
+	it("scores the rest when a login has no password field", async () => {
+		const { password: _, ...broken } = login("broken", "");
+		const entries = [broken as LoginEntry, login("weak", "hunter2")];
+		const { result } = renderHook(() => usePasswordScores(entries));
+		await waitFor(() => expect([...result.current]).toEqual([["weak", 1]]));
+	});
+
 	it("leaves out archived logins, empty passwords and other types", async () => {
 		const entries: Entry[] = [
 			login("live", "hunter2"),

@@ -4009,8 +4009,8 @@ msgstr "Reloj de arena"
 #~ msgstr "¿Cómo desea desbloquear en este dispositivo?"
 
 #: packages/core/src/app/screens/VaultHealth/ReviewScreen.tsx
-msgid "HTTP doesn't encrypt this connection."
-msgstr "HTTP no cifra esta conexión."
+#~ msgid "HTTP doesn't encrypt this connection."
+#~ msgstr "HTTP no cifra esta conexión."
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "http:// isn't encrypted. Anyone on the network can read this API key."

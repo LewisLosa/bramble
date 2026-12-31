@@ -1,6 +1,6 @@
 import type { Entry, LoginRisk } from "../../../hooks/useVault";
 import { compareHlc, type Hlc } from "../../../sync/hlc";
-import type { VaultHealth } from "../../../vault/health";
+import { checksPending, type VaultHealth } from "../../../vault/health";
 import { hasLivePassword } from "../../../vault/password-reuse";
 import { z } from "../../../zod";
 
@@ -22,42 +22,29 @@ export function reviewStart(scope: ReviewScope, vaultId: string): Start {
 	return { kind: "health-review", scope, vaultId };
 }
 
-export const httpKey = (id: string, index: number) => `http:${index}:${id}`;
+/** Which revision of its credential each login's findings are about, by login. */
+export type CredentialStamps = ReadonlyMap<string, Hlc>;
 
-/** Which revision a finding is about; a writer without part stamps is matched by id alone. */
-export interface LiveStamps {
-	credentials: ReadonlyMap<string, Hlc>;
-	http: (id: string, index: number) => Hlc | undefined;
-}
-
-export function liveStamps(
+export function credentialStamps(
 	entries: readonly Entry[],
 	stamps: ReadonlyMap<string, Hlc>,
-): LiveStamps {
+): CredentialStamps {
 	const credentials = new Map<string, Hlc>();
-	const byId = new Map<string, Entry>();
 	for (const entry of entries) {
 		const stamp = stamps.get(entry.id);
-		if (!stamp) continue;
+		if (!stamp || !hasLivePassword(entry)) continue;
 		// A legacy writer's credential is pinned to its entry revision, never left unstamped.
 		const fresh = !!entry.partStampsAt && compareHlc(stamp, entry.partStampsAt) === 0;
-		if (fresh) byId.set(entry.id, entry);
-		if (hasLivePassword(entry))
-			credentials.set(entry.id, (fresh && entry.partStamps?.credential) || stamp);
+		credentials.set(entry.id, (fresh && entry.partStamps?.credential) || stamp);
 	}
-	const http = (id: string, index: number) => {
-		const entry = byId.get(id);
-		if (entry?.type !== "login") return undefined;
-		const url = entry.urls[index];
-		return url === undefined ? undefined : (entry.itemStamps?.urls?.[url] ?? stamps.get(id));
-	};
-	return { credentials, http };
+	return credentials;
 }
 
 /** No credential, entry, or URL survives in a review. One queue item per login, or per address. */
 export type ReviewTarget = {
 	id: string;
 	key: string;
+	/** Where a website finding's address stands now. Its key already says which address. */
 	index?: number;
 	stamp?: Hlc;
 };
@@ -66,15 +53,9 @@ type Findings = Pick<VaultHealth, "atRiskIds" | "weakIds" | "breachedIds" | "reu
 export function reviewTargets(
 	report: Findings,
 	scope: ReviewScope,
-	stamps?: LiveStamps,
-): ReviewTarget[] {
-	if (scope === "http")
-		return report.http.map(({ id, index }) => ({
-			id,
-			index,
-			key: httpKey(id, index),
-			stamp: stamps?.http(id, index),
-		}));
+	stamps?: CredentialStamps,
+): readonly ReviewTarget[] {
+	if (scope === "http") return report.http;
 	const ids =
 		scope === "all"
 			? new Set([...report.breachedIds, ...report.reusedIds, ...report.weakIds])
@@ -83,7 +64,7 @@ export function reviewTargets(
 				: scope === "weak"
 					? report.weakIds
 					: report.breachedIds;
-	return Array.from(ids, (id) => ({ id, key: id, stamp: stamps?.credentials.get(id) }));
+	return Array.from(ids, (id) => ({ id, key: id, stamp: stamps?.get(id) }));
 }
 
 function sameStamp(a?: Hlc, b?: Hlc) {
@@ -92,6 +73,18 @@ function sameStamp(a?: Hlc, b?: Hlc) {
 
 function matches(a: ReviewTarget, b: ReviewTarget | undefined) {
 	return b !== undefined && a.key === b.key && sameStamp(a.stamp, b.stamp);
+}
+
+/** How many more addresses each login has in `a` than in `b`. One swapped for another is neither
+ *  fixed nor new. */
+function extraByLogin(a: Iterable<ReviewTarget>, b: Iterable<ReviewTarget>) {
+	const extra = new Map<string, number>();
+	for (const { id } of a) extra.set(id, (extra.get(id) ?? 0) + 1);
+	for (const { id } of b) {
+		const n = extra.get(id);
+		if (n) extra.set(id, n - 1);
+	}
+	return extra;
 }
 
 export interface ReviewRun {
@@ -144,9 +137,14 @@ export function newSession(): Session {
 /** Keep the original order; Warn me again can bring back its targets, never an unrelated new one. */
 export function visibleRun(run: ReviewRun, targets: readonly ReviewTarget[]) {
 	const current = new Map(targets.map((t) => [t.key, t]));
-	const live = (t: ReviewTarget) => !run.updatedIds.has(t.id) && matches(t, current.get(t.key));
-	const queue = run.queue.filter(live);
-	const skipped = run.skipped.filter(live);
+	const live = (t: ReviewTarget) => {
+		const now = current.get(t.key);
+		if (!now || run.updatedIds.has(t.id) || !matches(t, now)) return [];
+		// An address keeps its key when it moves up the login's list.
+		return [now.index === t.index ? t : now];
+	};
+	const queue = run.queue.flatMap(live);
+	const skipped = run.skipped.flatMap(live);
 	const queued = new Set([...queue, ...skipped].map((t) => t.key));
 	let newCount = 0;
 	const restored: ReviewTarget[] = [];
@@ -154,19 +152,17 @@ export function visibleRun(run: ReviewRun, targets: readonly ReviewTarget[]) {
 		const original = run.original.get(target.key);
 		if (!matches(target, original)) {
 			// A replacement can still be weak. It remains outstanding, not a newly added login.
-			if (!original) newCount++;
+			if (!original && run.scope !== "http") newCount++;
 			continue;
 		}
 		if (!queued.has(target.key) && !run.updatedIds.has(target.id)) restored.push(target);
 	}
+	if (run.scope === "http")
+		for (const n of extraByLogin(targets, run.original.values()).values()) newCount += n;
 	if (restored.length) queue.splice(queue.length ? 1 : 0, 0, ...restored);
-	if (
-		!restored.length &&
-		queue.length === run.queue.length &&
-		skipped.length === run.skipped.length &&
-		newCount === run.newCount
-	)
-		return run;
+	const same = (a: readonly ReviewTarget[], b: readonly ReviewTarget[]) =>
+		a.length === b.length && a.every((t, i) => t === b[i]);
+	if (same(queue, run.queue) && same(skipped, run.skipped) && newCount === run.newCount) return run;
 	return {
 		...run,
 		queue,
@@ -182,9 +178,19 @@ const scopeRisk: Partial<Record<ReviewScope, LoginRisk>> = {
 	weak: "weak",
 };
 
-/** Remaining is the live scope; accepted counts this run's acceptances that still hold. */
-export function reviewResult(run: ReviewRun, report: VaultHealth, stamps: LiveStamps) {
+/** Remaining is the live scope; accepted counts this run's acceptances that still hold. `isLive`:
+ *  whether a login is still in the list, as a deleted or archived one fixed no address. */
+export function reviewResult(
+	run: ReviewRun,
+	report: VaultHealth,
+	stamps: CredentialStamps,
+	isLive: (id: string) => boolean,
+) {
 	const { scope, original } = run;
+	let updated = run.updatedIds.size;
+	if (scope === "http")
+		for (const [id, n] of extraByLogin(original.values(), report.http))
+			if (isLive(id)) updated += n;
 	const remaining =
 		scope === "http"
 			? report.http.length
@@ -204,14 +210,10 @@ export function reviewResult(run: ReviewRun, report: VaultHealth, stamps: LiveSt
 			const kinds = report.accepted.get(target.id);
 			if (!kinds || (risk && !kinds.includes(risk))) continue;
 			if (scope === "all" && report.atRiskIds.has(target.id)) continue;
-			if (sameStamp(target.stamp, stamps.credentials.get(target.id))) accepted++;
+			if (sameStamp(target.stamp, stamps.get(target.id))) accepted++;
 		}
 	}
-	// Disabled breach checks are a setting, not work still to come.
-	const pending =
-		report.passwordCount > 0 &&
-		(report.enabled ? !report.complete : report.scored < report.passwordCount);
-	return { remaining, accepted, pending };
+	return { updated, remaining, accepted, pending: checksPending(report) };
 }
 
 export function resumable(run: ReviewRun, targets: readonly ReviewTarget[]) {
@@ -328,8 +330,8 @@ export function reviewReducer(state: Session, action: Action): Session {
 				acceptOps.delete(action.opId);
 				return { ...next, run: { ...run, acceptOps } };
 			}
-			const { target } = notice;
-			if (!run?.skipped.some((t) => matches(target, t))) return next;
+			const target = run?.skipped.find((t) => matches(notice.target, t));
+			if (!run || !target) return next;
 			const queue = [...run.queue];
 			queue.splice(queue.length ? 1 : 0, 0, target);
 			return {
@@ -339,9 +341,14 @@ export function reviewReducer(state: Session, action: Action): Session {
 		}
 		case "reconcile": {
 			const now = run && action.targets ? visibleRun(run, action.targets) : run;
-			const skipped = new Set(now?.skipped.map((t) => t.key));
-			const kept = notices.filter((n) => n.kind !== "skip" || skipped.has(n.target.key));
-			return now === run && kept.length === notices.length
+			const skipped = new Map(now?.skipped.map((t) => [t.key, t]));
+			const kept = notices.flatMap((n): Notice[] => {
+				if (n.kind !== "skip") return [n];
+				const target = skipped.get(n.target.key);
+				if (!target) return [];
+				return [target.index === n.target.index ? n : { ...n, target }];
+			});
+			return now === run && kept.length === notices.length && kept.every((n, i) => n === notices[i])
 				? state
 				: { ...state, run: now, notices: kept };
 		}

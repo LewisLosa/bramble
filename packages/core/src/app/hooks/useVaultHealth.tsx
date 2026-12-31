@@ -21,13 +21,13 @@ import {
 import { useVaultRegistry } from "../../hooks/useVaultRegistry";
 import type { StrengthScore } from "../../util/password-strength";
 import { type VaultHealth, vaultHealth } from "../../vault/health";
-import { passwordGroups } from "../../vault/password-reuse";
+import { hasLivePassword, passwordGroups } from "../../vault/password-reuse";
 import { acceptedRisks, LOGIN_RISKS, passwordFingerprint } from "../../vault/risk-acceptance";
 import { useToast } from "../components/ui/toast";
 import {
 	type Action,
-	type LiveStamps,
-	liveStamps,
+	type CredentialStamps,
+	credentialStamps,
 	type Notice,
 	newSession,
 	type ReviewRun,
@@ -70,7 +70,7 @@ function useReviewSession(key: Owner["key"]) {
 export interface HealthSnapshot {
 	report: VaultHealth;
 	scores: ReadonlyMap<string, StrengthScore>;
-	stamps: LiveStamps;
+	stamps: CredentialStamps;
 	disclosures: Map<string, boolean>;
 	items: VaultListItem[];
 	rows: ReadonlyMap<string, VaultListItem>;
@@ -89,6 +89,7 @@ function useSnapshot(): HealthSnapshot {
 		files,
 		conflicts,
 		vaultOpen,
+		readEntries,
 		setEntriesStrength,
 		setEntriesAcceptedRisks,
 	} = useVault();
@@ -111,7 +112,7 @@ function useSnapshot(): HealthSnapshot {
 	const scores = usePasswordScores(entries, remember);
 	const { disclosures } = owner;
 	const groups = useMemo(() => passwordGroups(entries), [entries]);
-	const stamps = useMemo(() => liveStamps(entries, entryStamps), [entries, entryStamps]);
+	const stamps = useMemo(() => credentialStamps(entries, entryStamps), [entries, entryStamps]);
 	const [asOf, setAsOf] = useState(Date.now);
 	const report = useMemo(
 		() => vaultHealth(entries, scores, groups, enabled, Math.max(asOf, Date.now())),
@@ -156,70 +157,81 @@ function useSnapshot(): HealthSnapshot {
 		);
 	}, [entries, files, conflicts, groups, scores, enabled]);
 	const rows = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
-	const setRisk = useCallback(
-		(ids: readonly string[], risk: LoginRisk, accept: boolean, group?: boolean) => {
-			const wanted = new Set(ids);
-			const decisions: RiskDecision[] = [];
-			const before: RiskChange["before"][number][] = [];
-			for (const entry of entries) {
-				if (!wanted.has(entry.id) || entry.type !== "login" || !entry.password) continue;
-				const { id } = entry;
-				const had = acceptedRisks(entry);
-				if (had.has(risk) === accept) continue;
-				// Every other kind the login had accepted stays as it was.
-				const kinds = LOGIN_RISKS.filter((k) => (k === risk ? accept : had.has(k)));
-				decisions.push({ id, password: entry.password, kinds });
-				before.push({ id, fingerprint: passwordFingerprint(entry.password) });
-			}
-			if (!decisions.length) return;
-			void setEntriesAcceptedRisks(decisions).then(
-				() => dispatch({ type: accept ? "accept" : "restore", risk, group, before }),
-				failed,
-			);
-		},
-		[entries, setEntriesAcceptedRisks, dispatch, failed],
-	);
-	// Undo flips only its own risk while the password is unchanged; the wrapper is stable per unlock.
 	const live = {
 		dispatch,
 		notices: session.notices,
 		entries,
+		readEntries,
 		write: setEntriesAcceptedRisks,
 		failed,
 	};
 	const latest = useRef(live);
 	latest.current = live;
+	/** Accept a risk or take it off, one change at a time: each starts from what the last one saved,
+	 *  so quick clicks don't write over each other. `done` gets the logins it changed. */
+	const changeRisk = useMemo(() => {
+		let last = Promise.resolve();
+		return (
+			{ risk, before }: RiskChange,
+			accept: boolean,
+			done: (changed: RiskChange["before"]) => void,
+		) => {
+			const prints = new Map(before.map((b) => [b.id, b.fingerprint]));
+			const change = async () => {
+				const { readEntries, write } = latest.current;
+				// An earlier unlock's change writes nothing.
+				if (latest.current.dispatch !== dispatch) return;
+				const decisions: RiskDecision[] = [];
+				const changed: RiskChange["before"][number][] = [];
+				for (const entry of readEntries()) {
+					const fingerprint = prints.get(entry.id);
+					// Never for a password that has replaced the one it was decided for.
+					if (
+						fingerprint === undefined ||
+						!hasLivePassword(entry) ||
+						passwordFingerprint(entry.password) !== fingerprint
+					)
+						continue;
+					const { id, password } = entry;
+					const had = acceptedRisks(entry);
+					if (had.has(risk) === accept) continue;
+					// Every other kind the login had accepted stays as it was.
+					const kinds = LOGIN_RISKS.filter((k) => (k === risk ? accept : had.has(k)));
+					decisions.push({ id, password, kinds });
+					changed.push({ id, fingerprint });
+				}
+				if (decisions.length) await write(decisions);
+				done(changed);
+			};
+			last = last.then(change).catch(() => {
+				latest.current.failed();
+			});
+		};
+	}, [dispatch]);
+	const setRisk = useCallback(
+		(ids: readonly string[], risk: LoginRisk, accept: boolean, group?: boolean) => {
+			const wanted = new Set(ids);
+			const before: RiskChange["before"][number][] = [];
+			for (const entry of latest.current.entries)
+				if (wanted.has(entry.id) && hasLivePassword(entry))
+					before.push({ id: entry.id, fingerprint: passwordFingerprint(entry.password) });
+			changeRisk({ risk, before }, accept, (before) => {
+				if (before.length) dispatch({ type: accept ? "accept" : "restore", risk, group, before });
+			});
+		},
+		[dispatch, changeRisk],
+	);
 	const health = useCallback(
 		(action: Action) => {
-			const { notices, entries, write, failed } = latest.current;
-			// An earlier unlock's notices are gone, so its Undo writes nothing.
-			if (latest.current.dispatch !== dispatch) return;
 			const notice =
-				action.type === "undo" ? notices.find((n) => n.opId === action.opId) : undefined;
+				action.type === "undo"
+					? latest.current.notices.find((n) => n.opId === action.opId)
+					: undefined;
 			if (!notice || notice.kind === "skip") return dispatch(action);
-			const before = new Map(notice.before.map((b) => [b.id, b.fingerprint]));
-			const accepted = notice.kind === "accept";
-			const decisions: RiskDecision[] = [];
-			for (const entry of entries) {
-				const fingerprint = before.get(entry.id);
-				if (
-					fingerprint === undefined ||
-					entry.type !== "login" ||
-					passwordFingerprint(entry.password) !== fingerprint
-				)
-					continue;
-				const had = acceptedRisks(entry);
-				if (had.has(notice.risk) !== accepted) continue;
-				const kinds = LOGIN_RISKS.filter((k) => (k === notice.risk ? !accepted : had.has(k)));
-				decisions.push({ id: entry.id, password: entry.password, kinds });
-			}
-			if (!decisions.length) return dispatch(action);
 			// The notice stays until the write lands, so a failed Undo can be retried.
-			write(decisions).then(() => {
-				if (latest.current.dispatch === dispatch) dispatch(action);
-			}, failed);
+			changeRisk(notice, notice.kind !== "accept", () => dispatch(action));
 		},
-		[dispatch],
+		[dispatch, changeRisk],
 	);
 	return useMemo(
 		() => ({

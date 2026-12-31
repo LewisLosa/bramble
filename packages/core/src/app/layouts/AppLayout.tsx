@@ -120,8 +120,12 @@ export function AppHeader({ withBack = true }: { withBack?: boolean }) {
 							variant="ghost"
 							size="none"
 							className="p-[7px] pointer-coarse:p-2.5 aria-pressed:bg-muted"
+							// The list keeps its search; Vault Health opens on its dashboard, not a past category.
 							onClick={() =>
-								navigate({ to: healthOpen ? "/vault" : "/vault/health", search: true })
+								navigate({
+									to: healthOpen ? "/vault" : "/vault/health",
+									search: (prev) => ({ ...prev, category: undefined }),
+								})
 							}
 							aria-pressed={healthOpen}
 							aria-label={t`Vault Health`}

@@ -147,7 +147,7 @@ function FindingRow({
 			{active && <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
 		</>
 	);
-	const base = "list-row flex items-center w-full min-h-11 text-left gap-3 py-2";
+	const base = "flex items-center w-full min-h-11 text-start gap-3 px-2.5 py-2";
 	return active ? (
 		<button type="button" onClick={onOpen} className={base}>
 			{content}
@@ -190,7 +190,13 @@ export function Dashboard({
 					</h2>
 					{itemCount > 0 && (
 						<p className="text-sm text-muted-foreground mt-1">
-							{vaultName && `${vaultName} · `}
+							{/* Kept apart, or right to left the count joins the end of a Latin name. */}
+							{vaultName && (
+								<>
+									<bdi>{vaultName}</bdi>
+									{" · "}
+								</>
+							)}
 							<Plural value={itemCount} one="# item" other="# items" />
 						</p>
 					)}
@@ -239,7 +245,7 @@ export function Dashboard({
 							<Button
 								variant="primary"
 								size="sm"
-								className="rounded-full ml-auto min-h-9 gap-1 px-2.5 font-semibold"
+								className="rounded-full ms-auto min-h-9 gap-1 px-2.5 font-semibold"
 								onClick={() => onReview(scope)}
 							>
 								{resume ? <Trans>Resume review</Trans> : <Trans>Review risks</Trans>}
@@ -247,7 +253,7 @@ export function Dashboard({
 							</Button>
 						)}
 					</div>
-					<div className="-mx-2.5">
+					<div className="-mx-2.5 divide-y divide-border">
 						{passwordCount > 0 && (
 							<>
 								<FindingRow

@@ -34,7 +34,7 @@ export function HealthRow({
 				aria-controls={controls}
 				onClick={onClick}
 				className={cn(
-					"col-span-full row-start-1 grid grid-cols-subgrid items-center rounded-xl text-left hover:bg-foreground/5 motion-safe:transition-colors",
+					"col-span-full row-start-1 grid grid-cols-subgrid items-center rounded-xl text-start hover:bg-foreground/5 motion-safe:transition-colors",
 					compact ? "min-h-[44px] py-1" : "min-h-[58px] py-1.5",
 					expanded && compact && "text-foreground",
 				)}
@@ -42,7 +42,7 @@ export function HealthRow({
 				<span
 					className={cn(
 						"flex min-w-0 items-center gap-2 @[461px]:gap-3",
-						!compact && "pl-1.5 pr-1",
+						!compact && "ps-1.5 pe-1",
 						!target && "col-span-2",
 					)}
 				>
@@ -52,7 +52,8 @@ export function HealthRow({
 					aria-hidden
 					className={cn(
 						"col-start-3 size-4 justify-self-center text-muted-foreground motion-safe:transition-transform",
-						expanded && "rotate-90 text-foreground",
+						// Mirrored in a right-to-left page (theme.css), so there it turns the other way.
+						expanded && "rotate-90 rtl:-rotate-90 text-foreground",
 					)}
 				/>
 			</button>

@@ -4021,8 +4021,8 @@ msgstr "Hourglass"
 #~ msgstr "How will you unlock on this device?"
 
 #: packages/core/src/app/screens/VaultHealth/ReviewScreen.tsx
-msgid "HTTP doesn't encrypt this connection."
-msgstr "HTTP doesn't encrypt this connection."
+#~ msgid "HTTP doesn't encrypt this connection."
+#~ msgstr "HTTP doesn't encrypt this connection."
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "http:// isn't encrypted. Anyone on the network can read this API key."

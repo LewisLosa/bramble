@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Entry, LoginRisk } from "../hooks/useVault";
 import { isWeakScore, type StrengthScore } from "../util/password-strength";
 import { BREACH_RECHECK_MS, isBreachCheckDue } from "../util/pwned";
@@ -6,6 +8,21 @@ import { acceptedRisks, openRisks } from "./risk-acceptance";
 import { explicitUriMatch } from "./uri-match";
 
 export type SweepState = "idle" | "running" | "halted";
+
+export interface HttpFinding {
+	id: string;
+	/** Its place in the login's URLs, which moves when an earlier one goes. */
+	index: number;
+	/** The same address in the same login, wherever it stands. A hash, never the address. */
+	key: string;
+}
+
+function httpKey(id: string, urls: readonly string[], index: number) {
+	const url = urls[index]!;
+	let copy = 0;
+	for (let i = 0; i < index; i++) if (urls[i] === url) copy++;
+	return `http:${bytesToHex(sha256(new TextEncoder().encode(url)))}:${copy}:${id}`;
+}
 
 /** Open findings exclude accepted warnings; `accepted` lists what was accepted, by login. */
 export interface VaultHealth {
@@ -18,7 +35,7 @@ export interface VaultHealth {
 	groups: ReadonlyMap<string, number>;
 	/** Open reuse findings by group. */
 	members: Map<number, string[]>;
-	http: { id: string; index: number }[];
+	http: HttpFinding[];
 	itemCount: number;
 	loginCount: number;
 	passwordCount: number;
@@ -45,7 +62,7 @@ export function vaultHealth(
 	/** Logins with a current warning that is accepted, and which. */
 	const accepted = new Map<string, LoginRisk[]>();
 	const members = new Map<number, string[]>();
-	const http: { id: string; index: number }[] = [];
+	const http: HttpFinding[] = [];
 	let itemCount = 0;
 	let loginCount = 0;
 	let passwordCount = 0;
@@ -65,7 +82,7 @@ export function vaultHealth(
 				if (typeof url !== "string" || explicitUriMatch(url, entry.urlMatches) === "regex")
 					continue;
 				if (/^\s*http:\/\//i.test(url) && launchableUrl(url)) {
-					http.push({ id, index });
+					http.push({ id, index, key: httpKey(id, urls, index) });
 				}
 			}
 		}
@@ -148,10 +165,16 @@ export function isClean(report: VaultHealth) {
 	return report.complete && !report.atRiskIds.size && !report.accepted.size && !report.http.length;
 }
 
+/** Whether checks are still to come. Disabled breach checks are a setting, not work to come. */
+export function checksPending(report: VaultHealth) {
+	if (!report.passwordCount) return false;
+	return report.enabled ? !report.complete : report.scored < report.passwordCount;
+}
+
 /** The password status pill both the overview and the dashboard show while nothing is at risk. */
 export function healthStatus(report: VaultHealth) {
+	// First: "only accepted risks remain" is a claim about every password.
+	if (checksPending(report)) return "incomplete";
 	if (report.accepted.size) return "accepted";
-	if (report.complete) return "complete";
-	if (report.enabled || report.scored < report.passwordCount) return "incomplete";
-	return "scored";
+	return report.complete ? "complete" : "scored";
 }

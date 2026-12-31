@@ -92,7 +92,7 @@ export function EntryDetailRoute() {
 	useEffect(() => {
 		if (change && (change.owner !== dispatch || change.task.opened.data.id !== entryId)) close();
 	}, [change, dispatch, entryId, close]);
-	const { status, retry } = useContext(BreachSweepContext);
+	const { retry } = useContext(BreachSweepContext);
 	const [check, setCheck] = useState<{
 		id: string;
 		session: typeof retry;
@@ -118,26 +118,19 @@ export function EntryDetailRoute() {
 					: null,
 		);
 	}, [retry, due, entry, entryId]);
-	// Once per entry and unlock. The sweep can wait for hours, so it isn't waited for.
+	// Once per entry and unlock, even after the sweep gave up: that may have been hours ago.
 	useEffect(() => {
 		if (
 			!retry ||
 			!due ||
-			status === "halted" ||
 			(attempted.current?.id === entryId && attempted.current.session === retry)
 		)
 			return;
 		attempted.current = { id: entryId, session: retry };
 		void runCheck();
-	}, [retry, entryId, due, status, runCheck]);
+	}, [retry, entryId, due, runCheck]);
 	const breachCheck =
-		!due || !retry
-			? undefined
-			: check?.id === entryId && check.session === retry
-				? check.state
-				: status === "halted"
-					? "failed"
-					: undefined;
+		due && retry && check?.id === entryId && check.session === retry ? check.state : undefined;
 
 	if (change?.owner === dispatch && change.task.opened.data.id === entryId)
 		return <PasswordChange task={change.task} close={close} />;

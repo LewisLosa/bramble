@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Entry, LoginEntry, StrengthResult } from "../../hooks/useVault";
 import type { StrengthScore } from "../../util/password-strength";
 import { scorePasswords } from "../../util/score-off-thread";
+import { hasLivePassword } from "../../vault/password-reuse";
 import { strengthFingerprint } from "../../vault/risk-acceptance";
 
 /**
@@ -22,10 +23,6 @@ function remembered(e: LoginEntry): StrengthScore | undefined {
 	if (!memo || memo.fingerprint !== strengthFingerprint(e.password)) return undefined;
 	scored.set(e, memo.score);
 	return memo.score;
-}
-
-function scoreable(e: Entry): e is LoginEntry {
-	return e.type === "login" && e.password.length > 0 && e.archivedAt === undefined;
 }
 
 function sameScores(a: ReadonlyMap<string, StrengthScore>, b: ReadonlyMap<string, StrengthScore>) {
@@ -76,7 +73,7 @@ export function usePasswordScores(
 		const waits: Promise<unknown>[] = [];
 		const todo: LoginEntry[] = [];
 		for (const e of entries) {
-			if (!scoreable(e)) continue;
+			if (!hasLivePassword(e)) continue;
 			const score = scored.get(e) ?? remembered(e);
 			const coming = pending.current.get(e);
 			if (score !== undefined) known.set(e.id, score);

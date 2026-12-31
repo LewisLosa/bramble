@@ -69,7 +69,7 @@ function ReuseGroup({
 					</span>
 				</span>
 			</HealthRow>
-			<ul id={controls} hidden={!expanded} className="@[421px]:pl-5">
+			<ul id={controls} hidden={!expanded} className="@[421px]:ps-5">
 				{expanded &&
 					ids.map((id) => <LoginRow key={id} id={id} target={{ risk: "reused", ids: [id] }} />)}
 			</ul>

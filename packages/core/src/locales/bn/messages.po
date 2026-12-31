@@ -493,7 +493,7 @@ msgstr "{itemCount, plural, one {{vaultName}: # আইটেম} other {{vaultNa
 
 #: packages/core/src/app/screens/VaultHealth/Dashboard.tsx
 msgid "{itemCount, plural, one {# item} other {# items}}"
-msgstr "{itemCount}টি আইটেম"
+msgstr "{itemCount, plural, one {#টি আইটেম} other {#টি আইটেম}}"
 
 #: packages/core/src/app/components/WaitingDeviceCard.tsx
 msgid "{label} is waiting to sync with this device"
@@ -641,7 +641,7 @@ msgstr "{total, plural, one {#টির মধ্যে {checked}টি পর�
 
 #: packages/core/src/app/screens/VaultHealth/Dashboard.tsx
 msgid "{total, plural, one {of # login} other {of # logins}}"
-msgstr "{total}টি লগইনের মধ্যে"
+msgstr "{total, plural, one {#টি লগইনের মধ্যে} other {#টি লগইনের মধ্যে}}"
 
 #: packages/core/src/app/screens/Settings/components/CombineResult.tsx
 #~ msgid "{uncarried, plural, one {# file didn't copy. It is still in the old vault, which is kept until you delete it.} other {# files didn't copy. They are still in the old vault, which is kept until you delete it.}}"
@@ -4009,8 +4009,8 @@ msgstr "বালুঘড়ি"
 #~ msgstr "How will you unlock on this device?"
 
 #: packages/core/src/app/screens/VaultHealth/ReviewScreen.tsx
-msgid "HTTP doesn't encrypt this connection."
-msgstr "HTTP এই সংযোগ এনক্রিপ্ট করে না।"
+#~ msgid "HTTP doesn't encrypt this connection."
+#~ msgstr "HTTP এই সংযোগ এনক্রিপ্ট করে না।"
 
 #: packages/core/src/app/screens/Settings/components/AliasSection.tsx
 msgid "http:// isn't encrypted. Anyone on the network can read this API key."
