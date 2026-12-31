@@ -1121,6 +1121,14 @@ msgstr "在网页上自动填充"
 msgid "AutoFill suggestions"
 msgstr "自动填充建议"
 
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Automatic"
+msgstr "自动"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Automatic follows Bramble's theme"
+msgstr "“自动”会跟随 Bramble 的主题"
+
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
 msgstr "避免外观相似的字符（0 O l 1）"
@@ -1214,6 +1222,10 @@ msgstr "此设备不支持生物识别解锁。"
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Birthday"
 msgstr "生日"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Black"
+msgstr "黑色"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Black and white"
@@ -1679,6 +1691,7 @@ msgid "Code scanned"
 msgstr "已扫描代码"
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Color"
 msgstr "颜色"
@@ -6276,6 +6289,7 @@ msgid "The server didn't accept the access token"
 msgstr "服务器未接受访问令牌"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
 msgid "The setting didn't change. Try again."
 msgstr "设置未更改。请重试。"
 
@@ -6865,6 +6879,10 @@ msgstr "在应用之间传输需要 iOS 26。此设备的系统为 iOS {version}
 #: packages/core/src/hooks/useVault.tsx
 msgid "Transferring to another app isn't available here."
 msgstr "此处无法传输到其他应用。"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Tray icon"
+msgstr "托盘图标"
 
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Tree"
@@ -7493,6 +7511,10 @@ msgstr "登录信息没有内置图标时，向其网站获取图标"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "点击登录字段时"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "White"
+msgstr "白色"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Windows asks for your key's PIN and a touch, twice."

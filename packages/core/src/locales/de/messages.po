@@ -1420,9 +1420,13 @@ msgstr "Autofill auf Webseiten"
 msgid "AutoFill suggestions"
 msgstr "AutoFill-Vorschläge"
 
-#: packages/core/src/app/entry-modes/icon.tsx
-#~ msgid "Automatic"
-#~ msgstr "Automatisch"
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Automatic follows Bramble's theme"
+msgstr "„Automatisch“ folgt dem Thema von Bramble"
 
 #: packages/core/src/app/components/PasswordGenerator.tsx
 msgid "Avoid look-alike characters (0 O l 1)"
@@ -1529,6 +1533,10 @@ msgstr "Die biometrische Entsperrung ist auf diesem Gerät nicht verfügbar."
 #: packages/core/src/app/entry-modes/identity.tsx
 msgid "Birthday"
 msgstr "Geburtstag"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Black"
+msgstr "Schwarz"
 
 #: packages/core/src/app/components/VaultColorPicker.tsx
 msgid "Black and white"
@@ -2104,6 +2112,7 @@ msgstr "Code gescannt"
 #~ msgstr "Codes sind absichtlich kurzlebig. Erstellen Sie einen neuen, wenn Ihr anderes Gerät zum Scannen bereit ist."
 
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
 #: packages/core/src/app/screens/VaultSetup/components/PasswordCard.tsx
 msgid "Color"
 msgstr "Farbe"
@@ -7663,6 +7672,7 @@ msgid "The server didn't accept the access token"
 msgstr "Der Server hat das Zugriffstoken nicht akzeptiert"
 
 #: packages/core/src/app/screens/Settings/components/SshAgentSection.tsx
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
 msgid "The setting didn't change. Try again."
 msgstr "Die Einstellung hat sich nicht geändert. Versuchen Sie es erneut."
 
@@ -8411,6 +8421,10 @@ msgstr "Die Übertragung zwischen Apps erfordert iOS 26. Dieses Gerät verwendet
 msgid "Transferring to another app isn't available here."
 msgstr "Die Übertragung an eine andere App ist hier nicht verfügbar."
 
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "Tray icon"
+msgstr "Tray-Symbol"
+
 #: packages/core/src/app/components/sas-emoji-names.tsx
 msgid "Tree"
 msgstr "Baum"
@@ -9155,6 +9169,10 @@ msgstr "Fragt die Website eines Logins ohne integriertes Icon nach einem"
 #: packages/core/src/app/screens/Settings/components/GeneralSection.tsx
 msgid "When you click a login field"
 msgstr "Wenn du ein Anmeldefeld anklickst"
+
+#: packages/core/src/app/screens/Settings/components/TrayIconRow.tsx
+msgid "White"
+msgstr "Weiß"
 
 #: packages/core/src/app/screens/Settings/components/SecurityKeyAddForm.tsx
 msgid "Windows asks for your key's PIN and a touch, twice."

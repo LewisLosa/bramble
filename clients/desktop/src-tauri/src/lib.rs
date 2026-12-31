@@ -53,6 +53,8 @@ mod ssh_agent;
 mod storage;
 mod stream;
 mod sync_crypto;
+#[cfg(target_os = "linux")]
+mod tray_icon;
 #[cfg(desktop)]
 mod update_log;
 #[cfg(desktop)]
@@ -458,6 +460,10 @@ pub fn run() {
             spotlight::spotlight_hide,
             spotlight::spotlight_shortcut,
             spotlight::spotlight_set_shortcut,
+            #[cfg(target_os = "linux")]
+            tray_icon::tray_icon,
+            #[cfg(target_os = "linux")]
+            tray_icon::tray_set_icon,
             screen_capture::screen_capture_available,
             screen_capture::screen_capture_set,
             screen_capture::screen_capture_pause,

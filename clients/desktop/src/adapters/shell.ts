@@ -2,7 +2,7 @@
 // that dismisses, a current tab, a pop-out); a desktop window has none of that, so those
 // members are absent or inert exactly as they are on mobile. See docs/desktop-port.md.
 
-import type { DisplaySettings, OptionsScreen, ShellAdapter } from "@core/adapters/shell";
+import type { DisplaySettings, OptionsScreen, ShellAdapter, TrayIcon } from "@core/adapters/shell";
 import { desktopDeviceLabel } from "@core/util/device-label";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -173,6 +173,17 @@ export const desktopShell: ShellAdapter = {
 		get: () => invoke<string | null>("spotlight_shortcut"),
 		set: (shortcut: string | null) => invoke<void>("spotlight_set_shortcut", { shortcut }),
 	},
+
+	// Stored and drawn by src-tauri/src/tray_icon.rs. macOS colours the icon itself, and on Windows
+	// the taskbar's own setting picks it.
+	...(/Linux/.test(navigator.userAgent)
+		? {
+				trayIcon: {
+					get: () => invoke<TrayIcon>("tray_icon"),
+					set: (icon: TrayIcon) => invoke<void>("tray_set_icon", { icon }),
+				},
+			}
+		: {}),
 
 	// Content protection on both windows (src-tauri/src/screen_capture.rs); none on Linux.
 	screenCapture: {

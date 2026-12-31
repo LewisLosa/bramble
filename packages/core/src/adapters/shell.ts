@@ -105,6 +105,9 @@ export interface DisplaySettings {
 	reduceMotion?: boolean;
 }
 
+/** The tray icon's colour. "auto" goes by Bramble's theme. */
+export type TrayIcon = "auto" | "white" | "black";
+
 /** The native side of "Block screenshots". It reads the stored pref itself at launch. */
 export interface ScreenCaptureControl {
 	/** False where the native mechanism is missing on this device, which hides the setting. */
@@ -431,6 +434,11 @@ export interface ShellAdapter {
 	quickAccessShortcut?: {
 		get(): Promise<string | null>;
 		set(shortcut: string | null): Promise<void>;
+	};
+	/** Linux desktop: the tray icon's colour (#404), for a panel that doesn't match Bramble's theme. */
+	trayIcon?: {
+		get(): Promise<TrayIcon>;
+		set(icon: TrayIcon): Promise<void>;
 	};
 	/** Keeping Bramble's windows out of screenshots, recording and screen-reading assistants.
 	 * Absent where the OS has no way to (extension, Linux). See docs/screen-capture-blocking.md. */

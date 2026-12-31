@@ -31,6 +31,7 @@ import { useRenameVault, useSetVaultColor } from "../../../hooks/useVaultName";
 import { IconFetchRow } from "./IconFetchRow";
 import { Row, Section } from "./primitives";
 import { QuickAccessShortcutRow } from "./QuickAccessShortcutRow";
+import { TrayIconRow } from "./TrayIconRow";
 
 // Auto-lock timeout values: -1 = Immediate, >0 = minutes, 0 = Never. "Immediate" locks the
 // moment the app/UI is no longer in use (mobile: on backgrounding; extension: when the last
@@ -495,6 +496,7 @@ export function GeneralSection() {
 				)}
 
 				<QuickAccessShortcutRow />
+				<TrayIconRow />
 			</Section>
 		</>
 	);

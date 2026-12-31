@@ -191,19 +191,21 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     //
     // Nobody does that inverting for us anywhere else. Ayatana draws the pixels it is given, and
     // the pixels are pure black, so on a dark Plasma panel the icon is a black smudge. Off macOS
-    // the shape is therefore drawn in whichever of the two variants the theme calls for, and
-    // `set_tray_theme` swaps it when the theme changes.
+    // the shape is therefore drawn in whichever of the two variants the theme, or on Linux the
+    // Tray icon setting, calls for, and `set_tray_theme` swaps it when the theme changes.
     #[cfg(windows)]
-    let dark = taskbar_dark();
-    #[cfg(not(windows))]
-    let dark = remembered_dark(app);
-    match Image::from_bytes(tray_icon_bytes(dark)) {
+    let white = taskbar_dark();
+    #[cfg(target_os = "linux")]
+    let white = crate::tray_icon::white(app);
+    #[cfg(target_os = "macos")]
+    let white = false;
+    match Image::from_bytes(tray_icon_bytes(white)) {
         Ok(icon) => {
             // A template image on macOS; drawn as it is everywhere else.
             builder = builder.icon_templated(icon);
             #[cfg(not(target_os = "macos"))]
             {
-                *tray_applied() = Some(dark);
+                *tray_applied() = Some(white);
             }
         }
         // Better a tray with the default icon than no tray at all: without one there is no
@@ -283,10 +285,7 @@ fn watch_taskbar(app: AppHandle) {
     }
 }
 
-/// Where the tray's last colour is kept. A launch with no window to report the theme, which on
-/// Wayland is every autostart since hiding destroys the webview, starts with it (#335).
-const TRAY_DARK_PREF: &str = "tray.dark";
-
+/// Whether the icon on the tray is the white one, once one is.
 #[cfg(not(target_os = "macos"))]
 fn tray_applied() -> std::sync::MutexGuard<'static, Option<bool>> {
     static APPLIED: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
@@ -295,25 +294,11 @@ fn tray_applied() -> std::sync::MutexGuard<'static, Option<bool>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(not(windows))]
-fn remembered_dark(app: &AppHandle) -> bool {
-    !cfg!(target_os = "macos") && crate::storage::data_dir(app).is_ok_and(|root| stored_dark(&root))
-}
-
-#[cfg_attr(windows, allow(dead_code))]
-fn stored_dark(root: &std::path::Path) -> bool {
-    crate::storage::ops::get_meta(root, TRAY_DARK_PREF)
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-}
-
 /// The same artwork in two colours: black for a light panel, white for a dark one. `tray-light`
 /// is generated from `tray.png` by whitening the RGB and keeping the alpha, since the shape lives
 /// entirely in the alpha channel.
-fn tray_icon_bytes(dark_theme: bool) -> &'static [u8] {
-    if dark_theme {
+fn tray_icon_bytes(white: bool) -> &'static [u8] {
+    if white {
         include_bytes!("../icons/tray-light.png")
     } else {
         include_bytes!("../icons/tray.png")
@@ -329,62 +314,46 @@ fn tray_icon_bytes(dark_theme: bool) -> &'static [u8] {
 ///
 /// A no-op on macOS, which does its own inverting from the template and would only be made worse
 /// by being told what to do. On Windows the taskbar's own setting decides, whatever the app says
-/// (see `taskbar_dark`).
+/// (see `taskbar_dark`), and on Linux a colour chosen in Settings does (see `tray_icon`).
 #[cfg_attr(any(target_os = "macos", windows), allow(unused_variables))]
 pub fn set_tray_theme(app: &AppHandle, dark_theme: bool) {
     #[cfg(windows)]
-    let dark_theme = taskbar_dark();
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Repainting is not free on Linux. Under libayatana the icon cannot be handed over as
-        // bytes, so the tray crate writes a temporary PNG and points GTK at a new icon theme
-        // search path, and GTK rescans. Doing that on every call, when the frontend re-reports a
-        // theme that has not changed, is how a tray icon starts costing frames.
-        let mut applied = tray_applied();
-        if *applied == Some(dark_theme) {
-            return;
-        }
-
-        let Some(tray) = app.tray_by_id("main") else {
-            return;
-        };
-        let started = std::time::Instant::now();
-        match Image::from_bytes(tray_icon_bytes(dark_theme)) {
-            Ok(icon) => {
-                if let Err(e) = tray.set_icon(Some(icon)) {
-                    log::warn!("could not repaint the tray icon: {e}");
-                    return;
-                }
-                *applied = Some(dark_theme);
-                if let Err(e) = crate::storage::data_dir(app).and_then(|root| {
-                    crate::storage::ops::set_meta(&root, TRAY_DARK_PREF.into(), dark_theme.into())
-                }) {
-                    log::warn!("tray colour not remembered: {e}");
-                }
-                // Timed because a stutter here is invisible in a profile taken anywhere else:
-                // the work happens in the panel, not in this process.
-                log::info!(
-                    "tray icon -> {} in {}ms",
-                    if dark_theme { "light" } else { "dark" },
-                    started.elapsed().as_millis()
-                );
-            }
-            Err(e) => log::warn!("tray icon variant unavailable: {e}"),
-        }
-    }
+    paint_tray(app, taskbar_dark());
+    #[cfg(target_os = "linux")]
+    paint_tray(app, crate::tray_icon::white_for_theme(app, dark_theme));
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Draw the white icon or the black one, if it isn't the one there.
+#[cfg(not(target_os = "macos"))]
+pub fn paint_tray(app: &AppHandle, white: bool) {
+    // Repainting is not free on Linux. Under libayatana the icon cannot be handed over as
+    // bytes, so the tray crate writes a temporary PNG and points GTK at a new icon theme
+    // search path, and GTK rescans. Doing that on every call, when the frontend re-reports a
+    // theme that has not changed, is how a tray icon starts costing frames.
+    let mut applied = tray_applied();
+    if *applied == Some(white) {
+        return;
+    }
 
-    #[test]
-    fn the_tray_starts_in_the_theme_it_was_last_drawn_for() {
-        let root = tempfile::tempdir().unwrap();
-        assert!(!stored_dark(root.path()));
-        crate::storage::ops::set_meta(root.path(), TRAY_DARK_PREF.into(), true.into()).unwrap();
-        assert!(stored_dark(root.path()));
-        crate::storage::ops::set_meta(root.path(), TRAY_DARK_PREF.into(), false.into()).unwrap();
-        assert!(!stored_dark(root.path()));
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    let started = std::time::Instant::now();
+    match Image::from_bytes(tray_icon_bytes(white)) {
+        Ok(icon) => {
+            if let Err(e) = tray.set_icon(Some(icon)) {
+                log::warn!("could not repaint the tray icon: {e}");
+                return;
+            }
+            *applied = Some(white);
+            // Timed because a stutter here is invisible in a profile taken anywhere else:
+            // the work happens in the panel, not in this process.
+            log::info!(
+                "tray icon -> {} in {}ms",
+                if white { "light" } else { "dark" },
+                started.elapsed().as_millis()
+            );
+        }
+        Err(e) => log::warn!("tray icon variant unavailable: {e}"),
     }
 }

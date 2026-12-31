@@ -781,6 +781,11 @@ temporary PNG and points GTK at a new icon theme search path, and the resulting 
 the panel rather than in this process — invisible to a profiler pointed here, and enough to stutter
 a launch. It is debounced, idempotent, and timed into the log.
 
+Bramble's theme is only a guess at the panel's colour: GNOME's top bar is dark under a light theme
+too (#404). So on Linux, Settings > General has a **Tray icon** choice of Automatic, White or Black,
+kept in Rust (`tray_icon.rs`) because an autostart on Wayland draws the tray with no window. The
+theme is remembered under a chosen colour as well, so going back to Automatic is right at once.
+
 **Native messaging works on Linux, and the AppImage needed more than a path table.** Manifests go
 under XDG_CONFIG_HOME rather than Application Support, and the browsers read that variable
 themselves, so a user who moves it takes their profiles with them and the manifests have to
