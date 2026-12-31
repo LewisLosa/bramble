@@ -59,7 +59,7 @@ keywords:
   - New login
   - Bramble icon
   - icon in the field
-updatedDate: 2026-12-29
+updatedDate: 2027-01-01
 ---
 
 The Bramble browser extension fills logins, 2FA codes and payment cards on web pages. Nothing goes into a page until you pick an entry.
@@ -120,6 +120,8 @@ After you sign in with a username and password Bramble doesn't have, a **Save Ne
 If you sign in with a new password for a saved login, the card asks **Update saved login?**. Choose **Update**, or **Save as new** to keep both. If more than one saved login could be the one you changed, the card asks **Update an existing login?**. Pick the login, then choose **Update**. If you sign in to an account you haven't saved, on a site where other logins are saved, the card offers to save it. To update one of the site's logins instead, choose **⋯** and then **Update an existing login**. The card offers **Update** only for a login saved for the address you signed in on. To update one saved for another address on the site, choose **⋯** and then **Update an existing login**.
 
 If your vault is locked, the buttons read **Unlock & Save** and **Unlock & Update**.
+
+<Since commit="bc05d7bf" on="chromium firefox">If Bramble can't update the login, for example because it's archived or now has another username, the card stays open and says **Login not updated**. Choose **Save as new** to keep the password. If this happens after **Unlock & Update**, the card comes back on the page.</Since>
 
 To turn the card off, open **Settings → General** and turn off **Offer to save logins**.
 
